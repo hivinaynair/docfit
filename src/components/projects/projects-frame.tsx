@@ -68,5 +68,5 @@ export function ProjectsSkeleton() {
 
 /** Where the account menu goes, until the user streams in. */
 export function AccountSkeleton() {
-  return <Skel className="size-9 !rounded-full" />;
+  return <Skel className="size-10 !rounded-full" />;
 }
