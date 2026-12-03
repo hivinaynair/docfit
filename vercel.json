@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "node scripts/migrate-on-vercel.mjs && npm run build",
+  "regions": [
+    "sin1"
+  ],
   "crons": [
     {
       "path": "/api/cron/retention",
