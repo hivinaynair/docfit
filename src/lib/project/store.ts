@@ -1,11 +1,14 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
-import type { DocfitBackend } from "./backend";
+import type { ProjectSnapshot, ReviewChange, ReviewPayload } from "./api-types";
+import { ExportLimitError, type DocfitBackend } from "./backend";
 import { buildPages, firstPageOf } from "./derive";
 import { checkSpreadsheetFile, checkTemplateFile, toFileMeta } from "./files";
 import type {
   AiMessage,
+  AiReply,
   ApplyTo,
   ExportFormat,
+  ExportResult,
   FileMeta,
   FilledDocument,
   Issue,
@@ -13,6 +16,7 @@ import type {
   JoinSeparator,
   Match,
   MatchSource,
+  PreparedDocuments,
   ProjectSummary,
   SheetInfo,
   Spreadsheet,
@@ -55,11 +59,13 @@ export interface ReviewData {
   labels: Record<string, string>;
   /** Issues the user marked "It's fine". */
   dismissed: string[];
+  /** Rendered PDF per document id (real backend); the mock draws pages in HTML instead. */
+  pdfUrls?: Record<string, string>;
 }
 
 export type ReviewSlot =
   | { status: "idle" }
-  | { status: "preparing"; ready: number; total: number; notify: boolean }
+  | { status: "preparing"; ready: number; total: number }
   | { status: "failed" }
   | ({ status: "ready" } & ReviewData);
 
@@ -80,7 +86,9 @@ export type ExportSlot =
   | { status: "closed" }
   | { status: "pick"; format: ExportFormat; fileName: string; nameBy: string[] }
   | { status: "making"; format: ExportFormat; fileName: string; progress: number }
-  | { status: "done"; format: ExportFormat; fileName: string };
+  | { status: "done"; format: ExportFormat; fileName: string }
+  /** The free export limit is used up for this month. */
+  | { status: "limit"; format: ExportFormat; limit: number };
 
 export type DialogState =
   | { kind: "replace"; target: "spreadsheet" | "template" }
@@ -88,7 +96,6 @@ export type DialogState =
   | { kind: "headerRow" }
   | { kind: "join"; placeId: string }
   | { kind: "continueMatch" }
-  | { kind: "leaveReview"; href: string }
   | null;
 
 export interface ProjectState {
@@ -105,6 +112,8 @@ export interface ProjectState {
   history: { past: ReviewData[]; future: ReviewData[] };
   /** Short-lived confirmation message (e.g. after "Keep it as my template"). */
   toast: string | null;
+  /** Server sync: loading the project, saves in flight, and failures. */
+  sync: { status: "loading" | "ready" | "missing" | "error"; saving: number; failed: boolean };
 }
 
 export const DEFAULT_REVIEW_UI: ReviewUi = {
@@ -132,6 +141,7 @@ export function initialProjectState(project: ProjectSummary): ProjectState {
     dialog: null,
     history: { past: [], future: [] },
     toast: null,
+    sync: { status: "ready", saving: 0, failed: false },
   };
 }
 
@@ -140,7 +150,8 @@ export function initialProjectState(project: ProjectSummary): ProjectState {
 /* ------------------------------------------------------------------ */
 
 export interface ProjectActions {
-  signIn(): void;
+  /** Load the saved project from the server (real backend only). */
+  load(): Promise<void>;
   openDialog(d: DialogState): void;
   closeDialog(): void;
   showToast(text: string | null): void;
@@ -180,7 +191,6 @@ export interface ProjectActions {
   // Step 4
   startPreparing(): void;
   cancelPreparing(): void;
-  toggleNotify(): void;
   goToPage(page: number): void;
   setZoom(zoom: number): void;
   goToIssue(direction: 1 | -1): void;
@@ -257,9 +267,127 @@ export function createProjectStore(
     return c;
   };
   let lastExport: { format: ExportFormat; fileName: string; nameBy: string[] } | null = null;
+  let lastResult: ExportResult | null = null;
   const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
+  const sync = backend.sync;
 
   return createStore<ProjectState & ProjectActions>()((set, get) => {
+    /** Run a server save, counting it for the "Saving…" indicator. */
+    const track = <T,>(p: Promise<T>): Promise<T | undefined> => {
+      const bump = (d: number, failed?: boolean) => {
+        const cur = get().sync;
+        set({ sync: { ...cur, saving: Math.max(0, cur.saving + d), failed: failed ?? cur.failed } });
+      };
+      bump(1, false);
+      return p.then(
+        (v) => {
+          bump(-1);
+          return v;
+        },
+        (e) => {
+          bump(-1, true);
+          if (!isAbort(e)) set({ toast: "We couldn't save your last change. Check your connection and try again." });
+          return undefined;
+        }
+      );
+    };
+
+    const persistMatches = () => {
+      const m = get().match;
+      if (sync && m.status === "review") void track(sync.saveMatches(m.matches));
+    };
+
+    /** Fresh render results from the server: pages, page counts and issues (not the user's values). */
+    const mergeRender = (payload: ReviewPayload) => {
+      const r = get().review;
+      if (r.status !== "ready") return;
+      const byId = new Map(payload.documents.map((d) => [d.id, d]));
+      const documents = r.documents.map((d) => {
+        const s = byId.get(d.id);
+        return s && s.pageCount !== d.pageCount ? { ...d, pageCount: s.pageCount } : d;
+      });
+      set({ review: { ...r, documents, issues: payload.issues, pdfUrls: payload.pdfUrls } });
+      const ui = get().reviewUi;
+      if (ui.activeIssueId && !openIssues().some((i) => i.id === ui.activeIssueId)) set({ reviewUi: { ...ui, activeIssueId: null } });
+    };
+
+    const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+    /** Send what changed between two review states to the server (undo/redo included). */
+    const persistReview = (prev: ReviewData, next: ReviewData) => {
+      if (!sync) return;
+      const change: ReviewChange = {};
+      const before = new Map(prev.documents.map((d) => [d.id, d]));
+      const docs = next.documents.filter((d) => {
+        const p = before.get(d.id);
+        return !p || !same(p.values, d.values) || !same(p.styles, d.styles);
+      });
+      if (docs.length) change.documents = docs.map((d) => ({ id: d.id, values: d.values, styles: d.styles }));
+      if (!same(prev.globalStyles, next.globalStyles)) change.globalStyles = next.globalStyles;
+      if (!same(prev.labels, next.labels)) change.labels = next.labels;
+      if (!same(prev.dismissed, next.dismissed)) change.dismissed = next.dismissed;
+      if (!Object.keys(change).length) return;
+      void track(sync.saveReview(change)).then((payload) => payload && mergeRender(payload));
+    };
+
+    const readyReview = (p: ReviewPayload): ReviewSlot => ({
+      status: "ready",
+      documents: p.documents,
+      issues: p.issues,
+      globalStyles: p.globalStyles,
+      labels: p.labels,
+      dismissed: p.dismissed,
+      pdfUrls: p.pdfUrls,
+    });
+
+    const followPrepare = (run: (c: AbortController) => Promise<PreparedDocuments>) => {
+      const c = controller("prepare");
+      run(c)
+        .then(({ documents, issues, pdfUrls }) => {
+          set({
+            review: { status: "ready", documents, issues, globalStyles: {}, labels: {}, dismissed: [], pdfUrls },
+            reviewUi: { ...DEFAULT_REVIEW_UI, activeIssueId: issues[0]?.id ?? null },
+          });
+          showIssue(issues[0]);
+        })
+        .catch((e) => {
+          if (!isAbort(e)) set({ review: { status: "failed" } });
+        });
+      return c;
+    };
+
+    const hydrate = (snap: ProjectSnapshot) => {
+      const review: ReviewSlot = snap.review
+        ? readyReview(snap.review)
+        : snap.prepareJob?.status === "failed"
+          ? { status: "failed" }
+          : snap.prepareJob
+            ? { status: "preparing", ready: snap.prepareJob.progress, total: snap.prepareJob.total }
+            : { status: "idle" };
+      set({
+        project: snap.project,
+        user: { name: snap.user.name, initials: snap.user.initials, email: snap.user.email },
+        spreadsheet: snap.spreadsheet,
+        template: snap.template,
+        match: snap.matches ? { status: "review", matches: snap.matches } : { status: "idle" },
+        review,
+        reviewUi: { ...DEFAULT_REVIEW_UI, ai: { ...DEFAULT_REVIEW_UI.ai, messages: snap.chat } },
+        history: { past: [], future: [] },
+        sync: { status: "ready", saving: 0, failed: false },
+      });
+      if (review.status === "ready") showIssue(openIssues()[0]);
+      const job = snap.prepareJob;
+      if (sync && job && (job.status === "queued" || job.status === "running")) {
+        const total = job.total;
+        followPrepare((c) =>
+          sync.watchPrepare(job, {
+            signal: c.signal,
+            onProgress: (ready) => set({ review: { status: "preparing", ready, total } }),
+          })
+        );
+      }
+    };
+
     /** Anything downstream of the files is invalid once a file changes. */
     const resetDownstream = () => {
       abort("match");
@@ -315,8 +443,8 @@ export function createProjectStore(
       }
     };
 
-    /** Update the ready review data, recording an undo step. */
-    const commitReview = (fn: (r: ReviewData) => ReviewData) => {
+    /** Update the ready review data, recording an undo step. `persist: false` for server results. */
+    const commitReview = (fn: (r: ReviewData) => ReviewData, opts: { persist?: boolean } = {}) => {
       const r = get().review;
       if (r.status !== "ready") return;
       const { status: _s, ...data } = r;
@@ -326,6 +454,7 @@ export function createProjectStore(
         review: { status: "ready", ...next },
         history: { past: [...get().history.past.slice(-30), data], future: [] },
       });
+      if (opts.persist !== false) persistReview(data, next);
     };
 
     const openIssues = () => {
@@ -370,13 +499,23 @@ export function createProjectStore(
     return {
       ...initial,
 
-      signIn: () => set({ user: { name: "Sneha Kulkarni", initials: "SK" } }),
+      load: async () => {
+        if (!sync) return;
+        set({ sync: { ...get().sync, status: "loading" } });
+        try {
+          hydrate(await sync.load());
+        } catch (e) {
+          const status = (e as { status?: number }).status;
+          set({ sync: { status: status === 404 ? "missing" : "error", saving: 0, failed: false } });
+        }
+      },
       openDialog: (dialog) => set({ dialog }),
       closeDialog: () => set({ dialog: null }),
       showToast: (toast) => set({ toast }),
 
       /* ---------------------------- Step 1 ---------------------------- */
       uploadSpreadsheet: (input) => {
+        if (typeof File !== "undefined" && input instanceof File) backend.rememberFile?.(input);
         const file = toFileMeta(input);
         set({ dialog: null });
         const problem = checkSpreadsheetFile(file);
@@ -421,14 +560,19 @@ export function createProjectStore(
         if (s.status !== "ready") return;
         set({ dialog: null });
         if (row === s.data.headerRow) return;
-        const data = await backend.setHeaderRow(s.data, row);
-        resetDownstream();
-        set({ spreadsheet: { status: "ready", data } });
+        try {
+          const data = await backend.setHeaderRow(s.data, row);
+          resetDownstream();
+          set({ spreadsheet: { status: "ready", data } });
+        } catch {
+          set({ toast: "We couldn't use that row. Try again." });
+        }
       },
       removeSpreadsheet: () => {
         abort("sheet");
         resetDownstream();
         set({ spreadsheet: { status: "empty" }, dialog: null });
+        if (sync) void track(sync.removeSpreadsheet());
       },
       keepAsTemplate: () => {
         const s = get().spreadsheet;
@@ -438,13 +582,24 @@ export function createProjectStore(
         void readTemplateFile(file);
       },
       trySample: () => {
+        const name = "Class 10 hall tickets";
+        set({ project: { ...get().project, name } });
+        if (sync) {
+          void (async () => {
+            await track(sync.rename(name));
+            const files = await sync.sampleFiles();
+            void readSpreadsheetFile(files.spreadsheet);
+            void readTemplateFile(files.template);
+          })();
+          return;
+        }
         void readSpreadsheetFile({ name: "Class10_Students.xlsx", size: 48 * 1024, ext: "xlsx" });
         void readTemplateFile({ name: "Hall_ticket_template.docx", size: 36 * 1024, ext: "docx" });
-        set({ project: { ...get().project, name: "Class 10 hall tickets" } });
       },
 
       /* ---------------------------- Step 2 ---------------------------- */
       uploadTemplate: (input) => {
+        if (typeof File !== "undefined" && input instanceof File) backend.rememberFile?.(input);
         const file = toFileMeta(input);
         set({ dialog: null });
         const problem = checkTemplateFile(file);
@@ -466,6 +621,7 @@ export function createProjectStore(
         abort("template");
         resetDownstream();
         set({ template: { status: "empty" }, dialog: null });
+        if (sync) void track(sync.removeTemplate());
       },
       keepAsSpreadsheet: () => {
         const t = get().template;
@@ -513,6 +669,7 @@ export function createProjectStore(
           matchUi: { pickerFor: null, sameTextFor: null, addOpen: false },
           review: { status: "idle" },
         });
+        persistMatches();
       },
       joinColumns: (placeId, columnIds, separator) => {
         get().setMatchSource(placeId, { kind: "join", columnIds, separator });
@@ -524,6 +681,7 @@ export function createProjectStore(
         set({
           match: { status: "review", matches: m.matches.map((x) => (x.placeId === placeId ? { ...x, unsure: false } : x)) },
         });
+        persistMatches();
       },
       deleteMatch: (placeId) => {
         const m = get().match;
@@ -532,6 +690,7 @@ export function createProjectStore(
           match: { status: "review", matches: m.matches.filter((x) => x.placeId !== placeId) },
           review: { status: "idle" },
         });
+        persistMatches();
       },
       addMatch: (placeId) => {
         const m = get().match;
@@ -542,6 +701,7 @@ export function createProjectStore(
           (a, b) => order.indexOf(a.placeId) - order.indexOf(b.placeId)
         );
         set({ match: { status: "review", matches }, matchUi: { pickerFor: placeId, sameTextFor: null, addOpen: false } });
+        persistMatches();
       },
       requestContinue: () => {
         const m = get().match;
@@ -560,38 +720,22 @@ export function createProjectStore(
       startPreparing: () => {
         const { spreadsheet: s, template: t, match: m } = get();
         if (s.status !== "ready" || t.status !== "ready" || m.status !== "review") return;
-        const c = controller("prepare");
         const total = s.data.rows.length;
-        set({ review: { status: "preparing", ready: 0, total, notify: false }, reviewUi: DEFAULT_REVIEW_UI, history: { past: [], future: [] } });
-        backend
-          .prepareDocuments(
+        set({
+          review: { status: "preparing", ready: 0, total },
+          reviewUi: { ...DEFAULT_REVIEW_UI, ai: { ...DEFAULT_REVIEW_UI.ai, messages: [] } },
+          history: { past: [], future: [] },
+        });
+        followPrepare((c) =>
+          backend.prepareDocuments(
             { spreadsheet: s.data, template: t.data, matches: m.matches },
-            {
-              signal: c.signal,
-              onProgress: (ready) => {
-                const r = get().review;
-                set({ review: { status: "preparing", ready, total, notify: r.status === "preparing" ? r.notify : false } });
-              },
-            }
+            { signal: c.signal, onProgress: (ready) => set({ review: { status: "preparing", ready, total } }) }
           )
-          .then(({ documents, issues }) => {
-            set({
-              review: { status: "ready", documents, issues, globalStyles: {}, labels: {}, dismissed: [] },
-              reviewUi: { ...DEFAULT_REVIEW_UI, activeIssueId: issues[0]?.id ?? null },
-            });
-            showIssue(issues[0]);
-          })
-          .catch((e) => {
-            if (!isAbort(e)) set({ review: { status: "failed" } });
-          });
+        );
       },
       cancelPreparing: () => {
         abort("prepare");
         set({ review: { status: "idle" } });
-      },
-      toggleNotify: () => {
-        const r = get().review;
-        if (r.status === "preparing") set({ review: { ...r, notify: !r.notify } });
       },
       goToPage: (page) => {
         const r = get().review;
@@ -617,8 +761,12 @@ export function createProjectStore(
         if (!issue) return;
         const index = openIssues().findIndex((i) => i.id === issueId);
         set({ reviewUi: { ...get().reviewUi, fixing: true } });
-        const res = await backend.fixIssues([issue], { documents: r.documents, issues: r.issues });
-        commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues }));
+        try {
+          const res = await backend.fixIssues([issue], { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls });
+          commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }), { persist: false });
+        } catch {
+          set({ toast: "We couldn't fix that. Try again." });
+        }
         set({ reviewUi: { ...get().reviewUi, fixing: false } });
         afterIssuesChanged(index);
       },
@@ -627,8 +775,12 @@ export function createProjectStore(
         if (r.status !== "ready") return;
         const list = openIssues().filter((i) => i.type === type);
         set({ reviewUi: { ...get().reviewUi, fixing: true } });
-        const res = await backend.fixIssues(list, { documents: r.documents, issues: r.issues });
-        commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues }));
+        try {
+          const res = await backend.fixIssues(list, { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls });
+          commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }), { persist: false });
+        } catch {
+          set({ toast: "We couldn't fix those. Try again." });
+        }
         set({ reviewUi: { ...get().reviewUi, fixing: false } });
         afterIssuesChanged(0);
       },
@@ -678,10 +830,40 @@ export function createProjectStore(
         const messages = [...ui.ai.messages, { id: nextId("m"), role: "user", text } as AiMessage, pending];
         set({ reviewUi: { ...ui, ai: { ...ui.ai, messages, busy: true } } });
         const pageIdx = pagesFor(ui.ai.applyTo);
-        const reply = await backend.askAi(text, { applyTo: ui.ai.applyTo, pageCount: pageIdx.length, template: t.data });
+        const r0 = get().review;
+        const pages0 = r0.status === "ready" ? buildPages(r0.documents) : [];
+        const documentIds = [...new Set(pageIdx.map((i) => pages0[i]?.documentId).filter((x): x is string => !!x))];
+        let reply: AiReply;
+        try {
+          reply = await backend.askAi(text, { applyTo: ui.ai.applyTo, pageCount: pageIdx.length, template: t.data, documentIds });
+        } catch {
+          reply = { kind: "done", text: "Something went wrong and nothing was changed. Try again." };
+        }
         const after = get().reviewUi;
         let answer: AiMessage;
-        if (reply.kind === "clarify") {
+        if (sync && reply.kind === "done") {
+          // The server applied the AI's edits; take its state as one undo step.
+          let changed = false;
+          try {
+            const truth = await sync.fetchReview();
+            const cur = get().review;
+            if (cur.status === "ready") {
+              changed =
+                !same(cur.globalStyles, truth.globalStyles) ||
+                !same(cur.labels, truth.labels) ||
+                !same(cur.documents.map((d) => [d.values, d.styles]), truth.documents.map((d) => [d.values, d.styles]));
+              if (changed) {
+                commitReview(
+                  (d) => ({ ...d, documents: truth.documents, issues: truth.issues, globalStyles: truth.globalStyles, labels: truth.labels, pdfUrls: truth.pdfUrls }),
+                  { persist: false }
+                );
+              } else mergeRender(truth);
+            }
+          } catch {
+            /* keep the current pages */
+          }
+          answer = { id: pending.id, role: "ai", kind: "done", text: reply.text, undoable: changed };
+        } else if (reply.kind === "clarify") {
           answer = { id: pending.id, role: "ai", kind: "clarify", text: reply.text, options: reply.options ?? [] };
         } else {
           const changes = !!(reply.styles || reply.labels);
@@ -723,19 +905,22 @@ export function createProjectStore(
         if (review.status !== "ready" || !history.past.length) return;
         const { status: _s, ...cur } = review;
         void _s;
-        const prev = history.past[history.past.length - 1];
+        const prev = { ...history.past[history.past.length - 1], pdfUrls: cur.pdfUrls };
         set({
           review: { status: "ready", ...prev },
           history: { past: history.past.slice(0, -1), future: [cur, ...history.future] },
         });
+        persistReview(cur, prev);
       },
       redo: () => {
         const { history, review } = get();
         if (review.status !== "ready" || !history.future.length) return;
         const { status: _s, ...cur } = review;
         void _s;
-        const [next, ...rest] = history.future;
+        const [first, ...rest] = history.future;
+        const next = { ...first, pdfUrls: cur.pdfUrls };
         set({ review: { status: "ready", ...next }, history: { past: [...history.past, cur], future: rest } });
+        persistReview(cur, next);
       },
 
       /* ---------------------------- Step 5 ---------------------------- */
@@ -765,17 +950,23 @@ export function createProjectStore(
               },
             }
           );
+          lastResult = res;
           if (e.format === "print") {
             set({ exportFlow: { status: "closed" } });
-            if (typeof window !== "undefined") window.print();
+            if (!res.printed && typeof window !== "undefined") window.print();
             return;
           }
           set({ exportFlow: { status: "done", format: e.format, fileName: res.fileName } });
         } catch (err) {
-          if (!isAbort(err)) set({ exportFlow: { status: "closed" } });
+          if (err instanceof ExportLimitError) set({ exportFlow: { status: "limit", format: e.format, limit: err.limit } });
+          else if (!isAbort(err)) set({ exportFlow: { status: "closed" }, toast: "We couldn't make your export. Try again." });
         }
       },
       exportAgain: async () => {
+        if (sync && lastResult?.downloadUrl) {
+          sync.downloadAgain(lastResult);
+          return;
+        }
         if (!lastExport) return;
         set({ exportFlow: { status: "pick", ...lastExport } });
         await get().startExport();

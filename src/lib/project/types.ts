@@ -16,6 +16,7 @@ export interface FileMeta {
 export interface User {
   name: string;
   initials: string;
+  email?: string;
 }
 
 export interface ProjectSummary {
@@ -158,6 +159,8 @@ export interface FilledDocument {
 export interface PreparedDocuments {
   documents: FilledDocument[];
   issues: Issue[];
+  /** Real rendered pages: PDF URL per document id (absent with the mock). */
+  pdfUrls?: Record<string, string>;
 }
 
 export type AiMessage =
@@ -193,4 +196,8 @@ export interface ExportRequest {
 
 export interface ExportResult {
   fileName: string;
+  /** Where the finished file can be downloaded again (real backend). */
+  downloadUrl?: string;
+  /** Print was handled by the backend (the combined PDF opened in a new tab). */
+  printed?: boolean;
 }

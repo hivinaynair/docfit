@@ -1,0 +1,97 @@
+/**
+ * Helpers for API route handlers: session + ownership checks and JSON errors.
+ * Every handler goes through `withUser` / `withProject`, so no route can skip the checks.
+ */
+import { and, eq, lt, sql } from "drizzle-orm";
+import { connection } from "next/server";
+import { getDb } from "./db";
+import { projects } from "./db/schema";
+import { getCurrentUser, type SessionUser } from "./session";
+
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message?: string,
+    public extra?: Record<string, unknown>
+  ) {
+    super(message ?? code);
+  }
+}
+
+export function json(data: unknown, init?: number | ResponseInit) {
+  return Response.json(data, typeof init === "number" ? { status: init } : init);
+}
+
+function errorResponse(e: unknown) {
+  if (e instanceof HttpError) return json({ error: e.code, message: e.message, ...e.extra }, e.status);
+  console.error("[api]", e);
+  return json({ error: "server_error", message: "Something went wrong." }, 500);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type Project = typeof projects.$inferSelect;
+
+/** Loads a project only if `user` owns it (404 otherwise, so ids can't be probed) and marks it used. */
+export async function requireProject(user: SessionUser, projectId: string): Promise<Project> {
+  if (!UUID.test(projectId)) throw new HttpError(404, "not_found");
+  const db = getDb();
+  const [p] = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.id, projectId), eq(projects.userId, user.id)));
+  if (!p) throw new HttpError(404, "not_found");
+  // Retention clock: at most one write per project per hour.
+  if (Date.now() - p.lastUsedAt.getTime() > 3600_000) {
+    await db
+      .update(projects)
+      .set({ lastUsedAt: sql`now()` })
+      .where(and(eq(projects.id, p.id), lt(projects.lastUsedAt, sql`now() - interval '1 hour'`)));
+  }
+  return p;
+}
+
+export function isUuid(s: string) {
+  return UUID.test(s);
+}
+
+type Handler<P> = (req: Request, ctx: { user: SessionUser; params: P }) => Promise<Response>;
+
+/** Route handler that requires a signed-in user (401 otherwise). */
+export function withUser<P = Record<string, never>>(fn: Handler<P>) {
+  return async (req: Request, ctx: { params: Promise<P> }) => {
+    // Opt out of prerendering before anything can catch the bail-out.
+    await connection();
+    let user: SessionUser | null;
+    try {
+      user = await getCurrentUser();
+    } catch (e) {
+      return errorResponse(e);
+    }
+    if (!user) return json({ error: "unauthorized", message: "Sign in to continue." }, 401);
+    try {
+      return await fn(req, { user, params: await ctx.params });
+    } catch (e) {
+      return errorResponse(e);
+    }
+  };
+}
+
+/** Route handler for /api/projects/[projectId]/…: signed in AND owner of the project. */
+export function withProject<P extends { projectId: string }>(
+  fn: (req: Request, ctx: { user: SessionUser; project: Project; params: P }) => Promise<Response>
+) {
+  return withUser<P>(async (req, { user, params }) => {
+    const project = await requireProject(user, params.projectId);
+    return fn(req, { user, project, params });
+  });
+}
+
+export async function readJson<T>(req: Request): Promise<T> {
+  try {
+    return (await req.json()) as T;
+  } catch {
+    throw new HttpError(400, "bad_request", "Expected a JSON body.");
+  }
+}

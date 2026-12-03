@@ -1,0 +1,236 @@
+/**
+ * Review edits on the server. The browser keeps undo/redo, but every change
+ * (typed edit, style, undo, redo, AI result) is stored here, and the affected
+ * documents are re-filled by a refill job.
+ */
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { ChatContext, EditOp } from "@/lib/engine/contract";
+import type { AskRequest, JobInfo, ReviewChange } from "@/lib/project/api-types";
+import { docStyles } from "@/lib/project/derive";
+import type { AiReply, FilledDocument, Issue, TextStyle } from "@/lib/project/types";
+import { getDb } from "../db";
+import { chatMessages, documents, issues as issuesTable, reviewStates, templates } from "../db/schema";
+import { engine } from "../engine";
+import { HttpError, type Project } from "../http";
+import type { SessionUser } from "../session";
+import { recordAiUsage } from "../usage";
+import { startRefill } from "./jobs";
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+
+const STYLE_KEYS = new Set(["bold", "italic", "sizeStep", "align", "fit"]);
+
+function cleanStyles(input: unknown): Record<string, TextStyle> {
+  if (!input || typeof input !== "object") return {};
+  const out: Record<string, TextStyle> = {};
+  for (const [place, style] of Object.entries(input as Record<string, unknown>)) {
+    if (!style || typeof style !== "object") continue;
+    const s: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(style as Record<string, unknown>)) {
+      if (!STYLE_KEYS.has(k)) continue;
+      if (k === "sizeStep" && typeof v === "number" && Number.isFinite(v)) s[k] = Math.max(-5, Math.min(5, Math.round(v)));
+      else if (k === "align" && (v === "left" || v === "center" || v === "right")) s[k] = v;
+      else if (typeof v === "boolean") s[k] = v;
+    }
+    out[place.slice(0, 100)] = s as TextStyle;
+  }
+  return out;
+}
+
+function cleanValues(input: unknown): Record<string, string> {
+  if (!input || typeof input !== "object") return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) out[k.slice(0, 100)] = String(v ?? "").slice(0, 2000);
+  return out;
+}
+
+async function ensureState(projectId: string) {
+  const [state] = await getDb().select().from(reviewStates).where(eq(reviewStates.projectId, projectId));
+  if (!state?.preparedAt) throw new HttpError(409, "not_prepared", "Your documents aren't ready yet.");
+  return state;
+}
+
+/** Persist a review change; re-fill whatever it affects. Returns the refill job, if any. */
+export async function saveReview(project: Project, user: SessionUser, change: ReviewChange): Promise<{ job: JobInfo | null }> {
+  const db = getDb();
+  const state = await ensureState(project.id);
+  let affectsAll = false;
+  const statePatch: Partial<typeof reviewStates.$inferInsert> = {};
+  if (change.globalStyles !== undefined) {
+    const g = cleanStyles(change.globalStyles);
+    if (!same(g, state.globalStyles)) {
+      statePatch.globalStyles = g;
+      affectsAll = true;
+    }
+  }
+  if (change.labels !== undefined) {
+    const l = cleanValues(change.labels);
+    if (!same(l, state.labels)) {
+      statePatch.labels = l;
+      affectsAll = true;
+    }
+  }
+  if (Array.isArray(change.dismissed)) statePatch.dismissed = change.dismissed.map(String).slice(0, 10000);
+
+  const changed: string[] = [];
+  if (Array.isArray(change.documents) && change.documents.length) {
+    const ids = change.documents.map((d) => String(d.id));
+    const current = await db.select().from(documents).where(and(eq(documents.projectId, project.id), inArray(documents.id, ids)));
+    for (const c of change.documents) {
+      const d = current.find((x) => x.id === c.id);
+      if (!d) continue;
+      const values = c.values ? { ...d.values, ...cleanValues(c.values) } : d.values;
+      const styles = c.styles ? cleanStyles(c.styles) : d.styles;
+      if (same(values, d.values) && same(styles, d.styles)) continue;
+      await db
+        .update(documents)
+        .set({ values, styles, contentVersion: sql`${documents.contentVersion} + 1` })
+        .where(eq(documents.id, d.id));
+      changed.push(d.id);
+    }
+  }
+  if (Object.keys(statePatch).length) await db.update(reviewStates).set(statePatch).where(eq(reviewStates.projectId, project.id));
+  if (affectsAll) {
+    await db.update(documents).set({ contentVersion: sql`${documents.contentVersion} + 1` }).where(eq(documents.projectId, project.id));
+  }
+  if (!affectsAll && !changed.length) return { job: null };
+  return { job: await startRefill(project, user) };
+}
+
+/** Apply engine edit ops to stored state. Returns whether anything changed. */
+export async function applyEditOps(projectId: string, ops: EditOp[]): Promise<boolean> {
+  if (!ops.length) return false;
+  const db = getDb();
+  const state = await ensureState(projectId);
+  const globalStyles = { ...state.globalStyles };
+  const labels = { ...state.labels };
+  const docs = await db.select().from(documents).where(eq(documents.projectId, projectId));
+  const byId = new Map(docs.map((d) => [d.id, { values: { ...d.values }, styles: { ...d.styles }, dirty: false }]));
+  let globalDirty = false;
+
+  const styleDocs = (placeIds: string[], documentIds: string[] | "all", style: TextStyle) => {
+    if (documentIds === "all") {
+      for (const p of placeIds) globalStyles[p] = { ...globalStyles[p], ...style };
+      globalDirty = true;
+      return;
+    }
+    for (const id of documentIds) {
+      const d = byId.get(id);
+      if (!d) continue;
+      for (const p of placeIds) d.styles[p] = { ...d.styles[p], ...style };
+      d.dirty = true;
+    }
+  };
+
+  for (const op of ops) {
+    switch (op.op) {
+      case "set_style":
+        styleDocs(op.placeIds, op.documentIds, cleanStyles({ x: op.style }).x ?? {});
+        break;
+      case "fit_text":
+        styleDocs(op.placeIds, op.documentIds, { fit: true });
+        break;
+      case "set_value": {
+        const d = byId.get(op.documentId);
+        if (d) {
+          d.values[op.placeId] = String(op.value).slice(0, 2000);
+          d.dirty = true;
+        }
+        break;
+      }
+      case "set_label":
+        labels[op.placeId] = String(op.label).slice(0, 200);
+        globalDirty = true;
+        break;
+    }
+  }
+
+  for (const [id, d] of byId) {
+    if (!d.dirty) continue;
+    await db.update(documents).set({ values: d.values, styles: d.styles, contentVersion: sql`${documents.contentVersion} + 1` }).where(eq(documents.id, id));
+  }
+  if (globalDirty) {
+    await db.update(reviewStates).set({ globalStyles, labels }).where(eq(reviewStates.projectId, projectId));
+    await db.update(documents).set({ contentVersion: sql`${documents.contentVersion} + 1` }).where(eq(documents.projectId, projectId));
+  }
+  return globalDirty || [...byId.values()].some((d) => d.dirty);
+}
+
+async function loadFilled(projectId: string, globalStyles: Record<string, TextStyle>, ids?: string[]): Promise<FilledDocument[]> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(documents)
+    .where(ids ? and(eq(documents.projectId, projectId), inArray(documents.id, ids)) : eq(documents.projectId, projectId))
+    .orderBy(asc(documents.rowIndex));
+  return rows.map((d) => {
+    const doc = { id: d.id, rowIndex: d.rowIndex, values: d.values, styles: d.styles, pageCount: d.pageCount };
+    return { ...doc, styles: docStyles(globalStyles, doc) };
+  });
+}
+
+async function loadTemplateRow(projectId: string) {
+  const [tpl] = await getDb().select().from(templates).where(eq(templates.projectId, projectId));
+  if (!tpl) throw new HttpError(409, "no_template");
+  return tpl;
+}
+
+/** "Fix with AI" for some issues. */
+export async function fixIssues(project: Project, user: SessionUser, issueIds: string[]): Promise<{ job: JobInfo | null }> {
+  const state = await ensureState(project.id);
+  if (!Array.isArray(issueIds) || !issueIds.length) throw new HttpError(400, "no_issues");
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(issuesTable)
+    .where(and(eq(issuesTable.projectId, project.id), inArray(issuesTable.id, issueIds.map(String))));
+  const list: Issue[] = rows.map((i) => ({ id: i.id, type: i.type, documentId: i.documentId, placeId: i.placeId }));
+  if (!list.length) return { job: null };
+  const tpl = await loadTemplateRow(project.id);
+  const docs = await loadFilled(project.id, state.globalStyles, [...new Set(list.map((i) => i.documentId))]);
+  const { value: ops, usage } = await engine.fixIssues(list, docs, tpl.analysis);
+  await recordAiUsage(user.id, project.id, "fixIssues", usage);
+  const changed = await applyEditOps(project.id, ops);
+  return { job: changed ? await startRefill(project, user) : null };
+}
+
+/** One Ask AI turn: store both messages, apply the engine's ops, re-fill. */
+export async function askAi(project: Project, user: SessionUser, req: AskRequest): Promise<{ reply: AiReply; job: JobInfo | null; messageId: string }> {
+  const prompt = String(req?.prompt ?? "").trim().slice(0, 2000);
+  if (!prompt) throw new HttpError(400, "empty_prompt");
+  const applyTo = req.applyTo === "this" || req.applyTo === "choose" ? req.applyTo : "all";
+  const state = await ensureState(project.id);
+  const tpl = await loadTemplateRow(project.id);
+  const db = getDb();
+  const all = await loadFilled(project.id, state.globalStyles);
+  const wanted = new Set(Array.isArray(req.documentIds) ? req.documentIds.map(String) : []);
+  const scoped = applyTo === "all" ? all : all.filter((d) => wanted.has(d.id));
+  const history = (await db.select().from(chatMessages).where(eq(chatMessages.projectId, project.id)).orderBy(asc(chatMessages.createdAt)))
+    .slice(-20)
+    .map((m) => ({ role: m.role, text: m.text }));
+  const context: ChatContext = { template: tpl.data, analysis: tpl.analysis, documents: scoped, applyTo, history };
+  await db.insert(chatMessages).values({ projectId: project.id, role: "user", text: prompt });
+  const { value, usage } = await engine.chat(prompt, context);
+  await recordAiUsage(user.id, project.id, "chat", usage);
+  // Never let ops reach documents outside the user's choice.
+  const allowed = new Set(scoped.map((d) => d.id));
+  const ops = value.ops.filter((op) => {
+    if (op.op === "set_value") return allowed.has(op.documentId);
+    if ((op.op === "set_style" || op.op === "fit_text") && op.documentIds !== "all") return op.documentIds.every((id) => allowed.has(id));
+    if ((op.op === "set_style" || op.op === "fit_text") && op.documentIds === "all") return applyTo === "all";
+    return true;
+  });
+  const changed = value.reply.kind === "done" ? await applyEditOps(project.id, ops) : false;
+  const [msg] = await db
+    .insert(chatMessages)
+    .values({
+      projectId: project.id,
+      role: "ai",
+      kind: value.reply.kind,
+      text: value.reply.text,
+      options: value.reply.options ?? null,
+      undoable: changed,
+    })
+    .returning({ id: chatMessages.id });
+  return { reply: value.reply, job: changed ? await startRefill(project, user) : null, messageId: msg.id };
+}

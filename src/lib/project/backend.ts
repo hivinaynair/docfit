@@ -1,3 +1,4 @@
+import type { JobInfo, ProjectSnapshot, ReviewChange, ReviewPayload } from "./api-types";
 import type {
   AiReply,
   ApplyTo,
@@ -33,6 +34,35 @@ export interface MatchProgress {
   preview: Record<string, string>;
 }
 
+/** Thrown by `exportDocuments` when the free export limit is used up. */
+export class ExportLimitError extends Error {
+  constructor(public limit: number) {
+    super("Free export limit reached");
+    this.name = "ExportLimitError";
+  }
+}
+
+/**
+ * Persistence for a real, server-backed project. The mock has none, so the
+ * store treats every `sync` call as optional.
+ */
+export interface ProjectSync {
+  load(): Promise<ProjectSnapshot>;
+  rename(name: string): Promise<void>;
+  saveMatches(matches: Match[]): Promise<void>;
+  removeSpreadsheet(): Promise<void>;
+  removeTemplate(): Promise<void>;
+  /** Store a review change. Resolves with fresh pages once the affected documents are re-filled (null if nothing to re-fill). */
+  saveReview(change: ReviewChange): Promise<ReviewPayload | null>;
+  fetchReview(): Promise<ReviewPayload>;
+  /** Follow a prepare job that was already running (e.g. after a reload). */
+  watchPrepare(job: JobInfo, opts?: CallOptions<number>): Promise<PreparedDocuments>;
+  /** The "Try a sample" files. */
+  sampleFiles(): Promise<{ spreadsheet: File; template: File }>;
+  /** Download a finished export again without making a new one. */
+  downloadAgain(result: ExportResult): void;
+}
+
 /**
  * Everything the front-end needs from the Docfit back-end.
  * `src/lib/mock/backend.ts` implements it with timers and fixed data;
@@ -40,6 +70,13 @@ export interface MatchProgress {
  */
 export interface DocfitBackend {
   createProject(): Promise<ProjectSummary>;
+
+  /** A backend bound to one project (the HTTP backend needs the id; the mock returns itself). */
+  forProject?(projectId: string): DocfitBackend;
+  /** Server persistence; absent for the mock. */
+  sync?: ProjectSync;
+  /** Remember a picked file so a later "use it as the template instead" can upload it. */
+  rememberFile?(file: File): void;
 
   /** Read an uploaded spreadsheet. May ask the user to pick a sheet. */
   readSpreadsheet(
@@ -77,7 +114,7 @@ export interface DocfitBackend {
   /** Free-form change request from the Ask AI panel. */
   askAi(
     prompt: string,
-    context: { applyTo: ApplyTo; pageCount: number; template: Template },
+    context: { applyTo: ApplyTo; pageCount: number; template: Template; documentIds?: string[] },
     opts?: CallOptions
   ): Promise<AiReply>;
 

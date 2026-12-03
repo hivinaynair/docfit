@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local dev data (storage driver, workflow local world)
+/.data/
+/.workflow-data/
+/src/app/.well-known/workflow/
+/public/pdfjs/

@@ -1,0 +1,238 @@
+/**
+ * Step 1–3 on the server: uploads, reading the spreadsheet and template, matching.
+ */
+import { and, eq } from "drizzle-orm";
+import type { UploadTicket } from "@/lib/project/api-types";
+import { extOf } from "@/lib/project/files";
+import type { FileMeta, Match, Spreadsheet, SpreadsheetReadResult, TemplateReadResult } from "@/lib/project/types";
+import { config } from "../config";
+import { getDb } from "../db";
+import { files, matches, projects, spreadsheets, templates, type FileKind } from "../db/schema";
+import { engine } from "../engine";
+import { HttpError, type Project } from "../http";
+import { renderDocx } from "../render";
+import type { SessionUser } from "../session";
+import { getStorage } from "../storage";
+import { recordAiUsage } from "../usage";
+import { keys } from "./keys";
+import { loadMatches, resetDownstream } from "./state";
+
+const TYPES: Record<string, string> = {
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xls: "application/vnd.ms-excel",
+  csv: "text/csv",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+const ALLOWED: Record<"spreadsheet" | "template", string[]> = { spreadsheet: ["xlsx", "xls", "csv"], template: ["docx"] };
+
+/** Validate the declared file before signing an upload URL for it. */
+export async function createUpload(
+  project: Project,
+  user: SessionUser,
+  body: { kind?: string; name?: string; size?: number }
+): Promise<UploadTicket> {
+  const kind = body.kind;
+  if (kind !== "spreadsheet" && kind !== "template") throw new HttpError(400, "bad_kind");
+  const name = String(body.name ?? "").slice(0, 200).trim();
+  const size = Number(body.size);
+  const ext = extOf(name);
+  if (!name || !ALLOWED[kind].includes(ext)) throw new HttpError(415, "wrong_type", `Only ${ALLOWED[kind].join(", ")} files are accepted.`);
+  if (!Number.isInteger(size) || size <= 0) throw new HttpError(400, "bad_size");
+  if (size > config.maxUploadBytes) throw new HttpError(413, "too_large", "The file is too large.");
+  const contentType = TYPES[ext];
+  const db = getDb();
+  const [row] = await db
+    .insert(files)
+    .values({ projectId: project.id, userId: user.id, kind, storageKey: "", name, size, ext, contentType })
+    .returning({ id: files.id });
+  const key = keys.upload(user.id, project.id, row.id, ext);
+  await db.update(files).set({ storageKey: key }).where(eq(files.id, row.id));
+  const uploadUrl = await getStorage().presignPut(key, { contentType, size });
+  return { fileId: row.id, uploadUrl, headers: { "Content-Type": contentType } };
+}
+
+/** After the browser's PUT: check what actually arrived, then return its bytes. */
+async function receiveUpload(project: Project, fileId: string, kind: FileKind) {
+  const db = getDb();
+  const [file] = await db.select().from(files).where(and(eq(files.id, fileId), eq(files.projectId, project.id), eq(files.kind, kind)));
+  if (!file) throw new HttpError(404, "file_not_found");
+  const storage = getStorage();
+  const size = await storage.size(file.storageKey);
+  if (size === null) throw new HttpError(409, "not_uploaded", "The upload didn't finish. Try again.");
+  if (size !== file.size || size > config.maxUploadBytes) {
+    await storage.delete([file.storageKey]);
+    throw new HttpError(413, "size_mismatch", "The uploaded file isn't the size we expected.");
+  }
+  const bytes = await storage.get(file.storageKey);
+  if (!file.uploaded) await db.update(files).set({ uploaded: true }).where(eq(files.id, file.id));
+  const meta: FileMeta = { name: file.name, size: file.size, ext: file.ext };
+  return { file, bytes, meta };
+}
+
+async function dropFile(fileId: string | null | undefined) {
+  if (!fileId) return;
+  const db = getDb();
+  const [f] = await db.select().from(files).where(eq(files.id, fileId));
+  if (!f) return;
+  await getStorage().delete([f.storageKey]).catch(() => {});
+  await db.delete(files).where(eq(files.id, fileId));
+}
+
+function humanizeFileName(name: string) {
+  return name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+async function nameFromFile(project: Project, fileName: string) {
+  if (project.name !== "Untitled project") return project.name;
+  const name = humanizeFileName(fileName).slice(0, 120) || project.name;
+  await getDb().update(projects).set({ name }).where(eq(projects.id, project.id));
+  return name;
+}
+
+function checkRows(sheet: Spreadsheet) {
+  if (sheet.rows.length > config.maxRows) throw new HttpError(413, "too_many_rows", `At most ${config.maxRows} students per project.`);
+}
+
+export async function readSpreadsheet(project: Project, fileId: string): Promise<{ result: SpreadsheetReadResult; projectName: string }> {
+  const { file, bytes, meta } = await receiveUpload(project, fileId, "spreadsheet");
+  const result = await engine.readSpreadsheet(bytes, meta);
+  const db = getDb();
+  const [old] = await db.select({ fileId: spreadsheets.fileId }).from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
+  if (result.kind === "problem") {
+    await dropFile(file.id);
+    return { result, projectName: project.name };
+  }
+  await resetDownstream(project, "files");
+  const values =
+    result.kind === "ok"
+      ? { fileId: file.id, sheetId: null, headerRow: result.spreadsheet.headerRow, data: result.spreadsheet, sheets: null, suggestedSheetId: null }
+      : { fileId: file.id, sheetId: null, headerRow: null, data: null, sheets: result.sheets, suggestedSheetId: result.suggestedSheetId };
+  if (result.kind === "ok") checkRows(result.spreadsheet);
+  await db.insert(spreadsheets).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: spreadsheets.projectId, set: values });
+  if (old && old.fileId !== file.id) await dropFile(old.fileId);
+  const projectName = result.kind === "ok" ? await nameFromFile(project, meta.name) : project.name;
+  return { result, projectName };
+}
+
+async function currentSheetFile(project: Project) {
+  const db = getDb();
+  const [row] = await db.select().from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
+  if (!row) throw new HttpError(409, "no_spreadsheet");
+  const [file] = await db.select().from(files).where(eq(files.id, row.fileId));
+  const bytes = await getStorage().get(file.storageKey);
+  return { row, bytes, meta: { name: file.name, size: file.size, ext: file.ext } as FileMeta };
+}
+
+export async function pickSheet(project: Project, sheetId: string) {
+  const { row, bytes, meta } = await currentSheetFile(project);
+  if (row.sheets && !row.sheets.some((s) => s.id === sheetId)) throw new HttpError(400, "bad_sheet");
+  const data = await engine.readSheet(bytes, meta, sheetId);
+  checkRows(data);
+  await resetDownstream(project, "files");
+  await getDb().update(spreadsheets).set({ sheetId, headerRow: data.headerRow, data }).where(eq(spreadsheets.projectId, project.id));
+  return { spreadsheet: data, projectName: await nameFromFile(project, meta.name) };
+}
+
+export async function setHeaderRow(project: Project, row: number) {
+  const { row: sheet, bytes, meta } = await currentSheetFile(project);
+  if (!sheet.data) throw new HttpError(409, "no_sheet");
+  if (!Number.isInteger(row) || row < 1 || row > 1000) throw new HttpError(400, "bad_row");
+  const sheetId = sheet.sheetId ?? sheet.sheets?.[0]?.id ?? "0";
+  const data = await engine.setHeaderRow(bytes, meta, sheetId, row);
+  checkRows(data);
+  await resetDownstream(project, "files");
+  await getDb().update(spreadsheets).set({ headerRow: row, data }).where(eq(spreadsheets.projectId, project.id));
+  return data;
+}
+
+export async function removeSpreadsheet(project: Project) {
+  const db = getDb();
+  const [row] = await db.select({ fileId: spreadsheets.fileId }).from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
+  await resetDownstream(project, "files");
+  await db.delete(spreadsheets).where(eq(spreadsheets.projectId, project.id));
+  await dropFile(row?.fileId);
+}
+
+export async function readTemplate(project: Project, user: SessionUser, fileId: string): Promise<TemplateReadResult> {
+  const { file, bytes, meta } = await receiveUpload(project, fileId, "template");
+  const { value, usage } = await engine.readTemplate(bytes, meta, renderDocx);
+  await recordAiUsage(user.id, project.id, "readTemplate", usage);
+  if (value.result.kind !== "ok" || !value.analysis) {
+    await dropFile(file.id);
+    return value.result.kind === "ok" ? { kind: "problem", problem: "readFailed" } : value.result;
+  }
+  const db = getDb();
+  const [old] = await db.select({ fileId: templates.fileId }).from(templates).where(eq(templates.projectId, project.id));
+  await resetDownstream(project, "files");
+  const values = { fileId: file.id, data: value.result.template, analysis: value.analysis };
+  await db.insert(templates).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: templates.projectId, set: values });
+  if (old && old.fileId !== file.id) await dropFile(old.fileId);
+  return value.result;
+}
+
+export async function removeTemplate(project: Project) {
+  const db = getDb();
+  const [row] = await db.select({ fileId: templates.fileId }).from(templates).where(eq(templates.projectId, project.id));
+  await resetDownstream(project, "files");
+  await db.delete(templates).where(eq(templates.projectId, project.id));
+  await dropFile(row?.fileId);
+}
+
+export async function loadInputs(project: Project) {
+  const db = getDb();
+  const [sheet] = await db.select().from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
+  const [tpl] = await db.select().from(templates).where(eq(templates.projectId, project.id));
+  if (!sheet?.data) throw new HttpError(409, "no_spreadsheet", "Add a spreadsheet first.");
+  if (!tpl) throw new HttpError(409, "no_template", "Add a template first.");
+  return { spreadsheet: sheet.data, template: tpl.data, analysis: tpl.analysis, templateFileId: tpl.fileId };
+}
+
+async function writeMatches(projectId: string, list: Match[]) {
+  await getDb().transaction(async (tx) => {
+    await tx.delete(matches).where(eq(matches.projectId, projectId));
+    if (list.length)
+      await tx.insert(matches).values(list.map((m, i) => ({ projectId, placeId: m.placeId, position: i, source: m.source, unsure: m.unsure })));
+  });
+}
+
+export async function runMatching(project: Project, user: SessionUser): Promise<Match[]> {
+  const { spreadsheet, template, analysis } = await loadInputs(project);
+  const { value, usage } = await engine.matchFields(template, analysis, spreadsheet);
+  await recordAiUsage(user.id, project.id, "matchFields", usage);
+  await resetDownstream(project, "matches");
+  await writeMatches(project.id, value);
+  return value;
+}
+
+function validMatch(m: unknown, placeIds: Set<string>, columnIds: Set<string>): m is Match {
+  if (!m || typeof m !== "object") return false;
+  const x = m as Match;
+  if (!placeIds.has(x.placeId) || typeof x.unsure !== "boolean" || !x.source) return false;
+  const s = x.source;
+  switch (s.kind) {
+    case "column":
+      return columnIds.has(s.columnId);
+    case "join":
+      return Array.isArray(s.columnIds) && s.columnIds.every((c) => columnIds.has(c)) && (s.separator === "space" || s.separator === "comma");
+    case "text":
+      return typeof s.text === "string" && s.text.length <= 2000;
+    case "none":
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** The user's edits on the Match step. Changing what fills a place invalidates prepared documents. */
+export async function saveMatches(project: Project, list: unknown) {
+  if (!Array.isArray(list)) throw new HttpError(400, "bad_matches");
+  const { spreadsheet, template } = await loadInputs(project);
+  const placeIds = new Set(template.places.map((p) => p.id));
+  const columnIds = new Set(spreadsheet.columns.map((c) => c.id));
+  if (!list.every((m) => validMatch(m, placeIds, columnIds))) throw new HttpError(400, "bad_matches");
+  const before = await loadMatches(project.id);
+  const sourcesChanged =
+    JSON.stringify((before ?? []).map((m) => [m.placeId, m.source])) !== JSON.stringify(list.map((m: Match) => [m.placeId, m.source]));
+  await writeMatches(project.id, list as Match[]);
+  if (sourcesChanged) await resetDownstream(project, "matches");
+}

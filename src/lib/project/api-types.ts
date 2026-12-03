@@ -1,0 +1,108 @@
+/**
+ * Shapes exchanged between the HTTP backend (browser) and the API routes.
+ */
+import type {
+  AiMessage,
+  ApplyTo,
+  ExportFormat,
+  FileMeta,
+  FilledDocument,
+  Issue,
+  Match,
+  SheetInfo,
+  Spreadsheet,
+  Template,
+  TextStyle,
+} from "./types";
+
+export interface Me {
+  id: string;
+  name: string;
+  email: string;
+  initials: string;
+  image?: string | null;
+}
+
+export interface JobInfo {
+  id: string;
+  type: "prepare" | "refill" | "export";
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  progress: number;
+  total: number;
+  error?: string | null;
+  /** Export jobs: where to download the result. */
+  downloadUrl?: string;
+  fileName?: string;
+}
+
+export interface ReviewPayload {
+  documents: FilledDocument[];
+  issues: Issue[];
+  globalStyles: Record<string, TextStyle>;
+  labels: Record<string, string>;
+  dismissed: string[];
+  /** Rendered PDF of each document (same-origin URL that checks ownership). */
+  pdfUrls: Record<string, string>;
+}
+
+export type SpreadsheetSnapshot =
+  | { status: "empty" }
+  | { status: "pickSheet"; file: FileMeta; sheets: SheetInfo[]; selectedId: string }
+  | { status: "ready"; data: Spreadsheet };
+
+export type TemplateSnapshot = { status: "empty" } | { status: "ready"; data: Template };
+
+export interface ProjectSnapshot {
+  project: { id: string; name: string };
+  user: Me;
+  spreadsheet: SpreadsheetSnapshot;
+  template: TemplateSnapshot;
+  matches: Match[] | null;
+  review: ReviewPayload | null;
+  /** A prepare job still running (the page was reloaded while preparing), or the last one that failed. */
+  prepareJob: JobInfo | null;
+  chat: AiMessage[];
+}
+
+export interface ProjectListItem {
+  id: string;
+  name: string;
+  updatedAt: string;
+  lastUsedAt: string;
+  documentCount: number;
+  hasSpreadsheet: boolean;
+  hasTemplate: boolean;
+  /** Date (ISO) after which the project is deleted if not used. */
+  deleteAfter: string;
+}
+
+export interface UploadTicket {
+  fileId: string;
+  uploadUrl: string;
+  headers: Record<string, string>;
+}
+
+export interface ReviewChange {
+  documents?: { id: string; values: Record<string, string>; styles: Record<string, TextStyle> }[];
+  globalStyles?: Record<string, TextStyle>;
+  labels?: Record<string, string>;
+  dismissed?: string[];
+}
+
+export interface AskRequest {
+  prompt: string;
+  applyTo: ApplyTo;
+  documentIds: string[];
+}
+
+export interface ExportRequestBody {
+  format: ExportFormat;
+  fileName: string;
+  nameBy: string[];
+}
+
+export interface ApiError {
+  error: string;
+  message?: string;
+  limit?: number;
+}
