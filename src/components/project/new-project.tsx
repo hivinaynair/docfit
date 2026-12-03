@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FrameFallback } from "@/components/shell/frame-fallback";
+import { StepSkeleton } from "@/components/shell/step-skeleton";
 import { ProblemScreen } from "@/components/shell/problem-screen";
 import { getBackend } from "@/lib/project";
 import type { ProjectSummary } from "@/lib/project/types";
@@ -40,5 +40,5 @@ export function NewProject() {
       />
     );
   }
-  return <FrameFallback />;
+  return <StepSkeleton step="spreadsheet" />;
 }

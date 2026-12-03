@@ -346,6 +346,11 @@
   .df-scroll::-webkit-scrollbar-track { background: transparent; }
   .df-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+  /* Skeletons: soft shimmer while a screen's data streams in */
+  .df-skel { display: block; border-radius: 8px; background: linear-gradient(90deg, #edf1f7 25%, #f6f8fb 45%, #edf1f7 65%); background-size: 300% 100%; animation: dfShimmer 1.6s ease-in-out infinite; }
+  .df-skel--card { background: #fff; border: 1px solid var(--border); border-radius: 16px; animation: none; }
+  @media (prefers-reduced-motion: reduce) { .df-skel { animation: none; } }
+
   /* Add data / Add template page pattern */
   .df-wrap { max-width: 1000px; margin: 0 auto; box-sizing: border-box; padding: 48px 32px 56px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
   .df-head { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
@@ -398,6 +403,7 @@
 }
 
 @keyframes dfspin { to { transform: rotate(360deg); } }
+@keyframes dfShimmer { 0% { background-position: 100% 0; } 100% { background-position: -50% 0; } }
 
 /* Matching animation (MatchScreen board) */
 @keyframes mfDrift { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(3%, -3%) rotate(8deg); } }

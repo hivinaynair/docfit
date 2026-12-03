@@ -1,8 +1,6 @@
-import { ProjectIndex } from "@/components/project/project-root";
+import { ProjectStep } from "@/components/project/project-root";
 
-// Loads its data in the browser (see the project layout).
-export const instant = false;
-
+/** /p/[projectId] → the step to continue from. */
 export default function ProjectPage() {
-  return <ProjectIndex />;
+  return <ProjectStep />;
 }

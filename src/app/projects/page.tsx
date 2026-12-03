@@ -1,22 +1,37 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { ProjectsScreen } from "@/components/projects/projects-screen";
-import { FrameFallback } from "@/components/shell/frame-fallback";
+import { AccountMenu } from "@/components/shell/account-menu";
+import { AccountSkeleton, ProjectsFrame, ProjectsSkeleton } from "@/components/projects/projects-frame";
+import { ProjectList } from "@/components/projects/projects-screen";
 import { listProjects, me } from "@/lib/server/projects/state";
 import { getCurrentUser } from "@/lib/server/session";
 
 export const metadata = { title: "Projects · Docfit" };
 
+/** The frame and title render at once; the account and the list stream in, read fresh for each request. */
 export default function ProjectsPage() {
   return (
-    <Suspense fallback={<FrameFallback />}>
-      <ProjectsList />
-    </Suspense>
+    <ProjectsFrame
+      account={
+        <Suspense fallback={<AccountSkeleton />}>
+          <Account />
+        </Suspense>
+      }
+    >
+      <Suspense fallback={<ProjectsSkeleton />}>
+        <Projects />
+      </Suspense>
+    </ProjectsFrame>
   );
 }
 
-async function ProjectsList() {
+async function Account() {
+  const user = await getCurrentUser();
+  return user ? <AccountMenu user={me(user)} /> : <AccountSkeleton />;
+}
+
+async function Projects() {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
-  return <ProjectsScreen user={me(user)} projects={await listProjects(user.id)} />;
+  return <ProjectList projects={await listProjects(user.id)} />;
 }

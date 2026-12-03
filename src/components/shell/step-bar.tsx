@@ -46,7 +46,11 @@ export function StepBar({
                     <span className="df-sr"> (done)</span>
                   </button>
                 ) : (
-                  <span className={cls} aria-current={isCurrent ? "step" : undefined}>
+                  <span
+                    className={cls}
+                    aria-current={isCurrent ? "step" : undefined}
+                    data-testid={isCurrent ? "step-current" : undefined}
+                  >
                     {mark}
                     {s.label}
                     {done && <span className="df-sr"> (done)</span>}

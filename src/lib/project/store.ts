@@ -152,6 +152,10 @@ export function initialProjectState(project: ProjectSummary): ProjectState {
 export interface ProjectActions {
   /** Load the saved project from the server (real backend only). */
   load(): Promise<void>;
+  /** Fill the store from a server snapshot. Only sets state, so it's safe before the store is shown. */
+  hydrate(snap: ProjectSnapshot): void;
+  /** Start the side effects a snapshot implies (following a running prepare job). Call from an effect; returns its cleanup. */
+  resume(): () => void;
   openDialog(d: DialogState): void;
   closeDialog(): void;
   showToast(text: string | null): void;
@@ -356,6 +360,8 @@ export function createProjectStore(
       return c;
     };
 
+    /** The snapshot's prepare job, for `resume` to follow. */
+    let pendingJob: ProjectSnapshot["prepareJob"] = null;
     const hydrate = (snap: ProjectSnapshot) => {
       const review: ReviewSlot = snap.review
         ? readyReview(snap.review)
@@ -376,7 +382,12 @@ export function createProjectStore(
         sync: { status: "ready", saving: 0, failed: false },
       });
       if (review.status === "ready") showIssue(openIssues()[0]);
-      const job = snap.prepareJob;
+      pendingJob = snap.prepareJob ?? null;
+    };
+
+    const resume = () => {
+      const job = pendingJob;
+      if (get().review.status !== "preparing") return () => {};
       if (sync && job && (job.status === "queued" || job.status === "running")) {
         const total = job.total;
         followPrepare((c) =>
@@ -386,6 +397,7 @@ export function createProjectStore(
           })
         );
       }
+      return () => abort("prepare");
     };
 
     /** Anything downstream of the files is invalid once a file changes. */
@@ -528,11 +540,14 @@ export function createProjectStore(
         set({ sync: { ...get().sync, status: "loading" } });
         try {
           hydrate(await sync.load());
+          resume();
         } catch (e) {
           const status = (e as { status?: number }).status;
           set({ sync: { status: status === 404 ? "missing" : "error", saving: 0, failed: false } });
         }
       },
+      hydrate,
+      resume,
       openDialog: (dialog) => set({ dialog }),
       closeDialog: () => set({ dialog: null }),
       showToast: (toast) => set({ toast }),

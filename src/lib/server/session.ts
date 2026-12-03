@@ -8,6 +8,7 @@
  * all; `npm run build` fails if they do (scripts/check-build.mjs).
  */
 import { connection } from "next/server";
+import { cache } from "react";
 import { getAuth } from "@/lib/auth/server";
 
 export interface SessionUser {
@@ -17,7 +18,8 @@ export interface SessionUser {
   image?: string | null;
 }
 
-export async function getCurrentUser(): Promise<SessionUser | null> {
+/** Who is signed in. Read once per request (shared by every component that asks). */
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   // Per-request data: never part of a prerender.
   await connection();
   if (process.env.NODE_ENV !== "production") {
@@ -29,7 +31,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   const user = data?.user;
   if (!user?.id) return null;
   return { id: user.id, name: user.name || user.email || "You", email: user.email ?? "", image: user.image ?? null };
-}
+});
 
 /** Initials for the avatar: "Sneha Kulkarni" → "SK". */
 export function initialsOf(name: string): string {

@@ -1,18 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { createContext, Suspense, use, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { useStore } from "zustand";
-import { FrameFallback } from "@/components/shell/frame-fallback";
 import { ProblemScreen } from "@/components/shell/problem-screen";
-import {
-  ProjectNavProvider,
-  ProjectStoreProvider,
-  getProjectStore,
-  type ProjectNav,
-} from "@/lib/project/context";
-import type { ProjectState } from "@/lib/project/store";
+import { StepSkeleton } from "@/components/shell/step-skeleton";
+import { getBackend } from "@/lib/project";
+import { ProjectNavProvider, ProjectStoreProvider, type ProjectNav } from "@/lib/project/context";
+import { createProjectStore, initialProjectState, type ProjectState, type ProjectStore } from "@/lib/project/store";
 import type { StepId } from "@/lib/project/types";
+import type { ProjectPageData } from "@/lib/server/projects/page-data";
 
 const ORDER: StepId[] = ["spreadsheet", "template", "match", "review"];
 
@@ -24,66 +21,118 @@ export function furthestStep(s: ProjectState): StepId {
   return "review";
 }
 
-/** Store + URL navigation for /p/[projectId]/… routes. */
-export function ProjectRoot({ children }: { children: ReactNode }) {
-  const { projectId } = useParams<{ projectId: string }>();
-  const pathname = usePathname();
-  const router = useRouter();
-  const store = useMemo(() => getProjectStore(projectId), [projectId]);
-  const furthest = useStore(store, furthestStep);
-  const status = useStore(store, (s) => s.sync.status);
+type Loaded = Extract<ProjectPageData, { kind: "ok" }>;
 
-  const nav = useMemo<ProjectNav>(
-    () => ({
-      hrefFor: (step) => (step === "export" ? null : `/p/${projectId}/${step}`),
-      goTo: (step) => {
-        if (step === "export") {
-          store.getState().openExport();
-          if (!pathname.endsWith("/review")) router.push(`/p/${projectId}/review`);
-          return;
-        }
-        router.push(`/p/${projectId}/${step}`);
-      },
-      leave: (href) => router.push(href),
-    }),
-    [projectId, pathname, router, store]
+/**
+ * One store per server read. Moving between steps keeps the layout (and so the
+ * same read and the same store, with any work in progress); opening the
+ * project again reads it again, so the store never shows old data.
+ */
+const stores = new WeakMap<Loaded, ProjectStore>();
+function storeFor(res: Loaded): ProjectStore {
+  let store = stores.get(res);
+  if (!store) {
+    const snap = res.snapshot;
+    const base = getBackend();
+    const backend = base.forProject?.(snap.project.id) ?? base;
+    store = createProjectStore(initialProjectState(snap.project), backend);
+    // Nothing is subscribed yet, so this only sets state; side effects start in `ResumeWork`.
+    store.getState().hydrate(snap);
+    stores.set(res, store);
+  }
+  return store;
+}
+
+const DataContext = createContext<Promise<ProjectPageData> | null>(null);
+
+/** Holds the streamed project read for the pages under /p/[projectId]. No URL hooks, so it's part of the static shell. */
+export function ProjectSession({ data, children }: { data: Promise<ProjectPageData>; children: ReactNode }) {
+  return (
+    <DataContext.Provider value={data}>
+      {children}
+      <Suspense fallback={null}>
+        <ResumeWork data={data} />
+      </Suspense>
+    </DataContext.Provider>
   );
+}
 
-  // Steps can't be skipped: send the user back to the first unfinished one.
-  const current = ORDER.find((s) => pathname.endsWith(`/${s}`));
-  const loaded = status === "ready";
-  const blocked = loaded && !!current && ORDER.indexOf(current) > ORDER.indexOf(furthest);
-  useEffect(() => {
-    if (blocked) router.replace(`/p/${projectId}/${furthest}`);
-  }, [blocked, furthest, projectId, router]);
+/** Lives in the layout, so a prepare job keeps being followed while moving between steps. */
+function ResumeWork({ data }: { data: Promise<ProjectPageData> }) {
+  const res = use(data);
+  const store = res.kind === "ok" ? storeFor(res) : null;
+  useEffect(() => store?.getState().resume(), [store]);
+  return null;
+}
 
-  if (status === "missing") {
+/**
+ * A project step page. Shows the step's skeleton (inside the real frame) until
+ * the project streams in, then the step itself.
+ * `step` is omitted on /p/[projectId], which forwards to the step to continue from.
+ */
+export function ProjectStep({ step, children }: { step?: StepId; children?: ReactNode }) {
+  return (
+    <Suspense fallback={<StepSkeleton step={step ?? "spreadsheet"} />}>
+      <StepGate step={step}>{children}</StepGate>
+    </Suspense>
+  );
+}
+
+function StepGate({ step, children }: { step?: StepId; children?: ReactNode }) {
+  const data = useContext(DataContext);
+  if (!data) throw new Error("ProjectStep must be inside ProjectSession");
+  const res = use(data);
+  const router = useRouter();
+
+  if (res.kind === "ok") return <LoadedStep res={res} step={step}>{children}</LoadedStep>;
+  if (res.kind === "missing") {
     return <ProblemScreen title="We can't find this project" body="It may have been deleted, or it belongs to another account." />;
   }
-  if (status === "error") {
+  if (res.kind === "error") {
     return (
       <ProblemScreen
         title="We couldn't open this project"
         body="Check your connection and try again."
-        action={{ label: "Try again", onClick: () => void store.getState().load() }}
+        action={{ label: "Try again", onClick: () => router.refresh() }}
       />
     );
   }
-  return (
-    <ProjectStoreProvider store={store}>
-      <ProjectNavProvider value={nav}>{!loaded || blocked ? <FrameFallback /> : children}</ProjectNavProvider>
-    </ProjectStoreProvider>
-  );
+  // Sign-in and old links: the layout is redirecting.
+  return <StepSkeleton step={step ?? "spreadsheet"} />;
 }
 
-/** /p/[projectId] → the step to continue from. */
-export function ProjectIndex() {
-  const { projectId } = useParams<{ projectId: string }>();
+function LoadedStep({ res, step, children }: { res: Loaded; step?: StepId; children?: ReactNode }) {
   const router = useRouter();
-  const store = getProjectStore(projectId);
-  const loaded = useStore(store, (s) => s.sync.status === "ready");
+  const store = storeFor(res);
+  const code = res.snapshot.project.id;
+  const furthest = useStore(store, furthestStep);
+
+  const nav = useMemo<ProjectNav>(
+    () => ({
+      hrefFor: (s) => (s === "export" ? null : `/p/${code}/${s}`),
+      goTo: (s) => {
+        if (s === "export") {
+          store.getState().openExport();
+          if (step !== "review") router.push(`/p/${code}/review`);
+          return;
+        }
+        router.push(`/p/${code}/${s}`);
+      },
+      leave: (href) => router.push(href),
+    }),
+    [code, step, router, store]
+  );
+
+  // Steps can't be skipped: send the user to the first unfinished one.
+  // On /p/[projectId] (no step), go to the step to continue from.
+  const target = !step ? furthest : ORDER.indexOf(step) > ORDER.indexOf(furthest) ? furthest : null;
   useEffect(() => {
-    if (loaded) router.replace(`/p/${projectId}/${furthestStep(store.getState())}`);
-  }, [loaded, projectId, router, store]);
-  return <FrameFallback />;
+    if (target) router.replace(`/p/${code}/${target}`);
+  }, [target, code, router]);
+
+  return (
+    <ProjectStoreProvider store={store}>
+      <ProjectNavProvider value={nav}>{target ? <StepSkeleton step={target} /> : children}</ProjectNavProvider>
+    </ProjectStoreProvider>
+  );
 }

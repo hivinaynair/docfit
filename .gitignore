@@ -47,3 +47,7 @@ next-env.d.ts
 /src/app/.well-known/workflow/
 /public/pdfjs/
 /.swc
+
+# Playwright
+/test-results/
+/playwright-report/

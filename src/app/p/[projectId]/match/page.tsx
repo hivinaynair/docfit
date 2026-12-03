@@ -1,10 +1,12 @@
+import { ProjectStep } from "@/components/project/project-root";
 import { MatchStep } from "@/components/steps/match-step";
-
-// Loads its data in the browser (see the project layout).
-export const instant = false;
 
 export const metadata = { title: "Match · Docfit" };
 
 export default function MatchPage() {
-  return <MatchStep />;
+  return (
+    <ProjectStep step="match">
+      <MatchStep />
+    </ProjectStep>
+  );
 }

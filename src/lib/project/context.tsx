@@ -3,10 +3,8 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { mockBackend } from "@/lib/mock/backend";
-import { getBackend } from "./index";
 import {
   createProjectStore,
-  initialProjectState,
   type ProjectActions,
   type ProjectState,
   type ProjectStore,
@@ -14,27 +12,6 @@ import {
 import type { StepId } from "./types";
 
 const StoreContext = createContext<ProjectStore | null>(null);
-
-/** Stores live for the browser session, so moving between steps keeps the work. */
-const registry = new Map<string, ProjectStore>();
-
-export function getProjectStore(projectId: string): ProjectStore {
-  let store = registry.get(projectId);
-  if (!store) {
-    const base = getBackend();
-    const backend = base.forProject?.(projectId) ?? base;
-    const initial = initialProjectState({ id: projectId, name: "Untitled project" });
-    store = createProjectStore(backend.sync ? { ...initial, sync: { status: "loading", saving: 0, failed: false } } : initial, backend);
-    registry.set(projectId, store);
-    if (backend.sync) void store.getState().load();
-  }
-  return store;
-}
-
-/** Forget a project's store (after it's deleted). */
-export function dropProjectStore(projectId: string) {
-  registry.delete(projectId);
-}
 
 export function ProjectStoreProvider({
   store,

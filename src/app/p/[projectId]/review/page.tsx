@@ -1,10 +1,12 @@
+import { ProjectStep } from "@/components/project/project-root";
 import { ReviewStep } from "@/components/steps/review-step";
-
-// Loads its data in the browser (see the project layout).
-export const instant = false;
 
 export const metadata = { title: "Review · Docfit" };
 
 export default function ReviewPage() {
-  return <ReviewStep />;
+  return (
+    <ProjectStep step="review">
+      <ReviewStep />
+    </ProjectStep>
+  );
 }

@@ -12,7 +12,8 @@
     "postinstall": "node scripts/copy-pdf-worker.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "render:test": "python3 render-service/test_local.py"
+    "render:test": "python3 render-service/test_local.py",
+    "test:instant": "playwright test --trace off"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.161",
@@ -45,6 +46,8 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@next/playwright": "^16.5.0",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
