@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 
 /**
- * The rounded app shell floating on the frame background (df-frame + df-app).
+ * The full-window app shell (df-frame + df-app).
  * Children: header, body, footer.
  */
 export function AppFrame({ children, className }: { children: ReactNode; className?: string }) {

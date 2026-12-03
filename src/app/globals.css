@@ -232,8 +232,8 @@
 /* ------------------------------------------------------------------ */
 @layer components {
   .df-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .df-frame { height: 100%; box-sizing: border-box; padding: 16px; background: var(--frame); font-family: var(--font-sans); color: var(--text); }
-  .df-app { height: 100%; display: flex; flex-direction: column; background: var(--white); border-radius: var(--radius-3xl); box-shadow: var(--shadow-app); overflow: hidden; position: relative; }
+  .df-frame { height: 100%; box-sizing: border-box; padding: 0; background: var(--frame); font-family: var(--font-sans); color: var(--text); }
+  .df-app { height: 100%; display: flex; flex-direction: column; background: var(--white); overflow: hidden; position: relative; }
   .df-dots { background: linear-gradient(180deg, #fff 0%, #f7f9fc 60%); }
 
   /* Buttons */

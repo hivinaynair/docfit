@@ -31,7 +31,7 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
 
   return (
     <div className="df-frame flex !h-auto min-h-dvh">
-      <main className="box-border flex min-h-[calc(100dvh-32px)] w-full overflow-hidden rounded-[20px] bg-white shadow-app">
+      <main className="box-border flex min-h-dvh w-full overflow-hidden bg-white">
         {/* Left: sign in */}
         <section aria-labelledby="sign-in-title" className="flex w-full flex-col px-6 py-8 sm:px-12 lg:w-[46%] lg:max-w-[600px] lg:px-16">
           <span className="flex items-center gap-3">
@@ -116,7 +116,7 @@ const ROWS = [
 
 function Showcase() {
   return (
-    <div className="relative flex w-full max-w-[640px] flex-col items-center gap-10 px-12 py-16">
+    <div className="relative flex w-full max-w-[640px] flex-col items-center gap-14 px-12 py-16">
       {/* soft light */}
       <div className="pointer-events-none absolute -top-40 -right-40 size-[520px] rounded-full bg-cobalt opacity-40 blur-[120px]" />
       <div className="pointer-events-none absolute -bottom-48 -left-32 size-[420px] rounded-full bg-cobalt-deep opacity-60 blur-[100px]" />
@@ -167,7 +167,7 @@ function Showcase() {
           <DocCard className="absolute top-6 left-6 rotate-[7deg] opacity-60" name="Sneha Deshmukh" roll="1043" />
           <DocCard className="absolute top-3 left-3 rotate-[3.5deg] opacity-80" name="Riya Patil" roll="1041" />
           <DocCard className="absolute top-0 left-0" name="Aarav Kulkarni" roll="1042" highlight />
-          <span className="absolute -right-2 -bottom-3 inline-flex items-center gap-1.5 rounded-full bg-lime px-3 py-1.5 text-[12px] font-bold text-navy shadow-[0_8px_20px_rgba(0,0,0,0.3)]">
+          <span className="absolute -right-2 -bottom-8 inline-flex items-center gap-1.5 rounded-full bg-lime px-3 py-1.5 text-[12px] font-bold text-navy shadow-[0_8px_20px_rgba(0,0,0,0.3)]">
             40 documents ready
           </span>
         </div>
