@@ -46,7 +46,7 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
                 Spreadsheet in, documents out
               </span>
               <h1 id="sign-in-title" className="m-0 text-[34px] leading-[42px] font-bold tracking-[-0.02em] text-balance text-navy sm:text-[40px] sm:leading-[48px]">
-                <span className="block">One template.</span>A finished document for <span className="whitespace-nowrap text-cobalt">every row</span>.
+                Make 40 documents in the time it takes to <span className="whitespace-nowrap text-cobalt">make one</span>.
               </h1>
               <p className="m-0 text-[17px] leading-7 text-text-2">
                 Upload a spreadsheet and the Word document you already use. Docfit finds the blanks, fills in one copy for each
