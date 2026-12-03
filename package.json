@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:engine": "node --import tsx --test --test-concurrency=4 src/lib/engine/__tests__/*.test.ts",
+    "test:engine:ai": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 node --import tsx --test --test-concurrency=1 src/lib/engine/__tests__/ai/*.test.ts"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.161",

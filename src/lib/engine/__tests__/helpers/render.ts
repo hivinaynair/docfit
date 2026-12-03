@@ -40,3 +40,15 @@ export async function renderMany(docs: Uint8Array[]): Promise<{ pdf: Uint8Array;
 }
 
 export const sofficeRender: RenderDocx = async (docx) => (await renderMany([docx]))[0];
+
+/** Text of a PDF (pdftotext, test helper only). */
+export async function pdfText(pdf: Uint8Array): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "docfit-pdf-"));
+  try {
+    await writeFile(join(dir, "a.pdf"), pdf);
+    await run("pdftotext", ["-layout", join(dir, "a.pdf"), join(dir, "a.txt")]);
+    return await readFile(join(dir, "a.txt"), "utf8");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}

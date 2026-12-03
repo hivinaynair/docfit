@@ -59,7 +59,6 @@ function boxWidthOf(para: Para, page: PageGeometry): number {
 export function measureCandidates(a: Analysis, st: DocStyles, page: PageGeometry): Map<string, CandidateMetrics> {
   const out = new Map<string, CandidateMetrics>();
   for (const c of a.internals) {
-    if (c.rule === "box") continue;
     const src = valueRunSource(c);
     const props = runProps(st, src.rPr, src.p);
     const charTw = avgValueCharTw(props.sz, props.font);
@@ -93,6 +92,16 @@ function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): number
     return p;
   };
 
+  const segmentWidth = (from: number, to: number) => {
+    let w = 0;
+    for (const at of para.atoms) {
+      if (at.kind !== "t" || at.end <= from || at.start >= to) continue;
+      const p = propsOf(at.run);
+      w += textWidthTw(T.slice(Math.max(from, at.start), Math.min(to, at.end)), p.sz, p.font);
+    }
+    return w;
+  };
+
   let x = pp.left + (lineStart === 0 ? pp.firstLine : 0);
   let xs = -1;
   let xe = -1;
@@ -107,8 +116,19 @@ function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): number
       const inPlace = i >= c.start && i < c.end;
       if (at.kind === "tab") {
         const stop = nextTabStop(x, pp.tabs, st.defaultTab);
-        if (i >= c.end && !followSeen && followTab === undefined) followTab = stop;
-        x = stop;
+        const kind = pp.tabs.find((t) => t.pos === stop)?.val ?? "left";
+        let target = stop;
+        if (kind === "right" || kind === "end" || kind === "center") {
+          // right/centre tabs align the following segment (up to the next tab or line end) at the stop
+          const segEnd = (() => {
+            const m = T.slice(i + 1, lineEnd).search(/\t/);
+            return m < 0 ? lineEnd : i + 1 + m;
+          })();
+          const segW = segmentWidth(i + 1, segEnd);
+          target = Math.max(x, kind === "center" ? stop - segW / 2 : stop - segW);
+        }
+        if (i >= c.end && !followSeen && followTab === undefined) followTab = target;
+        x = target;
         continue;
       }
       if (!inPlace && i >= c.end && !/\s/.test(ch)) followSeen = true;
@@ -122,7 +142,12 @@ function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): number
   const gap = 60; // about 3 pt of breathing room
   if (followTab !== undefined) return Math.max(xe - xs, followTab - xs - gap);
   const own = xe - xs;
-  if (lineEndX > right) return Math.max(own, 0); // the line already wraps: no slack to share
+  if (lineEndX > right) {
+    // the template's own text already wraps
+    if (!followSeen) return Math.max(0, right - xs - gap); // the value runs to the end of the line
+    // running text (a sentence): the value reflows with it, so up to a line is fine
+    return Math.max(Math.min(own, right - xs), right - pp.left - gap);
+  }
   const blanksOnLine = para.cands.filter((k) => k.start >= lineStart && k.end <= lineEnd).length || 1;
   const slack = right - lineEndX - gap;
   return own + Math.max(0, slack) / blanksOnLine;
