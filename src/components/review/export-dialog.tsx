@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Download, FileArchive, FilePenLine, FileText, Printer, X } from "lucide-react";
+import { Check, Download, FileArchive, FilePenLine, FileText, Lock, Printer, X } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { cn } from "cn";
 import { Button, IconButton } from "@/components/ui/button";
@@ -33,7 +33,16 @@ function namingOptions(columns: Column[]) {
   add(["roll"]);
   add(["hallTicket", "first", "last"], "Hall ticket no. + Name");
   add(["hallTicket"]);
-  if (!opts.length && columns[0]) opts.push({ ids: [columns[0].id], label: columns[0].name });
+  if (!opts.length) {
+    // Real spreadsheets: guess from column names.
+    const roll = columns.find((c) => /roll|admission|hall\s*ticket|reg(istration)?\b|\bid\b|\bno\.?$/i.test(c.name));
+    const names = columns.filter((c) => /name/i.test(c.name) && !/father|mother|parent|guardian|school|teacher/i.test(c.name)).slice(0, 2);
+    const ids = (cols: (Column | undefined)[]) => cols.filter((c): c is Column => !!c).map((c) => c.id);
+    if (roll && names.length) add([roll.id, ...ids(names)], `${roll.name} + ${names.map((c) => c.name).join(" + ")}`);
+    if (names.length) add(ids(names));
+    if (roll) add([roll.id]);
+    for (const c of columns.slice(0, 8)) if (!opts.some((o) => o.ids.join() === c.id)) add([c.id]);
+  }
   return opts;
 }
 
@@ -43,7 +52,6 @@ export function ExportDialog({
   documentCount,
   columns,
   sampleRow,
-  signedIn,
   onChange,
   onStart,
   onAgain,
@@ -53,7 +61,6 @@ export function ExportDialog({
   documentCount: number;
   columns: Column[];
   sampleRow: Record<string, string> | undefined;
-  signedIn: boolean;
   onChange: (patch: Partial<{ format: ExportFormat; fileName: string; nameBy: string[] }>) => void;
   onStart: () => void;
   onAgain: () => void;
@@ -90,6 +97,25 @@ export function ExportDialog({
             </DialogDescription>
           </>
         )}
+        {slot.status === "limit" && (
+          <>
+            <span aria-hidden className="inline-flex size-10 items-center justify-center rounded-full bg-cobalt-subtle text-cobalt-deep">
+              <Lock size={20} strokeWidth={2} />
+            </span>
+            <div className="flex flex-col gap-2">
+              <DialogTitle>You&apos;ve used this month&apos;s free exports</DialogTitle>
+              <DialogDescription>
+                The free plan includes {slot.limit} {slot.limit === 1 ? "export" : "exports"} a month. Your documents are saved, and
+                you can export them again when the month resets.
+              </DialogDescription>
+            </div>
+            <DialogFooter>
+              <Button variant="primary" onClick={onClose}>
+                Back to my documents
+              </Button>
+            </DialogFooter>
+          </>
+        )}
         {slot.status === "done" && (
           <>
             <span aria-hidden className="inline-flex size-10 items-center justify-center rounded-full bg-leaf text-white">
@@ -99,8 +125,7 @@ export function ExportDialog({
               <DialogTitle>Your {NOUN[slot.format]} is downloaded</DialogTitle>
               <DialogDescription>
                 <strong className="font-semibold text-navy">{slot.fileName}</strong> is in your downloads. If it
-                didn&apos;t start, click Download again.
-                {signedIn && " It's also saved to your projects."}
+                didn&apos;t start, click Download again. It&apos;s kept with this project for 30 days.
               </DialogDescription>
             </div>
             <DialogFooter>

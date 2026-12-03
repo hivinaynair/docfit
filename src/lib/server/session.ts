@@ -2,11 +2,12 @@
  * The one place the app reads who is signed in.
  *
  * Production: Neon Auth's `getSession()`.
- * Tests only: when NODE_ENV !== "production" AND DOCFIT_FAKE_AUTH=1, a fake user
- * comes from the `docfit_fake_user` cookie (see fake-session.ts). The import sits
- * behind a NODE_ENV check that Next inlines at build time, so production bundles
- * don't contain the fake path at all (`npm run build` checks this).
+ * Local tests only: a fake user from a dev cookie (see fake-session.ts for the
+ * flag and the cookie). The import sits behind a NODE_ENV check that Next
+ * inlines at build time, so production bundles don't contain the fake path at
+ * all; `npm run build` fails if they do (scripts/check-build.mjs).
  */
+import { connection } from "next/server";
 import { getAuth } from "@/lib/auth/server";
 
 export interface SessionUser {
@@ -17,6 +18,8 @@ export interface SessionUser {
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
+  // Per-request data: never part of a prerender.
+  await connection();
   if (process.env.NODE_ENV !== "production") {
     const { fakeSessionUser } = await import("./fake-session");
     const fake = await fakeSessionUser();

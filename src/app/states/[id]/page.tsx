@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import { StateView } from "@/components/project/state-view";
-import { DOCUMENT_VIEWS, STATE_FIXTURES } from "@/lib/mock/states";
+import { DOCUMENT_VIEWS, PAGE_VIEWS, STATE_FIXTURES } from "@/lib/mock/states";
+
+const ALL = [...STATE_FIXTURES, ...DOCUMENT_VIEWS, ...PAGE_VIEWS];
 
 export function generateStaticParams() {
-  return [...STATE_FIXTURES.map((s) => ({ id: s.id })), ...DOCUMENT_VIEWS.map((d) => ({ id: d.id }))];
+  return ALL.map((s) => ({ id: s.id }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -12,8 +14,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function StatePage({ params }: { params: Promise<{ id: string }> }) {
+  // Design review only: not part of the production app.
+  if (process.env.NODE_ENV === "production") notFound();
   const { id } = await params;
-  const known = STATE_FIXTURES.some((s) => s.id === id) || DOCUMENT_VIEWS.some((d) => d.id === id);
-  if (!known) notFound();
+  if (!ALL.some((s) => s.id === id)) notFound();
   return <StateView id={id} />;
 }

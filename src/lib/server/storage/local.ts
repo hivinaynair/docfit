@@ -8,14 +8,14 @@ import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path";
 import type { Storage } from "./types";
 
-const ROOT = path.resolve(process.env.LOCAL_STORAGE_DIR || ".data/storage");
+const ROOT = path.resolve(/*turbopackIgnore: true*/ process.env.LOCAL_STORAGE_DIR || ".data/storage");
 
 function secret() {
   return process.env.LOCAL_STORAGE_SECRET || "docfit-local-storage-dev-only";
 }
 
 function fileFor(key: string) {
-  const p = path.resolve(ROOT, key);
+  const p = path.resolve(/*turbopackIgnore: true*/ ROOT, key);
   if (!p.startsWith(ROOT + path.sep)) throw new Error("Bad storage key");
   return p;
 }
@@ -67,33 +67,33 @@ export function createLocalStorage(): Storage {
     driver: "local",
     async put(key, body) {
       const f = fileFor(key);
-      await mkdir(path.dirname(f), { recursive: true });
-      await writeFile(f, body);
+      await mkdir(/*turbopackIgnore: true*/ path.dirname(f), { recursive: true });
+      await writeFile(/*turbopackIgnore: true*/ f, body);
     },
     async get(key) {
-      return new Uint8Array(await readFile(fileFor(key)));
+      return new Uint8Array(await readFile(/*turbopackIgnore: true*/ fileFor(key)));
     },
     async size(key) {
       try {
-        return (await stat(fileFor(key))).size;
+        return (await stat(/*turbopackIgnore: true*/ fileFor(key))).size;
       } catch {
         return null;
       }
     },
     async delete(keys) {
-      await Promise.all(keys.map((k) => rm(fileFor(k), { force: true })));
+      await Promise.all(keys.map((k) => rm(/*turbopackIgnore: true*/ fileFor(k), { force: true })));
     },
     async deletePrefix(prefix) {
       const dir = fileFor(prefix.replace(/\/+$/, "") + "/x");
       const base = path.dirname(dir);
       let count = 0;
       try {
-        const entries = await readdir(base, { recursive: true, withFileTypes: true });
+        const entries = await readdir(/*turbopackIgnore: true*/ base, { recursive: true, withFileTypes: true });
         count = entries.filter((e) => e.isFile()).length;
       } catch {
         return 0;
       }
-      await rm(base, { recursive: true, force: true });
+      await rm(/*turbopackIgnore: true*/ base, { recursive: true, force: true });
       return count;
     },
     async presignPut(key, { contentType, size, expiresIn = 600 }) {

@@ -366,7 +366,7 @@ export function createProjectStore(
             : { status: "idle" };
       set({
         project: snap.project,
-        user: { name: snap.user.name, initials: snap.user.initials, email: snap.user.email },
+        user: { name: snap.user.name, initials: snap.user.initials, email: snap.user.email, image: snap.user.image },
         spreadsheet: snap.spreadsheet,
         template: snap.template,
         match: snap.matches ? { status: "review", matches: snap.matches } : { status: "idle" },

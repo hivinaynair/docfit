@@ -15,6 +15,11 @@ const eslintConfig = defineConfig([
     // Owned by other agents; never part of the app build.
     "samples/**",
     "spikes/**",
+    // Generated or copied at install/build time.
+    "public/pdfjs/**",
+    "src/app/.well-known/**",
+    ".workflow-data/**",
+    ".data/**",
   ]),
 ]);
 

@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { cn } from "cn";
+import { PdfThumb } from "@/components/document/pdf-page";
 import type { PageRef } from "@/lib/project/derive";
 import type { FilledDocument } from "@/lib/project/types";
 
@@ -13,6 +14,7 @@ export function PagesSidebar({
   current,
   flagged,
   nameBold,
+  pdfUrls,
   onGo,
 }: {
   pages: PageRef[];
@@ -21,6 +23,8 @@ export function PagesSidebar({
   /** Document ids with open issues. */
   flagged: Set<string>;
   nameBold: boolean;
+  /** Rendered PDFs by document id; without them the pages are drawn from the mock. */
+  pdfUrls?: Record<string, string>;
   onGo: (page: number) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -110,6 +114,7 @@ export function PagesSidebar({
                 selected={i === current}
                 flag={flagged.has(p.documentId)}
                 nameBold={nameBold || !!documents[p.docIndex].styles.name?.bold}
+                pdfUrl={pdfUrls?.[p.documentId]}
                 onGo={() => onGo(i)}
               />
             </li>
@@ -131,6 +136,7 @@ const Thumb = memo(function Thumb({
   selected,
   flag,
   nameBold,
+  pdfUrl,
   onGo,
 }: {
   n: number;
@@ -139,15 +145,17 @@ const Thumb = memo(function Thumb({
   selected: boolean;
   flag: boolean;
   nameBold: boolean;
+  pdfUrl?: string;
   onGo: () => void;
 }) {
   const v = doc.values;
+  const name = Object.values(v).find((x) => x.trim()) ?? "";
   return (
     <button
       type="button"
       onClick={onGo}
       aria-current={selected ? "page" : undefined}
-      aria-label={`Page ${n}: ${v.name || "no name"}${pageInDoc ? " (continued)" : ""}${flag ? ", needs a look" : ""}`}
+      aria-label={`Page ${n}: ${v.name || name || "no name"}${pageInDoc ? " (continued)" : ""}${flag ? ", needs a look" : ""}`}
       className="relative flex w-full cursor-pointer items-start gap-2 border-none bg-transparent p-0 text-left"
     >
       {flag && (
@@ -159,6 +167,14 @@ const Thumb = memo(function Thumb({
         </span>
       )}
       <span className="w-6 shrink-0 text-center text-[12px] leading-4 font-medium text-text-2">{n}</span>
+      {pdfUrl ? (
+        <span
+          className="relative box-border block aspect-[210/297] min-w-0 flex-1 overflow-hidden rounded-sm bg-white"
+          style={{ boxShadow: selected ? "0 0 0 2px var(--cobalt)" : "0 0 0 1px var(--border)" }}
+        >
+          <PdfThumb url={pdfUrl} pageIndex={pageInDoc} label="" />
+        </span>
+      ) : (
       <span
         className="relative box-border flex aspect-[210/297] min-w-0 flex-1 flex-col gap-1 overflow-hidden rounded-sm bg-white px-2.5 py-3 text-[6px] leading-2 text-navy"
         style={{ boxShadow: selected ? "0 0 0 2px var(--cobalt)" : "0 0 0 1px var(--border)" }}
@@ -203,6 +219,7 @@ const Thumb = memo(function Thumb({
           <span className="w-6 border-t border-text-disabled pt-px">Principal</span>
         </span>
       </span>
+      )}
     </button>
   );
 });

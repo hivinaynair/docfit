@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { SignInScreen } from "@/components/auth/sign-in-screen";
 import { HallTicket } from "@/components/document/hall-ticket";
+import { ProjectsScreen } from "@/components/projects/projects-screen";
 import { MatchStep } from "@/components/steps/match-step";
 import { ReviewStep } from "@/components/steps/review-step";
 import { SpreadsheetStep } from "@/components/steps/spreadsheet-step";
@@ -10,13 +12,16 @@ import { TemplateStep } from "@/components/steps/template-step";
 import { ProjectNavProvider, ProjectStoreProvider, useLocalProjectStore, type ProjectNav } from "@/lib/project/context";
 import { autoMatches, fillDocuments, findIssues } from "@/lib/mock/backend";
 import { classSpreadsheet } from "@/lib/mock/spreadsheet";
-import { getStateFixture } from "@/lib/mock/states";
+import { GALLERY_USER, getStateFixture } from "@/lib/mock/states";
 import { HALL_TICKET_PLACES, hallTicketTemplate } from "@/lib/mock/template";
 import type { StepId } from "@/lib/project/types";
 
 /** One gallery state: a local store seeded with the fixture; steps switch in place. */
 export function StateView({ id }: { id: string }) {
   if (id.startsWith("document-")) return <DocumentView id={id} />;
+  if (id === "sign-in") return <SignInScreen preview />;
+  if (id === "sign-in-error") return <SignInScreen preview error="failed" />;
+  if (id.startsWith("projects-")) return <ProjectsScreen preview user={GALLERY_USER} projects={id === "projects-empty" ? [] : GALLERY_PROJECTS} />;
   return <FixtureView id={id} />;
 }
 
@@ -49,6 +54,21 @@ function FixtureView({ id }: { id: string }) {
     </ProjectStoreProvider>
   );
 }
+
+const GALLERY_PROJECTS = [
+  { id: "p1", name: "Class 10 hall tickets", docs: 40, opened: "2026-12-02", sheet: true, tpl: true },
+  { id: "p2", name: "Class 9 report cards", docs: 0, opened: "2026-11-28", sheet: true, tpl: false },
+  { id: "p3", name: "Sports day certificates", docs: 120, opened: "2026-11-20", sheet: true, tpl: true },
+].map((p) => ({
+  id: p.id,
+  name: p.name,
+  updatedAt: `${p.opened}T10:00:00.000Z`,
+  lastUsedAt: `${p.opened}T10:00:00.000Z`,
+  documentCount: p.docs,
+  hasSpreadsheet: p.sheet,
+  hasTemplate: p.tpl,
+  deleteAfter: new Date(new Date(`${p.opened}T10:00:00.000Z`).getTime() + 30 * 86400_000).toISOString(),
+}));
 
 function DocumentView({ id }: { id: string }) {
   const docs = useMemo(() => {

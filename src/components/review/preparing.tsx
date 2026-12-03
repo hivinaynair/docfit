@@ -1,5 +1,5 @@
-import { Bell, BellRing, Check } from "lucide-react";
-import { Button, TextButton } from "@/components/ui/button";
+import { Check } from "lucide-react";
+import { TextButton } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
 const ROW = "flex gap-1.5";
@@ -10,17 +10,13 @@ const DOTS = ["#8fa8ee", "#f2a47c", "#b7d65a"];
 export function ReviewPreparing({
   ready,
   total,
-  notify,
-  onToggleNotify,
   onCancel,
 }: {
   ready: number;
   total: number;
-  notify: boolean;
-  onToggleNotify: () => void;
   onCancel: () => void;
 }) {
-  // ~3 documents a second in the mock; a real backend can send an estimate.
+  // A rough estimate: a few documents a second once rendering is under way.
   const secondsLeft = Math.max(0, Math.ceil((total - ready) / 3));
   const left =
     secondsLeft === 0
@@ -50,13 +46,9 @@ export function ReviewPreparing({
           <span>{left}</span>
         </div>
       </div>
-      <div className="flex flex-col items-center gap-3">
-        <Button variant={notify ? "secondary" : "primary"} onClick={onToggleNotify} aria-pressed={notify}>
-          {notify ? <BellRing size={18} strokeWidth={1.8} aria-hidden /> : <Bell size={18} strokeWidth={1.8} aria-hidden />}
-          <span>{notify ? "We'll let you know" : "Notify me when it's ready"}</span>
-        </Button>
-        <span className="text-[16px] leading-6 text-text-2">You can close this page. Your work is saved.</span>
-      </div>
+      <span className="text-[16px] leading-6 text-text-2">
+        You can close this page. Your work is saved, and your documents will be here when you come back.
+      </span>
       <TextButton className="text-text-2" onClick={onCancel}>
         Cancel
       </TextButton>

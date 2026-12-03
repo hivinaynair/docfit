@@ -24,6 +24,8 @@ export interface StateFixture {
 }
 
 const PROJECT = { id: "gallery", name: "Class 10 hall tickets" };
+/** Everyone is signed in (Google); the gallery shows a fixed teacher. */
+export const GALLERY_USER = { name: "Sneha Kulkarni", initials: "SK", email: "sneha.kulkarni@example.com" };
 const TEMPLATE_FILE: FileMeta = { name: "Hall_ticket_template.docx", size: 36 * 1024, ext: "docx" };
 /** Fixed so the gallery renders the same every time. */
 const EXPORT_NAME = "Class 10 hall tickets 3 Dec 2026";
@@ -32,7 +34,7 @@ const sheet = () => classSpreadsheet(SAMPLE_SPREADSHEET_FILE);
 const template = () => hallTicketTemplate(TEMPLATE_FILE);
 
 function base(patch: Partial<ProjectState> = {}): ProjectState {
-  return { ...initialProjectState(PROJECT), ...patch };
+  return { ...initialProjectState(PROJECT), user: GALLERY_USER, ...patch };
 }
 
 function withFiles(patch: Partial<ProjectState> = {}): ProjectState {
@@ -226,7 +228,7 @@ export const STATE_FIXTURES: StateFixture[] = [
     group: "Review",
     title: "Preparing",
     step: "review",
-    state: () => withMatches(doneMatches(), { review: { status: "preparing", ready: 16, total: 42, notify: false } }),
+    state: () => withMatches(doneMatches(), { review: { status: "preparing", ready: 16, total: 40 } }),
   },
   { id: "review-failed", group: "Review", title: "Error: couldn't finish", step: "review", state: () => withMatches(doneMatches(), { review: { status: "failed" } }) },
   { id: "review-issues", group: "Review", title: "Issue: text doesn't fit", step: "review", state: () => reviewState() },
@@ -321,13 +323,19 @@ export const STATE_FIXTURES: StateFixture[] = [
   },
   { id: "review-all-good", group: "Review", title: "All good", step: "review", state: () => reviewState({ allGood: true }) },
   {
-    id: "review-signed-in",
+    id: "review-saving",
     group: "Review",
-    title: "Signed in",
+    title: "Saving a change",
     step: "review",
-    state: () => reviewState({ patch: { user: { name: "Sneha Kulkarni", initials: "SK" } } }),
+    state: () => reviewState({ patch: { sync: { status: "ready", saving: 1, failed: false } } }),
   },
-  { id: "review-leave", group: "Review", title: "Guest leaving", step: "review", state: () => reviewState({ patch: { dialog: { kind: "leaveReview", href: "/" } } }) },
+  {
+    id: "review-save-failed",
+    group: "Review",
+    title: "Error: couldn't save",
+    step: "review",
+    state: () => reviewState({ patch: { sync: { status: "ready", saving: 0, failed: true } } }),
+  },
 
   /* --------------------------------- Export -------------------------------- */
   {
@@ -352,23 +360,27 @@ export const STATE_FIXTURES: StateFixture[] = [
     state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "making", format: "pdf", fileName: EXPORT_NAME, progress: 60 } } }),
   },
   {
-    id: "export-done-guest",
+    id: "export-done",
     group: "Export",
-    title: "Done (guest)",
+    title: "Done",
     step: "review",
-    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "done", format: "pdf", fileName: `${EXPORT_NAME}.pdf` } } }),
+    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "done", format: "zip", fileName: `${EXPORT_NAME}.zip` } } }),
   },
   {
-    id: "export-done-signed-in",
+    id: "export-limit",
     group: "Export",
-    title: "Done (signed in)",
+    title: "Free exports used up",
     step: "review",
-    state: () =>
-      reviewState({
-        allGood: true,
-        patch: { user: { name: "Sneha Kulkarni", initials: "SK" }, exportFlow: { status: "done", format: "zip", fileName: `${EXPORT_NAME}.zip` } },
-      }),
+    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "limit", format: "pdf", limit: 20 } } }),
   },
+];
+
+/** Pages outside a project: sign-in and the projects list. */
+export const PAGE_VIEWS = [
+  { id: "sign-in", title: "Sign in" },
+  { id: "sign-in-error", title: "Sign in: Google failed" },
+  { id: "projects-list", title: "Projects" },
+  { id: "projects-empty", title: "Projects: none yet" },
 ];
 
 export function getStateFixture(id: string): StateFixture | undefined {

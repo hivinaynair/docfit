@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** No project list yet: start a new project. */
+/** Home is the projects list. */
 export default function Home() {
-  redirect("/new");
+  redirect("/projects");
 }

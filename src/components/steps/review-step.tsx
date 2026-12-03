@@ -1,21 +1,21 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, History, Redo2, Sparkles, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CloudAlert, CloudCheck, History, LoaderCircle, Redo2, Sparkles, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { HallTicket, PAGE_W, ScaledPage } from "@/components/document/hall-ticket";
 import { FailureCard } from "@/components/match/match-failed";
 import { AiPanel } from "@/components/review/ai-panel";
 import { EditToolbar } from "@/components/review/edit-toolbar";
 import { ExportDialog } from "@/components/review/export-dialog";
 import { IssueCard } from "@/components/review/issue-card";
-import { LeaveReviewDialog } from "@/components/review/leave-dialog";
 import { PagesSidebar } from "@/components/review/pages-sidebar";
+import { PdfReviewPage } from "@/components/review/pdf-review-page";
 import { ReviewPreparing } from "@/components/review/preparing";
 import { AppFooter } from "@/components/shell/app-footer";
 import { AppFrame, PageScroll } from "@/components/shell/app-frame";
 import { AppHeader } from "@/components/shell/app-header";
 import { ProjectToast } from "@/components/shell/toast";
-import { Button, IconButton } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useActions, useProject, useProjectNav } from "@/lib/project/context";
 import { buildPages, docStyles, firstPageOf, openIssuesOf } from "@/lib/project/derive";
@@ -37,8 +37,6 @@ const PLACE_Y: Record<string, number> = {
 export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
   const review = useProject((s) => s.review);
   const canPrepare = useProject((s) => s.match.status === "review" && s.spreadsheet.status === "ready");
-  const user = useProject((s) => s.user);
-  const dialog = useProject((s) => s.dialog);
   const a = useActions();
   const nav = useProjectNav();
   const ready = review.status === "ready";
@@ -47,23 +45,9 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
     if (autoStart && review.status === "idle" && canPrepare) a.startPreparing();
   }, [autoStart, review.status, canPrepare, a]);
 
-  // Guests lose their documents when they leave.
-  useEffect(() => {
-    if (!ready || user) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [ready, user]);
-
-  const onLeave = (href: string) => {
-    if (!ready || user) return false;
-    a.openDialog({ kind: "leaveReview", href });
-    return true;
-  };
-
   return (
     <AppFrame>
-      <AppHeader step="review" tools={ready ? <HeaderTools /> : undefined} onLeave={onLeave} />
+      <AppHeader step="review" tools={ready ? <HeaderTools /> : undefined} />
       {review.status === "ready" ? (
         <ReviewWorkspace review={review} />
       ) : (
@@ -71,7 +55,7 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
           {review.status === "failed" ? (
             <FailureCard
               title="We couldn't finish your documents"
-              body="Nothing was saved. Try again."
+              body="Your files and matches are kept. Try again, or go back to Match to check them."
               primary="Try again"
               secondary="Back to Match"
               onPrimary={a.startPreparing}
@@ -84,8 +68,6 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
             <ReviewPreparing
               ready={review.status === "preparing" ? review.ready : 0}
               total={review.status === "preparing" ? review.total : 0}
-              notify={review.status === "preparing" && review.notify}
-              onToggleNotify={a.toggleNotify}
               onCancel={() => {
                 a.cancelPreparing();
                 nav.goTo("match");
@@ -98,16 +80,6 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
         <AppFooter onPrevious={() => nav.goTo("match")} primaryLabel="Export" onPrimary={a.openExport} />
       )}
       <ExportFlow />
-      <LeaveReviewDialog
-        open={dialog?.kind === "leaveReview"}
-        onOpenChange={(o) => !o && a.closeDialog()}
-        onLeave={() => dialog?.kind === "leaveReview" && nav.leave(dialog.href)}
-        onSignIn={() => {
-          a.signIn();
-          a.closeDialog();
-          a.showToast("You're signed in. Your documents are saved to your projects.");
-        }}
-      />
       <ProjectToast className={ready ? "bottom-[176px]" : undefined} />
     </AppFrame>
   );
@@ -118,7 +90,6 @@ function HeaderTools() {
   const canUndo = useProject((s) => s.history.past.length > 0);
   const canRedo = useProject((s) => s.history.future.length > 0);
   const changes = useProject((s) => s.history.past.length);
-  const signedIn = useProject((s) => !!s.user);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -156,12 +127,24 @@ function HeaderTools() {
         </PopoverContent>
       </Popover>
       <span aria-hidden className="mx-1 h-[22px] w-px bg-border" />
-      {signedIn && (
-        <Button variant="secondary" onClick={() => a.showToast("Draft saved to your projects.")}>
-          Save as draft
-        </Button>
-      )}
+      <SaveStatus />
     </>
+  );
+}
+
+/** Replaces "Save as draft": every change is saved as you go. */
+function SaveStatus() {
+  const { saving, failed } = useProject((s) => s.sync);
+  const [Icon, text, tone] = failed
+    ? [CloudAlert, "Couldn't save", "text-issue"]
+    : saving > 0
+      ? [LoaderCircle, "Saving…", "text-text-2"]
+      : [CloudCheck, "Saved", "text-text-2"];
+  return (
+    <span role="status" aria-live="polite" className={`flex items-center gap-1.5 px-1 text-[14px] leading-5 font-medium ${tone}`}>
+      <Icon size={18} strokeWidth={1.8} aria-hidden className={saving > 0 && !failed ? "animate-spin" : undefined} />
+      {text}
+    </span>
   );
 }
 
@@ -170,14 +153,12 @@ function ExportFlow() {
   const slot = useProject((s) => s.exportFlow);
   const count = useProject((s) => (s.review.status === "ready" ? s.review.documents.length : 0));
   const sheet = useProject((s) => s.spreadsheet);
-  const signedIn = useProject((s) => !!s.user);
   return (
     <ExportDialog
       slot={slot}
       documentCount={count}
       columns={sheet.status === "ready" ? sheet.data.columns : []}
       sampleRow={sheet.status === "ready" ? sheet.data.rows[0] : undefined}
-      signedIn={signedIn}
       onChange={a.setExport}
       onStart={a.startExport}
       onAgain={a.exportAgain}
@@ -226,10 +207,13 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const scale = ui.zoom / 80;
   const pageW = PAGE_W * scale;
   const [scrollRef, { width: viewW, height: viewH }] = useSize<HTMLDivElement>();
+  const pdfUrl = doc ? review.pdfUrls?.[doc.id] : undefined;
+  // Where the issue was found on the rendered page (null: not found, so no highlight).
+  const [anchorY, setAnchorY] = useState<number | null>(null);
 
   // Issue card placement: next to the issue's row, right of the page (pulled in when there's no room),
   // kept clear of the page/zoom pill and Ask AI button at the bottom.
-  const rowY = issueHere ? (PLACE_Y[issueHere.placeId] ?? 200) * scale : 0;
+  const rowY = issueHere ? (pdfUrl ? (anchorY ?? 60 * scale) : (PLACE_Y[issueHere.placeId] ?? 200) * scale) : 0;
   const usableH = Math.max(CARD_H + 16, viewH - 96);
   const scrollNeed = issueHere ? Math.max(0, rowY + 40 - usableH) : 0;
   const cardTop = Math.max(scrollNeed + 8, Math.min(rowY - 28, scrollNeed + usableH - CARD_H));
@@ -263,6 +247,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
         current={ui.page}
         flagged={flagged}
         nameBold={!!review.globalStyles.name?.bold}
+        pdfUrls={review.pdfUrls}
         onGo={a.goToPage}
       />
       <main className="df-dots relative flex min-w-0 flex-1 flex-col overflow-hidden" aria-label="Document preview">
@@ -318,7 +303,29 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
         </div>
         <div ref={scrollRef} className="df-scroll relative min-h-0 flex-1 overflow-auto px-6">
           <div className="relative mx-auto pb-[120px]" style={{ width: pageW }}>
-            {doc && (
+            {doc && pdfUrl && (
+              <PdfReviewPage
+                url={pdfUrl}
+                pageIndex={pageRef.pageInDoc}
+                width={pageW}
+                places={places}
+                values={doc.values}
+                highlight={issueHere?.placeId}
+                editing={editing}
+                ariaLabel={`Page ${ui.page + 1}`}
+                onAnchor={setAnchorY}
+                onPlaceClick={(placeId) => a.startEdit(doc.id, placeId)}
+                editToolbar={
+                  editing ? <EditToolbar style={styles[editing]} onChange={(patch) => a.styleValue(doc.id, editing, patch)} /> : null
+                }
+                onEditCommit={(placeId, value) => {
+                  if (value.trim() !== (doc.values[placeId] ?? "")) a.editValue(doc.id, placeId, value.trim());
+                  a.stopEdit();
+                }}
+                onEditCancel={a.stopEdit}
+              />
+            )}
+            {doc && !pdfUrl && (
               <ScaledPage scale={scale}>
                 <HallTicket
                   values={doc.values}

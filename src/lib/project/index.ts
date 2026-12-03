@@ -1,9 +1,9 @@
-import { mockBackend } from "@/lib/mock/backend";
 import type { DocfitBackend } from "./backend";
+import { httpBackend } from "./http-backend";
 
-let backend: DocfitBackend = mockBackend;
+let backend: DocfitBackend = httpBackend;
 
-/** The back-end the app talks to. Mock by default. */
+/** The back-end the app talks to: the server API. The /states gallery uses the mock directly. */
 export function getBackend(): DocfitBackend {
   return backend;
 }

@@ -44,7 +44,8 @@ async function api<T>(path: string, init: RequestInit & { json?: unknown } = {})
     credentials: "same-origin",
   });
   if (res.status === 401 && typeof window !== "undefined") {
-    window.location.assign(`/sign-in?next=${encodeURIComponent(window.location.pathname)}`);
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load drops all signed-in state
+    window.location.href = "/sign-in?error=expired";
   }
   if (!res.ok) throw new ApiCallError(res.status, await res.json().catch(() => null));
   if (res.status === 204) return undefined as T;

@@ -4,6 +4,7 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useStore } from "zustand";
 import { FrameFallback } from "@/components/shell/frame-fallback";
+import { ProblemScreen } from "@/components/shell/problem-screen";
 import {
   ProjectNavProvider,
   ProjectStoreProvider,
@@ -30,6 +31,7 @@ export function ProjectRoot({ children }: { children: ReactNode }) {
   const router = useRouter();
   const store = useMemo(() => getProjectStore(projectId), [projectId]);
   const furthest = useStore(store, furthestStep);
+  const status = useStore(store, (s) => s.sync.status);
 
   const nav = useMemo<ProjectNav>(
     () => ({
@@ -49,14 +51,27 @@ export function ProjectRoot({ children }: { children: ReactNode }) {
 
   // Steps can't be skipped: send the user back to the first unfinished one.
   const current = ORDER.find((s) => pathname.endsWith(`/${s}`));
-  const blocked = !!current && ORDER.indexOf(current) > ORDER.indexOf(furthest);
+  const loaded = status === "ready";
+  const blocked = loaded && !!current && ORDER.indexOf(current) > ORDER.indexOf(furthest);
   useEffect(() => {
     if (blocked) router.replace(`/p/${projectId}/${furthest}`);
   }, [blocked, furthest, projectId, router]);
 
+  if (status === "missing") {
+    return <ProblemScreen title="We can't find this project" body="It may have been deleted, or it belongs to another account." />;
+  }
+  if (status === "error") {
+    return (
+      <ProblemScreen
+        title="We couldn't open this project"
+        body="Check your connection and try again."
+        action={{ label: "Try again", onClick: () => void store.getState().load() }}
+      />
+    );
+  }
   return (
     <ProjectStoreProvider store={store}>
-      <ProjectNavProvider value={nav}>{blocked ? <FrameFallback /> : children}</ProjectNavProvider>
+      <ProjectNavProvider value={nav}>{!loaded || blocked ? <FrameFallback /> : children}</ProjectNavProvider>
     </ProjectStoreProvider>
   );
 }
@@ -65,9 +80,10 @@ export function ProjectRoot({ children }: { children: ReactNode }) {
 export function ProjectIndex() {
   const { projectId } = useParams<{ projectId: string }>();
   const router = useRouter();
+  const store = getProjectStore(projectId);
+  const loaded = useStore(store, (s) => s.sync.status === "ready");
   useEffect(() => {
-    const s = getProjectStore(projectId).getState();
-    router.replace(`/p/${projectId}/${furthestStep(s)}`);
-  }, [projectId, router]);
+    if (loaded) router.replace(`/p/${projectId}/${furthestStep(store.getState())}`);
+  }, [loaded, projectId, router, store]);
   return <FrameFallback />;
 }

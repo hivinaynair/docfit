@@ -17,6 +17,7 @@ export interface User {
   name: string;
   initials: string;
   email?: string;
+  image?: string | null;
 }
 
 export interface ProjectSummary {
