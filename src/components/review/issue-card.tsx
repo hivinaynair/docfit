@@ -17,6 +17,7 @@ export function IssueCard({
   duplicatePages,
   fixing,
   style,
+  arrowTop = 22,
   onFix,
   onFixAll,
   onEdit,
@@ -35,6 +36,8 @@ export function IssueCard({
   duplicatePages?: number[];
   fixing: boolean;
   style?: React.CSSProperties;
+  /** Arrow offset from the card top; null hides it (card overlaps the page). */
+  arrowTop?: number | null;
   onFix: () => void;
   onFixAll: () => void;
   onEdit: () => void;
@@ -51,10 +54,13 @@ export function IssueCard({
       className="absolute z-[5] box-border flex w-[280px] flex-col gap-3.5 rounded-xl border border-border bg-white p-4 shadow-l"
       style={style}
     >
-      <span
-        aria-hidden
-        className="absolute top-[22px] -left-[7px] size-3 rotate-45 border-b border-l border-border bg-white"
-      />
+      {arrowTop !== null && (
+        <span
+          aria-hidden
+          className="absolute -left-[7px] size-3 rotate-45 border-b border-l border-border bg-white"
+          style={{ top: arrowTop }}
+        />
+      )}
       <IconButton aria-label="Close" className="absolute top-2 right-2 size-8" onClick={onClose}>
         <X size={16} strokeWidth={2} aria-hidden />
       </IconButton>

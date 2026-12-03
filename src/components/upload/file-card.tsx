@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { FileText, RefreshCw, Trash } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
 
@@ -22,7 +23,15 @@ export function FileCard({
           <FileText size={22} strokeWidth={1.7} aria-hidden />
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <strong className="truncate text-[18px] leading-[26px] text-navy">{name}</strong>
+          <strong className="text-[18px] leading-[26px] [overflow-wrap:anywhere] text-navy">
+            {/* Let long names break after "_" or "-" rather than mid-word. */}
+            {name.split(/(?<=[_-])/).map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && <wbr />}
+                {part}
+              </Fragment>
+            ))}
+          </strong>
           <span className="text-[15px] leading-[22px] text-text-2">{meta}</span>
         </div>
       </div>

@@ -108,7 +108,7 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
           a.showToast("You're signed in. Your documents are saved to your projects.");
         }}
       />
-      <ProjectToast />
+      <ProjectToast className={ready ? "bottom-[176px]" : undefined} />
     </AppFrame>
   );
 }
@@ -201,7 +201,7 @@ function useSize<T extends HTMLElement>() {
   return [ref, size] as const;
 }
 
-/** Rough height of the issue card, to keep it on screen. */
+/** Height of the tallest issue card ("Fix all N with AI"), to keep it on screen. */
 const CARD_H = 330;
 
 function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData }) {
@@ -227,8 +227,13 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const pageW = PAGE_W * scale;
   const [scrollRef, { width: viewW, height: viewH }] = useSize<HTMLDivElement>();
 
-  // Issue card placement: right of the page, pulled in when there's no room.
-  const cardTop = issueHere ? Math.max(0, (PLACE_Y[issueHere.placeId] ?? 200) * scale - 28) : 0;
+  // Issue card placement: next to the issue's row, right of the page (pulled in when there's no room),
+  // kept clear of the page/zoom pill and Ask AI button at the bottom.
+  const rowY = issueHere ? (PLACE_Y[issueHere.placeId] ?? 200) * scale : 0;
+  const usableH = Math.max(CARD_H + 16, viewH - 96);
+  const scrollNeed = issueHere ? Math.max(0, rowY + 40 - usableH) : 0;
+  const cardTop = Math.max(scrollNeed + 8, Math.min(rowY - 28, scrollNeed + usableH - CARD_H));
+  const arrowTop = Math.max(14, Math.min(CARD_H - 40, rowY - cardTop - 6));
   const idealLeft = pageW + 16;
   const maxLeft = viewW ? viewW - 12 - 280 - Math.max(0, (viewW - pageW) / 2) : idealLeft;
   const cardLeft = Math.min(idealLeft, maxLeft);
@@ -237,8 +242,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const measured = viewH > 0;
   useEffect(() => {
     if (!measured) return;
-    const need = issueHere ? cardTop + CARD_H + 24 - viewH : 0;
-    scrollRef.current?.scrollTo({ top: Math.max(0, need) });
+    scrollRef.current?.scrollTo({ top: scrollNeed });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui.page, ui.activeIssueId, measured]);
 
@@ -287,7 +291,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
               >
                 !
               </span>
-              <strong className="min-w-0 flex-1 text-[16px] leading-6 font-bold text-navy">
+              <strong className="min-w-0 flex-1 truncate text-[16px] leading-6 font-bold text-navy">
                 {open.length} {open.length === 1 ? "thing needs" : "things need"} your attention
               </strong>
               <span className="flex items-center gap-3 text-[14px] text-text">
@@ -351,6 +355,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                 duplicatePages={duplicatePages}
                 fixing={ui.fixing}
                 style={{ left: cardLeft, top: cardTop }}
+                arrowTop={cardLeft < idealLeft ? null : arrowTop}
                 onFix={() => a.fixIssue(issue.id)}
                 onFixAll={() => a.fixAllOfType(issue.type)}
                 onEdit={() => a.startEdit(issue.documentId, issue.placeId)}

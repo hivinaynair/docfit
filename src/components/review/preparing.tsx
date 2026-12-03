@@ -39,7 +39,7 @@ export function ReviewPreparing({
       <div className="flex w-full max-w-[680px] flex-col gap-2.5">
         <Progress
           value={ready}
-          max={total}
+          max={total || 1}
           aria-label="Preparing progress"
           className="max-w-none"
         />

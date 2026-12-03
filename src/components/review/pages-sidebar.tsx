@@ -102,7 +102,7 @@ export function PagesSidebar({
           className="df-scroll absolute inset-0 m-0 box-border flex list-none flex-col gap-3 overflow-y-auto pt-1 pr-3.5 pb-12 pl-3"
         >
           {pages.map((p, i) => (
-            <li key={`${p.documentId}-${p.pageInDoc}`} data-page={i} className="[contain-intrinsic-size:auto_291px] [content-visibility:auto]">
+            <li key={`${p.documentId}-${p.pageInDoc}`} data-page={i} className="shrink-0 [contain-intrinsic-size:auto_291px] [content-visibility:auto]">
               <Thumb
                 n={i + 1}
                 doc={documents[p.docIndex]}
