@@ -15,8 +15,15 @@ export interface Storage {
   presignGet(key: string, opts?: { download?: string; inline?: string; contentType?: string; expiresIn?: number }): Promise<string>;
 }
 
-/** Keys always sit under the owner's folder, so a key alone shows whose it is. */
-export function projectPrefix(userId: string, projectId: string) {
+/** Folder for one project's files. Deliberately has no user id in it: signed links to
+ *  these keys can end up in the address bar (print opens one in a tab). Ownership is
+ *  checked on the project row before any link is handed out. */
+export function projectPrefix(projectId: string) {
+  return `projects/${projectId}/`;
+}
+
+/** Folder used before Dec 2026. Files there keep their stored keys; only deletion needs it. */
+export function legacyProjectPrefix(userId: string, projectId: string) {
   return `users/${userId}/projects/${projectId}/`;
 }
 

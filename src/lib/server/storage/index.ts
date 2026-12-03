@@ -3,7 +3,7 @@ import { createS3Storage, s3ConfigFromEnv } from "./s3";
 import type { Storage } from "./types";
 
 export type { Storage } from "./types";
-export { contentDisposition, projectPrefix } from "./types";
+export { contentDisposition, legacyProjectPrefix, projectPrefix } from "./types";
 
 let storage: Storage | null = null;
 

@@ -6,6 +6,6 @@ import { listProjects } from "@/lib/server/projects/state";
 export const GET = withUser(async (_req, { user }) => json(await listProjects(user.id)));
 
 export const POST = withUser(async (_req, { user }) => {
-  const [p] = await getDb().insert(projects).values({ userId: user.id }).returning({ id: projects.id, name: projects.name });
+  const [p] = await getDb().insert(projects).values({ userId: user.id }).returning({ id: projects.code, name: projects.name });
   return json(p, 201);
 });

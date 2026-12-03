@@ -5,7 +5,7 @@ import { ProjectRoot } from "@/components/project/project-root";
 import { FrameFallback } from "@/components/shell/frame-fallback";
 import { getDb } from "@/lib/server/db";
 import { projects } from "@/lib/server/db/schema";
-import { isUuid } from "@/lib/server/http";
+import { projectRef } from "@/lib/server/http";
 import { getCurrentUser } from "@/lib/server/session";
 
 type Params = Promise<{ projectId: string }>;
@@ -33,11 +33,14 @@ async function OwnerCheck({ params }: { params: Params }) {
   const { projectId } = await params;
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
-  if (!isUuid(projectId)) notFound();
+  const where = projectRef(projectId);
+  if (!where) notFound();
   const [row] = await getDb()
-    .select({ id: projects.id })
+    .select({ code: projects.code })
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.userId, user.id)));
+    .where(and(where, eq(projects.userId, user.id)));
   if (!row) notFound();
+  // Old links used the uuid; send them to the short URL.
+  if (projectId !== row.code) redirect(`/p/${row.code}`);
   return null;
 }

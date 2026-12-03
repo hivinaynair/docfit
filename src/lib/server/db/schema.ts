@@ -6,6 +6,7 @@
  * and the retention cron cleans up our rows and storage objects instead.
  */
 
+import { newProjectCode } from "../projects/code";
 import {
   boolean,
   doublePrecision,
@@ -33,6 +34,8 @@ export const projects = pgTable(
   "projects",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** Short public id used in URLs instead of the uuid. */
+    code: text("code").notNull().unique().$defaultFn(newProjectCode),
     userId: text("user_id").notNull(),
     name: text("name").notNull().default("Untitled project"),
     createdAt: createdAt(),

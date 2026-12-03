@@ -6,7 +6,7 @@ import { loadReview } from "@/lib/server/projects/state";
 type P = { projectId: string };
 
 export const GET = withProject<P>(async (_req, { project }) => {
-  const review = await loadReview(project.id);
+  const review = await loadReview(project);
   if (!review) throw new HttpError(404, "not_prepared");
   return json(review);
 });

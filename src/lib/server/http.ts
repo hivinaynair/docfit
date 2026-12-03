@@ -6,6 +6,7 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { getDb } from "./db";
 import { projects } from "./db/schema";
+import { PROJECT_CODE } from "./projects/code";
 import { getCurrentUser, type SessionUser } from "./session";
 
 export class HttpError extends Error {
@@ -33,14 +34,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type Project = typeof projects.$inferSelect;
 
+/** Finds a project by the id in its URL: the short code (or, for old links, the uuid). */
+export function projectRef(ref: string) {
+  if (UUID.test(ref)) return eq(projects.id, ref);
+  if (PROJECT_CODE.test(ref)) return eq(projects.code, ref);
+  return null;
+}
+
 /** Loads a project only if `user` owns it (404 otherwise, so ids can't be probed) and marks it used. */
-export async function requireProject(user: SessionUser, projectId: string): Promise<Project> {
-  if (!UUID.test(projectId)) throw new HttpError(404, "not_found");
+export async function requireProject(user: SessionUser, projectRefParam: string): Promise<Project> {
+  const where = projectRef(projectRefParam);
+  if (!where) throw new HttpError(404, "not_found");
   const db = getDb();
   const [p] = await db
     .select()
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.userId, user.id)));
+    .where(and(where, eq(projects.userId, user.id)));
   if (!p) throw new HttpError(404, "not_found");
   // Retention clock: at most one write per project per hour.
   if (Date.now() - p.lastUsedAt.getTime() > 3600_000) {

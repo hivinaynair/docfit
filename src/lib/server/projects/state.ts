@@ -17,7 +17,7 @@ import {
 } from "../db/schema";
 import type { Project } from "../http";
 import { initialsOf, type SessionUser } from "../session";
-import { getStorage, projectPrefix } from "../storage";
+import { getStorage, legacyProjectPrefix, projectPrefix } from "../storage";
 import { pdfUrl } from "./keys";
 
 export function jobInfo(j: typeof jobs.$inferSelect): JobInfo {
@@ -40,14 +40,14 @@ export async function loadMatches(projectId: string): Promise<Match[] | null> {
   return rows.length ? rows.map((r) => ({ placeId: r.placeId, source: r.source, unsure: r.unsure })) : null;
 }
 
-export async function loadReview(projectId: string): Promise<ReviewPayload | null> {
+export async function loadReview({ id: projectId, code }: Pick<Project, "id" | "code">): Promise<ReviewPayload | null> {
   const db = getDb();
   const [state] = await db.select().from(reviewStates).where(eq(reviewStates.projectId, projectId));
   if (!state?.preparedAt) return null;
   const docs = await db.select().from(documents).where(eq(documents.projectId, projectId)).orderBy(asc(documents.rowIndex));
   const list = await db.select().from(issues).where(eq(issues.projectId, projectId)).orderBy(asc(issues.position));
   const pdfUrls: Record<string, string> = {};
-  for (const d of docs) if (d.pdfKey) pdfUrls[d.id] = pdfUrl(projectId, d.id, d.renderedVersion);
+  for (const d of docs) if (d.pdfKey) pdfUrls[d.id] = pdfUrl(code, d.id, d.renderedVersion);
   return {
     documents: docs.map((d) => ({ id: d.id, rowIndex: d.rowIndex, values: d.values, styles: d.styles, pageCount: d.pageCount })),
     issues: list.map((i) => ({ id: i.id, type: i.type, documentId: i.documentId, placeId: i.placeId })),
@@ -75,11 +75,11 @@ export async function projectSnapshot(project: Project, user: SessionUser): Prom
     .orderBy(desc(jobs.createdAt))
     .limit(1);
   const chat = await db.select().from(chatMessages).where(eq(chatMessages.projectId, project.id)).orderBy(asc(chatMessages.createdAt));
-  const review = await loadReview(project.id);
+  const review = await loadReview(project);
   const activePrepare = lastPrepare && (lastPrepare.status === "queued" || lastPrepare.status === "running" || (lastPrepare.status === "failed" && !review));
 
   return {
-    project: { id: project.id, name: project.name },
+    project: { id: project.code, name: project.name },
     user: me(user),
     spreadsheet: sheet?.data
       ? { status: "ready", data: sheet.data }
@@ -141,7 +141,7 @@ export async function listProjects(userId: string): Promise<ProjectListItem[]> {
   const sheetIds = new Set((await db.select({ id: spreadsheets.projectId }).from(spreadsheets).where(inArray(spreadsheets.projectId, ids))).map((r) => r.id));
   const tplIds = new Set((await db.select({ id: templates.projectId }).from(templates).where(inArray(templates.projectId, ids))).map((r) => r.id));
   return rows.map((p) => ({
-    id: p.id,
+    id: p.code,
     name: p.name,
     updatedAt: p.updatedAt.toISOString(),
     lastUsedAt: p.lastUsedAt.toISOString(),
@@ -154,6 +154,8 @@ export async function listProjects(userId: string): Promise<ProjectListItem[]> {
 
 /** Delete a project's stored files and every row (cascades). */
 export async function deleteProject(project: Pick<Project, "id" | "userId">) {
-  await getStorage().deletePrefix(projectPrefix(project.userId, project.id));
+  const storage = getStorage();
+  await storage.deletePrefix(projectPrefix(project.id));
+  await storage.deletePrefix(legacyProjectPrefix(project.userId, project.id));
   await getDb().delete(projects).where(eq(projects.id, project.id));
 }
