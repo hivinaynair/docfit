@@ -13,12 +13,12 @@ import type { Column, ExportFormat } from "@/lib/project/types";
 
 const FORMATS: { id: ExportFormat; label: string; hint: string; icon: typeof FileText }[] = [
   { id: "pdf", label: "PDF", hint: "One file, ready to share", icon: FileText },
-  { id: "word", label: "Word", hint: "One file, edit it later", icon: FilePenLine },
-  { id: "zip", label: "ZIP", hint: "One PDF per student", icon: FileArchive },
+  { id: "word", label: "Word", hint: "One file you can still edit", icon: FilePenLine },
+  { id: "zip", label: "Separate PDFs", hint: "One PDF for each document", icon: FileArchive },
   { id: "print", label: "Print", hint: "Send to printer", icon: Printer },
 ];
 
-const NOUN: Record<ExportFormat, string> = { pdf: "PDF", word: "Word file", zip: "ZIP", print: "documents" };
+const NOUN: Record<ExportFormat, string> = { pdf: "PDF", word: "Word file", zip: "PDFs", print: "documents" };
 
 /** Ways to name each file in the ZIP, as column-id lists. */
 function namingOptions(columns: Column[]) {
@@ -91,7 +91,7 @@ export function ExportDialog({
             <DialogTitle>
               {slot.format === "print" ? "Getting your documents ready to print…" : `Making your ${NOUN[slot.format]}…`}
             </DialogTitle>
-            <Progress value={slot.progress} aria-label="Export progress" />
+            <Progress value={slot.progress} aria-label="Progress" />
             <DialogDescription className="text-[13px] leading-[18px] text-text-muted">
               This takes a few seconds.
             </DialogDescription>
@@ -103,10 +103,10 @@ export function ExportDialog({
               <Lock size={20} strokeWidth={2} />
             </span>
             <div className="flex flex-col gap-2">
-              <DialogTitle>You&apos;ve used this month&apos;s free exports</DialogTitle>
+              <DialogTitle>You&apos;ve used this month&apos;s free downloads</DialogTitle>
               <DialogDescription>
-                The free plan includes {slot.limit} {slot.limit === 1 ? "export" : "exports"} a month. Your documents are saved, and
-                you can export them again when the month resets.
+                The free plan includes {slot.limit} {slot.limit === 1 ? "download" : "downloads"} a month. Your documents are saved, and
+                you can download them again next month.
               </DialogDescription>
             </div>
             <DialogFooter>
@@ -166,12 +166,12 @@ function PickFormat({
   const example = sampleRow && current ? `${current.ids.map((id) => sampleRow[id]).filter(Boolean).join(" ")}.pdf` : "";
   const subtitle =
     slot.format === "zip"
-      ? `${documentCount} PDF files, one per student, in one .zip file.`
+      ? `${documentCount} separate PDF files, saved together in one zipped folder.`
       : slot.format === "print"
         ? `Prints all ${documentCount} documents, one per page.`
         : `One file with all ${documentCount} documents.`;
   const action =
-    slot.format === "print" ? "Print" : slot.format === "zip" ? "Download ZIP" : `Download ${FORMATS.find((f) => f.id === slot.format)?.label}`;
+    slot.format === "print" ? "Print" : slot.format === "zip" ? "Download PDFs" : `Download ${FORMATS.find((f) => f.id === slot.format)?.label}`;
 
   return (
     <form
@@ -183,7 +183,7 @@ function PickFormat({
     >
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <DialogTitle>Export your documents</DialogTitle>
+          <DialogTitle>Download your documents</DialogTitle>
           <p className="text-[13px] leading-5" aria-live="polite">
             {subtitle}
           </p>
@@ -228,7 +228,7 @@ function PickFormat({
       </RadioGroupPrimitive.Root>
       {slot.format !== "print" && (
         <label className="df-field">
-          {slot.format === "zip" ? "ZIP file name" : "File name"}
+          {slot.format === "zip" ? "Folder name" : "File name"}
           <Input value={slot.fileName} onChange={(e) => onChange({ fileName: e.target.value })} />
         </label>
       )}

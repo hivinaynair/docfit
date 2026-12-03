@@ -5,5 +5,5 @@ export const STEPS: { id: StepId; label: string }[] = [
   { id: "template", label: "Upload template" },
   { id: "match", label: "Match" },
   { id: "review", label: "Review" },
-  { id: "export", label: "Export" },
+  { id: "export", label: "Download" },
 ];

@@ -42,7 +42,7 @@ function HeaderRowBody({ sheet, onUse }: { sheet: Spreadsheet; onUse: (row: numb
         <div className="flex flex-col gap-1">
           <DialogTitle>Which row has your column names?</DialogTitle>
           <DialogDescription className="text-[13px] leading-5">
-            Rows above it are ignored. Rows below it are your data.
+            We&apos;ll skip the rows above it and use the rows below it.
           </DialogDescription>
         </div>
         <DialogClose className="df-icon-btn -mt-2 -mr-2.5" aria-label="Close">

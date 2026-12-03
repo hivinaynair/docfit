@@ -23,7 +23,7 @@ const READING_STAGES = ["File opened", "Reading the layout", "Finding places to 
 
 export const TEMPLATE_HEAD = {
   title: "Add your template",
-  lead: "Upload the template that shows us how your documents should look.",
+  lead: "Upload the Word document you want filled in, like a certificate or a letter.",
 };
 
 export function TemplateStep() {

@@ -83,7 +83,7 @@ function JoinForm({
 
   return (
     <>
-      <DialogTitle>Join columns for {place.label}</DialogTitle>
+      <DialogTitle>Combine columns for {place.label}</DialogTitle>
       <DialogDescription id="join-desc" className="sr-only">
         Pick the columns to put together, in order.
       </DialogDescription>
@@ -128,12 +128,12 @@ function JoinForm({
         )}
       </div>
       <fieldset className="m-0 flex flex-col gap-2.5 border-none p-0">
-        <legend className="mb-2.5 p-0 text-[13px] font-semibold text-text-2">Put between columns</legend>
+        <legend className="mb-2.5 p-0 text-[13px] font-semibold text-text-2">Put between them</legend>
         <RadioGroup
           value={sep}
           onValueChange={(v) => setSep(v as JoinSeparator)}
           className="flex-row gap-6"
-          aria-label="Put between columns"
+          aria-label="Put between them"
         >
           {(["space", "comma"] as const).map((v) => (
             <label key={v} className="flex cursor-pointer items-center gap-2 text-[14px] text-text">
@@ -153,7 +153,7 @@ function JoinForm({
           Cancel
         </Button>
         <Button variant="primary" disabled={chosen.length < 2} onClick={() => onJoin(chosen, sep)}>
-          Join columns
+          Combine columns
         </Button>
       </DialogFooter>
     </>

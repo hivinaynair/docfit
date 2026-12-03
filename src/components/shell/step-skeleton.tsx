@@ -43,38 +43,53 @@ export function StepSkeleton({ step }: { step: StepId }) {
           <StepBar current={step} />
         </div>
         <div className="df-dots relative min-h-0 flex-1 overflow-hidden">{BODIES[step]}</div>
-        {step !== "review" && <FooterSkeleton />}
+        {step !== "review" && <FooterSkeleton previous={step !== "spreadsheet"} status={step === "match"} />}
       </AppFrame>
     </div>
   );
 }
 
-function FooterSkeleton() {
+/** Footer as the step has it: "Previous" from step 2 on, a status line on Match, and the main button. */
+function FooterSkeleton({ previous, status }: { previous: boolean; status: boolean }) {
   return (
     <footer aria-hidden className="box-border flex h-[88px] shrink-0 items-center justify-between gap-4 border-t border-border bg-white px-8">
-      <Skel className="h-4 w-56" />
+      {status ? <Skel className="h-4 w-56" /> : <span />}
       <div className="flex items-center gap-3">
-        <Skel className="h-11 w-[120px] !rounded-[12px]" />
-        <Skel className="h-11 w-[132px] !rounded-[12px]" />
+        {previous && <Skel className="h-11 w-[112px] !rounded-[12px]" />}
+        <Skel className="h-11 w-[108px] !rounded-[12px]" />
       </div>
     </footer>
   );
 }
 
-function UploadBody() {
+function UploadBody({ sample = false }: { sample?: boolean }) {
   return (
     <div className="df-wrap max-w-[820px]">
-      <div className="flex w-full flex-col items-center gap-3">
-        <Skel className="h-9 w-[380px]" />
-        <Skel className="h-5 w-[560px] max-w-full" />
-        <Skel className="h-5 w-[420px] max-w-full" />
+      {/* Same box as .df-head: 40px title line, gap, one 26px lead line. */}
+      <div className="flex w-full flex-col items-center gap-2.5">
+        <span className="flex h-10 items-center">
+          <Skel className="h-8 w-[360px]" />
+        </span>
+        <span className="flex h-[26px] w-full items-center justify-center">
+          <Skel className="h-[18px] w-[540px] max-w-full" />
+        </span>
       </div>
-      <div className="df-skel--card flex min-h-[330px] w-full flex-col items-center justify-center gap-4">
+      <div className="df-skel--card flex min-h-[374px] w-full flex-col items-center justify-center gap-4">
         <Skel className="size-16 !rounded-2xl" />
         <Skel className="h-6 w-72" />
         <Skel className="h-4 w-48" />
         <Skel className="mt-2 h-11 w-36 !rounded-[12px]" />
       </div>
+      {sample && (
+        <div className="df-skel--card flex h-[86px] w-full items-center gap-4 px-6">
+          <Skel className="size-10 !rounded-xl" />
+          <span className="flex flex-1 flex-col gap-2">
+            <Skel className="h-4 w-36" />
+            <Skel className="h-3.5 w-[380px] max-w-full" />
+          </span>
+          <Skel className="h-12 w-[124px] !rounded-[12px]" />
+        </div>
+      )}
     </div>
   );
 }
@@ -126,7 +141,7 @@ function ReviewBody() {
 }
 
 const BODIES: Record<StepId, ReactNode> = {
-  spreadsheet: <UploadBody />,
+  spreadsheet: <UploadBody sample />,
   template: <UploadBody />,
   match: <MatchBody />,
   review: <ReviewBody />,

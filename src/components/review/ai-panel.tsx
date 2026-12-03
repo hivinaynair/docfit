@@ -176,7 +176,7 @@ export function AiPanel({
             <span>Pages (1–{pageCount})</span>
             <Input
               value={chosenPages}
-              placeholder="e.g. 1-5, 8"
+              placeholder="For example: 1-5, 8"
               onChange={(e) => onChosenPages(e.target.value)}
               className="h-10"
             />

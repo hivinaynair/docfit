@@ -209,7 +209,7 @@ function ColumnPicker({ place, match, columns }: { place: Place; match: Match; c
               a.openDialog({ kind: "join", placeId: place.id });
             }}
           >
-            Join two or more columns
+            Combine two or more columns
           </CommandItem>
           <CommandItem
             value="__same"
@@ -244,7 +244,7 @@ function SameTextForm({ place, match }: { place: Place; match: Match }) {
         <Input
           autoFocus
           value={text}
-          placeholder={`e.g. ${place.id === "teacher" ? "Mrs. S. Deshpande" : "Grand Hall"}`}
+          placeholder={`For example: ${place.id === "teacher" ? "Mrs. S. Deshpande" : "Grand Hall"}`}
           onChange={(e) => setText(e.target.value)}
         />
       </label>

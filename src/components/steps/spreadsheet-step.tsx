@@ -35,7 +35,7 @@ export function UploadHead({ title, lead }: { title: string; lead: string }) {
 
 export const SPREADSHEET_HEAD = {
   title: "Upload your spreadsheet",
-  lead: "Upload an Excel or CSV file containing the information you'd like to populate in your document template.",
+  lead: "Upload the Excel or CSV file with the details for each document.",
 };
 
 export function SpreadsheetStep() {
@@ -56,7 +56,7 @@ export function SpreadsheetStep() {
           <UploadHead {...SPREADSHEET_HEAD} />
           <Dropzone
             illustration={<SpreadsheetIllustration />}
-            title="Drag & Drop your spreadsheet here"
+            title="Drag your spreadsheet here"
             formats={["XLSX", "XLS", "CSV"]}
             accept={SPREADSHEET_ACCEPT}
             onFile={a.uploadSpreadsheet}

@@ -77,7 +77,7 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
         </PageScroll>
       )}
       {ready && (
-        <AppFooter onPrevious={() => nav.goTo("match")} primaryLabel="Export" onPrimary={a.openExport} />
+        <AppFooter onPrevious={() => nav.goTo("match")} primaryLabel="Download" onPrimary={a.openExport} />
       )}
       <ExportFlow />
       <ProjectToast className={ready ? "bottom-[176px]" : undefined} />
@@ -115,15 +115,15 @@ function HeaderTools() {
       </IconButton>
       <Popover>
         <PopoverTrigger asChild>
-          <IconButton aria-label="Version history">
+          <IconButton aria-label="Your changes">
             <History size={20} strokeWidth={1.8} aria-hidden />
           </IconButton>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-[260px] p-4 text-[14px] leading-5 text-text-2">
-          <strong className="text-text">Version history</strong>
+          <strong className="text-text">Your changes</strong>
           {changes === 0
             ? "No changes yet."
-            : `${changes} ${changes === 1 ? "change" : "changes"} since your documents were made. Use Undo to step back.`}
+            : `${changes} ${changes === 1 ? "change" : "changes"} since your documents were made. Use Undo to take one back.`}
         </PopoverContent>
       </Popover>
       <span aria-hidden className="mx-1 h-[22px] w-px bg-border" />

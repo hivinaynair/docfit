@@ -1003,7 +1003,7 @@ export function createProjectStore(
           set({ exportFlow: { status: "done", format: e.format, fileName: res.fileName } });
         } catch (err) {
           if (err instanceof ExportLimitError) set({ exportFlow: { status: "limit", format: e.format, limit: err.limit } });
-          else if (!isAbort(err)) set({ exportFlow: { status: "closed" }, toast: "We couldn't make your export. Try again." });
+          else if (!isAbort(err)) set({ exportFlow: { status: "closed" }, toast: "We couldn't make your download. Try again." });
         }
       },
       exportAgain: async () => {

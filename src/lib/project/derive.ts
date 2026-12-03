@@ -91,8 +91,8 @@ export function firstPageOf(pages: PageRef[], documentId: string): number {
 
 export const ISSUE_TITLES: Record<IssueType, string> = {
   overflow: "Text doesn't fit",
-  missing: "Missing value",
-  duplicate: "Duplicate roll number",
+  missing: "Missing detail",
+  duplicate: "Used more than once",
   extraPage: "Runs onto an extra page",
 };
 
@@ -101,10 +101,10 @@ export function issueBody(
   issue: Issue,
   ctx: { place?: Place; value: string; others: number; duplicatePages?: number[] }
 ): string {
-  const placeName = ctx.place?.label.toLowerCase() ?? "value";
+  const placeName = ctx.place?.label.toLowerCase() ?? "detail";
   const same =
     ctx.others > 0
-      ? ` We found the same issue in ${ctx.others} other ${ctx.others === 1 ? "place" : "places"}.`
+      ? ` The same problem shows up in ${ctx.others} other ${ctx.others === 1 ? "place" : "places"}.`
       : "";
   switch (issue.type) {
     case "overflow":
@@ -112,12 +112,12 @@ export function issueBody(
     case "extraPage":
       return `This ${placeName} is so long that the document spills onto a second page.${same}`;
     case "missing":
-      return `This student has no ${placeName} in your spreadsheet, so the space is empty.${same}`;
+      return `Your spreadsheet has no ${placeName} for this one, so the space is empty.${same}`;
     case "duplicate": {
       const pages = ctx.duplicatePages?.length
         ? ` (pages ${ctx.duplicatePages.join(" and ")})`
         : "";
-      return `Roll no. ${ctx.value} is used by more than one student${pages}. Check your spreadsheet.${same}`;
+      return `The ${placeName} "${ctx.value}" appears on more than one row${pages}. Check your spreadsheet.${same}`;
     }
   }
 }

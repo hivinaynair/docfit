@@ -39,7 +39,7 @@ export function ReplaceDialog({
           <AlertDialogTitle>Replace your {target}?</AlertDialogTitle>
           <AlertDialogDescription>
             Replace <strong className="font-semibold text-text">{fileName}</strong>?
-            {resetsMatches && <> Your matches will be reset.</>}
+            {resetsMatches && <> You&apos;ll need to check the matches again.</>}
           </AlertDialogDescription>
         </div>
         <AlertDialogFooter>
@@ -74,7 +74,7 @@ export function RemoveDialog({
           <AlertDialogTitle>Remove your {target}?</AlertDialogTitle>
           <AlertDialogDescription>
             <strong className="font-semibold text-text">{fileName}</strong> will be removed from this project.
-            {resetsMatches && <> Your matches will be reset.</>}
+            {resetsMatches && <> You&apos;ll need to check the matches again.</>}
           </AlertDialogDescription>
         </div>
         <AlertDialogFooter>

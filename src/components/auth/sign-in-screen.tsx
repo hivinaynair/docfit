@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { isAuthError } from "@neon/auth";
 import { FileText, ScanSearch, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
@@ -23,9 +22,9 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
       const res = await authClient.signIn.social({ provider: "google", callbackURL: "/new" });
       if (res?.error) throw res.error;
       // On success the browser is already on its way to Google.
-    } catch (e) {
+    } catch {
       setBusy(false);
-      setProblem(isAuthError(e) && e.message ? `${SIGN_IN_MESSAGES.failed} (${e.message})` : SIGN_IN_MESSAGES.failed);
+      setProblem(SIGN_IN_MESSAGES.failed);
     }
   };
 
@@ -78,7 +77,7 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
 
             <ul className="m-0 flex list-none flex-col gap-3 border-t border-border p-0 pt-6">
               <Point icon={<FileText className="size-4" />} text="Certificates, letters, report cards, ID cards: any Word file" />
-              <Point icon={<ScanSearch className="size-4" />} text="Flags text that doesn't fit, missing values and repeated entries" />
+              <Point icon={<ScanSearch className="size-4" />} text="Points out text that doesn't fit, missing details and repeated entries" />
               <Point icon={<ShieldCheck className="size-4" />} text="Only you can see your projects" />
             </ul>
           </div>
