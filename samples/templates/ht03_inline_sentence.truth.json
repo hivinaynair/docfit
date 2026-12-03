@@ -1,0 +1,179 @@
+{
+  "template": "ht03_inline_sentence.docx",
+  "description": "Certificate-style sentence with inline blanks that have no label of their own (anchor = preceding words), plus a pre-filled Place/Date line that is NOT a blank.",
+  "places": [
+    {
+      "id": "hall_ticket_no",
+      "anchor": "Hall Ticket No.:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "ticket",
+        "admit",
+        "card"
+      ],
+      "column": "Hall Ticket No"
+    },
+    {
+      "id": "photo",
+      "anchor": "Photo",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "photo",
+      "label_keywords": [
+        "photo",
+        "photograph"
+      ],
+      "column": null
+    },
+    {
+      "id": "student_name",
+      "anchor": "certify that",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "father_name",
+      "anchor": "son / daughter of",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "father",
+        "guardian",
+        "parent"
+      ],
+      "column": "Father/Guardian Name"
+    },
+    {
+      "id": "std",
+      "anchor": "studying in Std",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "std",
+        "standard",
+        "class",
+        "grade"
+      ],
+      "column": "Std"
+    },
+    {
+      "id": "div",
+      "anchor": "Div",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "div",
+        "division",
+        "section"
+      ],
+      "column": "Div"
+    },
+    {
+      "id": "roll_no",
+      "anchor": "bearing Roll No.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "number",
+      "label_keywords": [
+        "roll"
+      ],
+      "column": "Roll No"
+    },
+    {
+      "id": "seat_no",
+      "anchor": "allotted Seat No.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "seat"
+      ],
+      "column": "Seat No"
+    },
+    {
+      "id": "exam_centre",
+      "anchor": "20th October 2026 at",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "centre",
+        "center",
+        "venue"
+      ],
+      "column": "Exam Centre"
+    },
+    {
+      "id": "dob",
+      "anchor": "as per the General Register is",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "date",
+      "label_keywords": [
+        "birth",
+        "dob"
+      ],
+      "column": "DOB"
+    },
+    {
+      "id": "sign_student",
+      "anchor": "Signature of the student:",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_class_teacher",
+      "anchor": "Class Teacher:",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_principal",
+      "anchor": "Principal:",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "SUNRISE PUBLIC SCHOOL",
+    "PERMISSION TO APPEAR",
+    "PROGRAMME OF THE EXAMINATION",
+    "Date",
+    "Subject",
+    "Place: Pune",
+    "Date: 05/10/2026",
+    "(Seal of the School)",
+    "(English Medium, Co-educational)",
+    "is a bonafide student of this school"
+  ]
+}

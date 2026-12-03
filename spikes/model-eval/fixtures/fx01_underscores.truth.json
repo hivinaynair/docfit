@@ -1,0 +1,126 @@
+{
+ "template": "fx01_underscores.docx",
+ "description": "Paragraph blanks with underscores and dot leaders, photo box, signatures, static timetable.",
+ "places": [
+  {
+   "id": "photo",
+   "anchor": "Affix recent photograph",
+   "existing_text": null,
+   "action": "leave",
+   "kind": "photo",
+   "label_keywords": [
+    "photo"
+   ],
+   "column": null
+  },
+  {
+   "id": "student_name",
+   "anchor": "Name of the Student:",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "name"
+   ],
+   "column": "Student Name"
+  },
+  {
+   "id": "roll_no",
+   "anchor": "Roll No.:",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "roll"
+   ],
+   "column": "Roll No"
+  },
+  {
+   "id": "class",
+   "anchor": "Class:",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "class"
+   ],
+   "column": "Class"
+  },
+  {
+   "id": "section",
+   "anchor": "Section:",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "section"
+   ],
+   "column": "Section"
+  },
+  {
+   "id": "father_name",
+   "anchor": "Father’s Name",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "father"
+   ],
+   "column": "Father's Name"
+  },
+  {
+   "id": "dob",
+   "anchor": "Date of Birth:",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "date",
+   "label_keywords": [
+    "birth",
+    "dob"
+   ],
+   "column": "Date of Birth"
+  },
+  {
+   "id": "sig_teacher",
+   "anchor": "Signature of Class Teacher",
+   "existing_text": null,
+   "action": "leave",
+   "kind": "signature",
+   "label_keywords": [
+    "signature"
+   ],
+   "column": null
+  },
+  {
+   "id": "sig_principal",
+   "anchor": "Signature of Principal",
+   "existing_text": null,
+   "action": "leave",
+   "kind": "signature",
+   "label_keywords": [
+    "signature"
+   ],
+   "column": null
+  },
+  {
+   "id": "office",
+   "anchor": "For office use only:",
+   "existing_text": null,
+   "action": "leave",
+   "kind": "office_use",
+   "label_keywords": [
+    "office"
+   ],
+   "column": null
+  }
+ ],
+ "must_not_mark": [
+  "Sunrise Public School, Pune",
+  "Mathematics",
+  "Science",
+  "10:00 AM",
+  "Subject",
+  "Time",
+  "Bring this hall ticket"
+ ]
+}

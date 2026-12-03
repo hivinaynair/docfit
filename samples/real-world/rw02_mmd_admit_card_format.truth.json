@@ -1,0 +1,114 @@
+{
+  "template": "rw02_mmd_admit_card_format.docx",
+  "description": "Real government admit card format (DG Shipping competency exam), not a school: ALL text lives in floating text boxes (python-docx doc.paragraphs sees nothing); colon-only labels; an empty per-candidate paper table (Sr. No./Paper Code/Subject/Date/Time) that is not scored. 'File No./ Application No.' and 'Request No.' are real blanks with no matching column in the class list (action fill, column null).",
+  "places": [
+    {
+      "id": "application_no",
+      "anchor": "File No./  Application No. :",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "application",
+        "file"
+      ],
+      "column": null
+    },
+    {
+      "id": "hall_ticket_no",
+      "anchor": "Rotation No./ Admit Card No. :",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "ticket",
+        "admit",
+        "card",
+        "rotation"
+      ],
+      "column": "Hall Ticket No"
+    },
+    {
+      "id": "student_name",
+      "anchor": "Name:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "request_no",
+      "anchor": "Request No. :",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "request"
+      ],
+      "column": null
+    },
+    {
+      "id": "std",
+      "anchor": "Class/Grade:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "std",
+        "standard",
+        "class",
+        "grade"
+      ],
+      "column": "Std"
+    },
+    {
+      "id": "month_year",
+      "anchor": "Month/Year:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "constant",
+      "label_keywords": [
+        "month",
+        "year"
+      ],
+      "column": "CONSTANT:October 2026"
+    },
+    {
+      "id": "exam_centre",
+      "anchor": "Examination Center:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "centre",
+        "center",
+        "venue"
+      ],
+      "column": "Exam Centre"
+    },
+    {
+      "id": "sign_candidate",
+      "anchor": "Signature of the Candidate",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "ADMIT CARD FOR COMPETENCY EXAMINATION",
+    "Directorate General of Shipping",
+    "Paper Code",
+    "Subject",
+    "INSTRUCTIONS"
+  ]
+}

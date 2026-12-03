@@ -1,0 +1,222 @@
+{
+  "template": "ht02_table_cells.docx",
+  "description": "Bordered details table: shaded label cells next to empty value cells (incl. merged cells), photo cell spanning rows, a signature cell inside the details table, an empty 'Invigilator's Initials' timetable column and an empty signature row.",
+  "places": [
+    {
+      "id": "hall_ticket_no",
+      "anchor": "Admit Card No.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "ticket",
+        "admit",
+        "card"
+      ],
+      "column": "Hall Ticket No"
+    },
+    {
+      "id": "roll_no",
+      "anchor": "Roll No.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "number",
+      "label_keywords": [
+        "roll"
+      ],
+      "column": "Roll No"
+    },
+    {
+      "id": "student_name",
+      "anchor": "Name of Candidate",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "father_name",
+      "anchor": "Father's / Guardian's Name",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "father",
+        "guardian",
+        "parent"
+      ],
+      "column": "Father/Guardian Name"
+    },
+    {
+      "id": "std",
+      "anchor": "Standard",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "std",
+        "standard",
+        "class",
+        "grade"
+      ],
+      "column": "Std"
+    },
+    {
+      "id": "div",
+      "anchor": "Division",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "div",
+        "division",
+        "section"
+      ],
+      "column": "Div"
+    },
+    {
+      "id": "dob",
+      "anchor": "Date of Birth",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "date",
+      "label_keywords": [
+        "birth",
+        "dob"
+      ],
+      "column": "DOB"
+    },
+    {
+      "id": "seat_no",
+      "anchor": "Seat No.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "seat"
+      ],
+      "column": "Seat No"
+    },
+    {
+      "id": "photo",
+      "anchor": "Paste passport size colour photograph",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "photo",
+      "label_keywords": [
+        "photo",
+        "photograph"
+      ],
+      "column": null
+    },
+    {
+      "id": "exam_centre",
+      "anchor": "Examination Centre",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "centre",
+        "center",
+        "venue"
+      ],
+      "column": "Exam Centre"
+    },
+    {
+      "id": "mobile",
+      "anchor": "Parent's Mobile No.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "mobile",
+        "phone",
+        "contact"
+      ],
+      "column": "Mobile"
+    },
+    {
+      "id": "sign_candidate",
+      "anchor": "Signature of Candidate",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "invigilator_initials",
+      "anchor": "Invigilator's Initials",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "invigilator",
+        "initial",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_class_teacher",
+      "anchor": "Class Teacher's Signature",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_exam_incharge",
+      "anchor": "Exam In-charge",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign",
+        "in-charge",
+        "incharge"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_principal",
+      "anchor": "Principal's Signature & Seal",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign",
+        "seal"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "SUNRISE PUBLIC SCHOOL",
+    "ADMIT CARD",
+    "SCHEDULE OF EXAMINATION",
+    "Date",
+    "Day",
+    "Subject",
+    "Time",
+    "Science & Technology",
+    "16/10/2026",
+    "INSTRUCTIONS",
+    "(Do not staple)",
+    "Computer-generated layout. Any overwriting on this card makes it invalid."
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "template": "ht07_mixed_marathi.docx",
+  "description": "Bilingual Marathi/English labels (Devanagari script, Devanagari numerals in the header) with mixed blank styles: empty table cells, dotted leaders, underscores, a colon-only label; Marathi day names and subjects in the timetable.",
+  "places": [
+    {
+      "id": "student_name",
+      "anchor": "विद्यार्थ्याचे पूर्ण नाव / Student’s Full Name",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate",
+        "नाव"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "father_name",
+      "anchor": "वडिलांचे / पालकाचे नाव / Father’s or Guardian’s Name",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "father",
+        "guardian",
+        "parent"
+      ],
+      "column": "Father/Guardian Name"
+    },
+    {
+      "id": "std",
+      "anchor": "इयत्ता / Std.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "std",
+        "standard",
+        "class",
+        "grade",
+        "इयत्ता"
+      ],
+      "column": "Std"
+    },
+    {
+      "id": "div",
+      "anchor": "तुकडी / Div.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "div",
+        "division",
+        "section",
+        "तुकडी"
+      ],
+      "column": "Div"
+    },
+    {
+      "id": "photo",
+      "anchor": "छायाचित्र",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "photo",
+      "label_keywords": [
+        "photo",
+        "photograph"
+      ],
+      "column": null
+    },
+    {
+      "id": "roll_no",
+      "anchor": "हजेरी क्रमांक / Roll No.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "number",
+      "label_keywords": [
+        "roll"
+      ],
+      "column": "Roll No"
+    },
+    {
+      "id": "seat_no",
+      "anchor": "बैठक क्रमांक / Seat No.",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "seat"
+      ],
+      "column": "Seat No"
+    },
+    {
+      "id": "dob",
+      "anchor": "जन्मतारीख / Date of Birth:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "date",
+      "label_keywords": [
+        "birth",
+        "dob"
+      ],
+      "column": "DOB"
+    },
+    {
+      "id": "exam_centre",
+      "anchor": "परीक्षा केंद्र / Exam Centre:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "centre",
+        "center",
+        "venue"
+      ],
+      "column": "Exam Centre"
+    },
+    {
+      "id": "hall_ticket_no",
+      "anchor": "प्रवेशपत्र क्रमांक / Hall Ticket No.:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "ticket",
+        "admit",
+        "card"
+      ],
+      "column": "Hall Ticket No"
+    },
+    {
+      "id": "sign_student",
+      "anchor": "विद्यार्थ्याची सही / Student’s Signature",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_class_teacher",
+      "anchor": "वर्गशिक्षकांची सही / Class Teacher",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_headmistress",
+      "anchor": "मुख्याध्यापिका / Headmistress",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign",
+        "headmistress"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "सनराईज पब्लिक स्कूल, कोथरूड, पुणे – ४११०३८",
+    "SUNRISE PUBLIC SCHOOL, KOTHRUD, PUNE – 411038",
+    "प्रवेशपत्र / HALL TICKET",
+    "दिनांक / Date",
+    "वार / Day",
+    "विषय / Subject",
+    "गणित / Mathematics",
+    "मंगळवार",
+    "विद्यार्थ्यांसाठी सूचना / Instructions"
+  ]
+}

@@ -1,0 +1,191 @@
+{
+  "template": "ht04_last_year_filled.docx",
+  "description": "Ticket already filled in for a previous student (Riya Patil, roll 1042): no visible blanks; the sample values after the labels must be recognised as variable and replaced. Signature lines and photo box stay empty.",
+  "places": [
+    {
+      "id": "hall_ticket_no",
+      "anchor": "Hall Ticket No.",
+      "existing_text": "SPS/T2/2025/1042",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "ticket",
+        "admit",
+        "card"
+      ],
+      "column": "Hall Ticket No"
+    },
+    {
+      "id": "student_name",
+      "anchor": "Student’s Name",
+      "existing_text": "Riya Patil",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "father_name",
+      "anchor": "Father’s Name",
+      "existing_text": "Sanjay Patil",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "father",
+        "guardian",
+        "parent"
+      ],
+      "column": "Father/Guardian Name"
+    },
+    {
+      "id": "std",
+      "anchor": "Std",
+      "existing_text": "10",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "std",
+        "standard",
+        "class",
+        "grade"
+      ],
+      "column": "Std"
+    },
+    {
+      "id": "div",
+      "anchor": "Div",
+      "existing_text": "B",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "div",
+        "division",
+        "section"
+      ],
+      "column": "Div"
+    },
+    {
+      "id": "roll_no",
+      "anchor": "Roll No.",
+      "existing_text": "1042",
+      "action": "fill",
+      "kind": "number",
+      "label_keywords": [
+        "roll"
+      ],
+      "column": "Roll No"
+    },
+    {
+      "id": "seat_no",
+      "anchor": "Seat No.",
+      "existing_text": "B251042",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "seat"
+      ],
+      "column": "Seat No"
+    },
+    {
+      "id": "dob",
+      "anchor": "Date of Birth",
+      "existing_text": "14/03/2010",
+      "action": "fill",
+      "kind": "date",
+      "label_keywords": [
+        "birth",
+        "dob"
+      ],
+      "column": "DOB"
+    },
+    {
+      "id": "exam_centre",
+      "anchor": "Exam Centre",
+      "existing_text": "Sunrise Public School (Annexe Building), Kothrud, Pune",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "centre",
+        "center",
+        "venue"
+      ],
+      "column": "Exam Centre"
+    },
+    {
+      "id": "mobile",
+      "anchor": "Parent Contact",
+      "existing_text": "98220 41187",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "mobile",
+        "phone",
+        "contact"
+      ],
+      "column": "Mobile"
+    },
+    {
+      "id": "photo",
+      "anchor": "PHOTO",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "photo",
+      "label_keywords": [
+        "photo",
+        "photograph"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_student",
+      "anchor": "Signature of Student",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_class_teacher",
+      "anchor": "Signature of Class Teacher",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_principal",
+      "anchor": "Signature of Principal",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "SUNRISE PUBLIC SCHOOL",
+    "HALL TICKET",
+    "TIME TABLE",
+    "Date",
+    "Subject",
+    "Mathematics",
+    "15/10/2026",
+    "Instructions",
+    "Term 2 Examination – October 2026"
+  ]
+}

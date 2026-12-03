@@ -1,0 +1,125 @@
+{
+ "template": "fx02_table_prefilled.docx",
+ "description": "Label|value table pre-filled with a previous student's values, a {{placeholder}}, a merge field, underlined-tab signature lines.",
+ "places": [
+  {
+   "id": "student_name",
+   "anchor": "Name of Candidate",
+   "existing_text": "Priya Verma",
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "name"
+   ],
+   "column": "Student Name"
+  },
+  {
+   "id": "roll_no",
+   "anchor": "Roll Number",
+   "existing_text": "1023",
+   "action": "fill",
+   "kind": "number",
+   "label_keywords": [
+    "roll"
+   ],
+   "column": "Roll No"
+  },
+  {
+   "id": "class_section",
+   "anchor": "Class & Section",
+   "existing_text": "X - B",
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "class"
+   ],
+   "column": [
+    "Class",
+    "Section"
+   ]
+  },
+  {
+   "id": "dob",
+   "anchor": "Date of Birth",
+   "existing_text": "12/05/2010",
+   "action": "fill",
+   "kind": "date",
+   "label_keywords": [
+    "birth",
+    "dob"
+   ],
+   "column": "Date of Birth"
+  },
+  {
+   "id": "mother_name",
+   "anchor": "Mother’s Name",
+   "existing_text": "Sunita Verma",
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "mother"
+   ],
+   "column": "Mother's Name"
+  },
+  {
+   "id": "seat_no",
+   "anchor": "Seat No.",
+   "existing_text": "{{seat_no}}",
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "seat"
+   ],
+   "column": "Seat No"
+  },
+  {
+   "id": "admission_no",
+   "anchor": "Admission No.",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "admission"
+   ],
+   "column": "Admission No"
+  },
+  {
+   "id": "issue_date",
+   "anchor": "Date of Issue:",
+   "existing_text": "«IssueDate»",
+   "action": "fill",
+   "kind": "constant",
+   "label_keywords": [
+    "issue"
+   ],
+   "column": "CONSTANT:"
+  },
+  {
+   "id": "sig_student",
+   "anchor": "Student’s Signature",
+   "existing_text": null,
+   "action": "leave",
+   "kind": "signature",
+   "label_keywords": [
+    "signature"
+   ],
+   "column": null
+  },
+  {
+   "id": "sig_parent",
+   "anchor": "Parent’s Signature",
+   "existing_text": null,
+   "action": "leave",
+   "kind": "signature",
+   "label_keywords": [
+    "signature"
+   ],
+   "column": null
+  }
+ ],
+ "must_not_mark": [
+  "GREENFIELD HIGH SCHOOL",
+  "ADMIT CARD",
+  "Mobile phones are not allowed"
+ ]
+}

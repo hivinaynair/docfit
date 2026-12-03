@@ -1,0 +1,191 @@
+{
+  "template": "ht05_colon_only.docx",
+  "description": "Colon-only labels with nothing after them (value expected on the same line, two on one line separated by a tab), and blanks drawn with underline formatting on tabs/spaces instead of underscore characters.",
+  "places": [
+    {
+      "id": "hall_ticket_no",
+      "anchor": "Hall Ticket No.:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "ticket",
+        "admit",
+        "card"
+      ],
+      "column": "Hall Ticket No"
+    },
+    {
+      "id": "student_name",
+      "anchor": "Name of the Student:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "father_name",
+      "anchor": "Parent / Guardian:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "father",
+        "guardian",
+        "parent"
+      ],
+      "column": "Father/Guardian Name"
+    },
+    {
+      "id": "roll_no",
+      "anchor": "Roll Number:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "number",
+      "label_keywords": [
+        "roll"
+      ],
+      "column": "Roll No"
+    },
+    {
+      "id": "seat_no",
+      "anchor": "Seat Number:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "seat"
+      ],
+      "column": "Seat No"
+    },
+    {
+      "id": "std",
+      "anchor": "Standard:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "std",
+        "standard",
+        "class",
+        "grade"
+      ],
+      "column": "Std"
+    },
+    {
+      "id": "div",
+      "anchor": "Division:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "div",
+        "division",
+        "section"
+      ],
+      "column": "Div"
+    },
+    {
+      "id": "dob",
+      "anchor": "Date of Birth:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "date",
+      "label_keywords": [
+        "birth",
+        "dob"
+      ],
+      "column": "DOB"
+    },
+    {
+      "id": "exam_centre",
+      "anchor": "Exam Centre:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "centre",
+        "center",
+        "venue"
+      ],
+      "column": "Exam Centre"
+    },
+    {
+      "id": "mobile",
+      "anchor": "Contact No.:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "mobile",
+        "phone",
+        "contact"
+      ],
+      "column": "Mobile"
+    },
+    {
+      "id": "office_fees",
+      "anchor": "For Office Use – Fees Cleared:",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "office_use",
+      "label_keywords": [
+        "office",
+        "fees"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_student",
+      "anchor": "Student’s Signature:",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_parent",
+      "anchor": "Signature of Parent:",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_principal",
+      "anchor": "Signature of Principal:",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "SUNRISE PUBLIC SCHOOL",
+    "EXAMINATION HALL TICKET",
+    "TIME-TABLE",
+    "Date",
+    "Day",
+    "Subject",
+    "Time",
+    "Instructions",
+    "Social Science"
+  ]
+}

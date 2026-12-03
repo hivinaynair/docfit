@@ -1,0 +1,189 @@
+{
+  "template": "ht06_placeholders.docx",
+  "description": "Explicit placeholders in four bracket styles ({{..}}, [..], <<..>>, «..»); one placeholder used twice; placeholder for a constant issue date; placeholder-looking photo/signature slots that must be left alone.",
+  "places": [
+    {
+      "id": "hall_ticket_no",
+      "anchor": "Hall Ticket Number",
+      "existing_text": "<<Hall Ticket No>>",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "ticket",
+        "admit",
+        "card"
+      ],
+      "column": "Hall Ticket No"
+    },
+    {
+      "id": "student_name",
+      "anchor": "Name of Candidate",
+      "existing_text": "{{Student Name}}",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "father_name",
+      "anchor": "Parent / Guardian",
+      "existing_text": "{{Father Name}}",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "father",
+        "guardian",
+        "parent"
+      ],
+      "column": "Father/Guardian Name"
+    },
+    {
+      "id": "std",
+      "anchor": "Standard",
+      "existing_text": "[Std]",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "std",
+        "standard",
+        "class",
+        "grade"
+      ],
+      "column": "Std"
+    },
+    {
+      "id": "div",
+      "anchor": "Division",
+      "existing_text": "[Div]",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "div",
+        "division",
+        "section"
+      ],
+      "column": "Div"
+    },
+    {
+      "id": "roll_no",
+      "anchor": "Roll Number",
+      "existing_text": "[Roll No]",
+      "action": "fill",
+      "kind": "number",
+      "label_keywords": [
+        "roll"
+      ],
+      "column": "Roll No"
+    },
+    {
+      "id": "seat_no",
+      "anchor": "Seat Number",
+      "existing_text": "<<Seat No>>",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "seat"
+      ],
+      "column": "Seat No"
+    },
+    {
+      "id": "dob",
+      "anchor": "Date of Birth",
+      "existing_text": "«DOB»",
+      "action": "fill",
+      "kind": "date",
+      "label_keywords": [
+        "birth",
+        "dob"
+      ],
+      "column": "DOB"
+    },
+    {
+      "id": "photo",
+      "anchor": "Photograph",
+      "existing_text": "[Affix Photo Here]",
+      "action": "leave",
+      "kind": "photo",
+      "label_keywords": [
+        "photo",
+        "photograph"
+      ],
+      "column": null
+    },
+    {
+      "id": "exam_centre",
+      "anchor": "Examination Centre:",
+      "existing_text": "{{Exam Centre}}",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "centre",
+        "center",
+        "venue"
+      ],
+      "column": "Exam Centre"
+    },
+    {
+      "id": "student_name_greeting",
+      "anchor": "Dear",
+      "existing_text": "{{Student Name}}",
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "issue_date",
+      "anchor": "Issued on:",
+      "existing_text": "{{Issue Date}}",
+      "action": "fill",
+      "kind": "constant",
+      "label_keywords": [
+        "issue",
+        "date"
+      ],
+      "column": "CONSTANT:05/10/2026"
+    },
+    {
+      "id": "sign_student",
+      "anchor": "Signature of Student:",
+      "existing_text": "[Signature]",
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_principal",
+      "anchor": "Principal:",
+      "existing_text": "{{Principal Signature}}",
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "SUNRISE PUBLIC SCHOOL",
+    "HALL TICKET",
+    "TIME-TABLE",
+    "Date",
+    "Subject",
+    "Instructions to Candidates",
+    "Information Technology"
+  ]
+}

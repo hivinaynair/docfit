@@ -1,0 +1,89 @@
+{
+  "template": "rw01_dps_admit_card_commerce.docx",
+  "description": "Real school admit card (DPS Dhaligaon, Class XI admission test): numbered labels with dotted leaders made of '…' characters (name leader on the NEXT line), a photo box inside a floating text box, and signature labels sharing one tab-separated line with the space ABOVE them. Item '3.' is an empty numbered line (ambiguous, not scored).",
+  "places": [
+    {
+      "id": "student_name",
+      "anchor": "Name : (in Capital letter)",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "father_name",
+      "anchor": "Father’s Name :",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "father",
+        "guardian",
+        "parent"
+      ],
+      "column": "Father/Guardian Name"
+    },
+    {
+      "id": "photo",
+      "anchor": "Affix Recent Passport Size Photo",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "photo",
+      "label_keywords": [
+        "photo",
+        "photograph"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_student",
+      "anchor": "Signature of Student",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_parents",
+      "anchor": "Signature of Parents",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_invigilator",
+      "anchor": "Signature of Invigilator",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "DELHI PUBLIC SCHOOL DHALIGAON",
+    "SESSION : 2026-27",
+    "Stream",
+    "Gate Entry Time",
+    "COMMERCE",
+    "9:00 AM to 10:00 AM",
+    "General Instructions:"
+  ]
+}

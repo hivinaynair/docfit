@@ -1,0 +1,7 @@
+# Third-party templates downloaded from the web are NOT committed (copyright / untrusted files).
+# Only our own metadata about them is kept: SOURCES.md and the *.truth.json files.
+real-world/*
+!real-world/SOURCES.md
+!real-world/*.truth.json
+
+_generate/__pycache__/

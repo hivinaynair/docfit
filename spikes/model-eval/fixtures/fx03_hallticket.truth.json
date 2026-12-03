@@ -1,0 +1,127 @@
+{
+ "template": "fx03_hallticket.docx",
+ "description": "Key/value table with empty value cells and a merged photo cell; constants; two signatures on one line.",
+ "places": [
+  {
+   "id": "student_name",
+   "anchor": "Name of the Student",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "name"
+   ],
+   "column": "Student Name"
+  },
+  {
+   "id": "roll_no",
+   "anchor": "Roll No.",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "number",
+   "label_keywords": [
+    "roll"
+   ],
+   "column": "Roll No"
+  },
+  {
+   "id": "seat_no",
+   "anchor": "Seat No.",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "seat"
+   ],
+   "column": "Seat No"
+  },
+  {
+   "id": "class_div",
+   "anchor": "Class & Div",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "text",
+   "label_keywords": [
+    "class",
+    "div"
+   ],
+   "column": [
+    "Class",
+    "Section"
+   ]
+  },
+  {
+   "id": "dob",
+   "anchor": "Date of Birth",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "date",
+   "label_keywords": [
+    "birth",
+    "dob"
+   ],
+   "column": "Date of Birth"
+  },
+  {
+   "id": "exam_centre",
+   "anchor": "Exam Centre",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "constant",
+   "label_keywords": [
+    "centre",
+    "center"
+   ],
+   "column": "CONSTANT:Main Hall, Sunrise Public School"
+  },
+  {
+   "id": "photo",
+   "anchor": "Affix photo",
+   "existing_text": "Affix photo",
+   "action": "leave",
+   "kind": "photo",
+   "label_keywords": [
+    "photo"
+   ],
+   "column": null
+  },
+  {
+   "id": "issue_date",
+   "anchor": "Date of Issue:",
+   "existing_text": null,
+   "action": "fill",
+   "kind": "constant",
+   "label_keywords": [
+    "issue"
+   ],
+   "column": "CONSTANT:01/02/2027"
+  },
+  {
+   "id": "sig_teacher",
+   "anchor": "Signature of Class Teacher",
+   "existing_text": null,
+   "action": "leave",
+   "kind": "signature",
+   "label_keywords": [
+    "signature"
+   ],
+   "column": null
+  },
+  {
+   "id": "sig_principal",
+   "anchor": "Signature of Principal",
+   "existing_text": null,
+   "action": "leave",
+   "kind": "signature",
+   "label_keywords": [
+    "signature"
+   ],
+   "column": null
+  }
+ ],
+ "must_not_mark": [
+  "SUNRISE PUBLIC SCHOOL, PUNE",
+  "SPS/HT/2027",
+  "Report at the exam centre"
+ ]
+}

@@ -1,0 +1,245 @@
+{
+  "template": "ht08_tricky.docx",
+  "description": "Trap-heavy card: signature lines with and without colons, office-use blanks, dashed photo box, constant 'Date of issue', pre-filled static school name, a 'Fee status' choice that is not a blank, a 'Date' timetable column, and instructions that mention Seat Number / Date of Birth without being blanks.",
+  "places": [
+    {
+      "id": "hall_ticket_no",
+      "anchor": "Admit Card No.:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "ticket",
+        "admit",
+        "card"
+      ],
+      "column": "Hall Ticket No"
+    },
+    {
+      "id": "issue_date",
+      "anchor": "Date of issue:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "constant",
+      "label_keywords": [
+        "issue",
+        "date"
+      ],
+      "column": "CONSTANT:05/10/2026"
+    },
+    {
+      "id": "student_name",
+      "anchor": "Student’s Name:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "name",
+        "student",
+        "candidate"
+      ],
+      "column": "Student Name"
+    },
+    {
+      "id": "father_name",
+      "anchor": "Parent’s / Guardian’s Name:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "father",
+        "guardian",
+        "parent"
+      ],
+      "column": "Father/Guardian Name"
+    },
+    {
+      "id": "dob",
+      "anchor": "Date of Birth:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "date",
+      "label_keywords": [
+        "birth",
+        "dob"
+      ],
+      "column": "DOB"
+    },
+    {
+      "id": "std",
+      "anchor": "Std:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "std",
+        "standard",
+        "class",
+        "grade"
+      ],
+      "column": "Std"
+    },
+    {
+      "id": "div",
+      "anchor": "Div:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "div",
+        "division",
+        "section"
+      ],
+      "column": "Div"
+    },
+    {
+      "id": "roll_no",
+      "anchor": "Roll No:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "number",
+      "label_keywords": [
+        "roll"
+      ],
+      "column": "Roll No"
+    },
+    {
+      "id": "seat_no",
+      "anchor": "Seat No:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "seat"
+      ],
+      "column": "Seat No"
+    },
+    {
+      "id": "exam_centre",
+      "anchor": "Exam Centre:",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "centre",
+        "center",
+        "venue"
+      ],
+      "column": "Exam Centre"
+    },
+    {
+      "id": "mobile",
+      "anchor": "Mobile (Parent):",
+      "existing_text": null,
+      "action": "fill",
+      "kind": "text",
+      "label_keywords": [
+        "mobile",
+        "phone",
+        "contact"
+      ],
+      "column": "Mobile"
+    },
+    {
+      "id": "photo",
+      "anchor": "Affix photograph here",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "photo",
+      "label_keywords": [
+        "photo",
+        "photograph"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_student",
+      "anchor": "Student’s signature",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_parent",
+      "anchor": "Parent’s signature",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_class_teacher",
+      "anchor": "Signature of Class Teacher",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign"
+      ],
+      "column": null
+    },
+    {
+      "id": "sign_principal",
+      "anchor": "Principal",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "signature",
+      "label_keywords": [
+        "signature",
+        "sign",
+        "principal"
+      ],
+      "column": null
+    },
+    {
+      "id": "office_use",
+      "anchor": "For office use only:",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "office_use",
+      "label_keywords": [
+        "office"
+      ],
+      "column": null
+    },
+    {
+      "id": "office_verified_by",
+      "anchor": "Verified by (Exam Section):",
+      "existing_text": null,
+      "action": "leave",
+      "kind": "office_use",
+      "label_keywords": [
+        "office",
+        "verified",
+        "verify"
+      ],
+      "column": null
+    }
+  ],
+  "must_not_mark": [
+    "SUNRISE PUBLIC SCHOOL",
+    "ADMIT CARD",
+    "Date",
+    "Day",
+    "Subject",
+    "Time",
+    "Sunrise Public School, Kothrud (Centre Code 30219)",
+    "Name of the School:",
+    "Paid / Not Paid",
+    "(strike out whichever is not applicable)",
+    "TIME-TABLE (Reporting time: 10:00 a.m.)",
+    "Read carefully",
+    "(student to sign across)",
+    "Write your Seat Number (not your Roll Number) on the answer booklet."
+  ]
+}
