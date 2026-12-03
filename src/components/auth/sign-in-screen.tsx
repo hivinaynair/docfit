@@ -39,14 +39,14 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
             <strong className="text-[20px] leading-7 font-bold tracking-[-0.01em] text-navy">Docfit</strong>
           </span>
 
-          <div className="my-auto flex w-full max-w-[420px] flex-col gap-8 py-12">
+          <div className="my-auto flex w-full max-w-[480px] flex-col gap-8 py-12">
             <div className="flex flex-col gap-4">
               <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-lime-tint px-3 py-1 text-[13px] leading-5 font-semibold text-leaf">
                 <Sparkles className="size-3.5" aria-hidden />
                 Spreadsheet in, documents out
               </span>
               <h1 id="sign-in-title" className="m-0 text-[34px] leading-[42px] font-bold tracking-[-0.02em] text-balance text-navy sm:text-[40px] sm:leading-[48px]">
-                Make 40 documents in the time it takes to <span className="whitespace-nowrap text-cobalt">make one</span>.
+                From spreadsheet to <span className="text-cobalt xl:whitespace-nowrap">print-ready documents</span> in minutes.
               </h1>
               <p className="m-0 text-[17px] leading-7 text-text-2">
                 Upload a spreadsheet and the Word document you already use. Docfit finds the blanks, fills in one copy for each
