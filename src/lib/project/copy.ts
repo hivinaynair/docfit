@@ -6,9 +6,8 @@ const TOO_LARGE = (f: FileMeta): ProblemCopy => ({
   tone: "info",
   icon: "info",
   title: "This file is too large",
-  body: `"${f.name}" is ${formatSize(f.size)}. The free plan works with up to 10 MB.\nUpgrade, or choose a smaller file.\nAlready subscribed? Sign in at the top.`,
-  primary: "See plans",
-  secondary: "Choose another file",
+  body: `"${f.name}" is ${formatSize(f.size)}. Docfit works with files up to 10 MB.\nChoose a smaller file, or remove unused sheets and images and try again.`,
+  primary: "Choose another file",
   showDrop: false,
 });
 

@@ -2,8 +2,10 @@
  * `RenderDocx` for the engine contract (.docx → PDF plus page count), and a
  * batch variant used by the document jobs.
  *
- * - Production: the Modal render service in `render-service/` (RENDER_URL +
- *   RENDER_TOKEN). One HTTP call converts a whole batch with one LibreOffice run.
+ * - Production: the Modal render service in `render-service/` (RENDER_URL).
+ *   One HTTP call converts a whole batch with one LibreOffice run. The call
+ *   carries this deployment's Vercel OIDC token; the service checks it against
+ *   Vercel's public keys, so there is no shared password.
  * - Development (RENDER_URL unset): the local `soffice`, also one run per batch.
  */
 import { spawn } from "node:child_process";
@@ -11,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { getVercelOidcToken } from "@vercel/oidc";
 import { PDFDocument } from "pdf-lib";
 import type { RenderDocx } from "@/lib/engine/contract";
 
@@ -44,10 +47,12 @@ function limiter(max: number) {
 
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-function modalRenderer(url: string, token: string): RenderDocxBatch {
+function modalRenderer(url: string): RenderDocxBatch {
   const limit = limiter(Number(process.env.RENDER_CONCURRENCY) || 4);
   return (docs) =>
     limit(async () => {
+      // Short-lived and per request: fetch it for every call, never cache it.
+      const token = await getVercelOidcToken();
       const form = new FormData();
       docs.forEach((d, i) => form.append("files", new Blob([d as BlobPart], { type: DOCX_TYPE }), `doc${i}.docx`));
       const res = await fetch(url, {
@@ -117,9 +122,7 @@ export function getBatchRenderer(): RenderDocxBatch {
   if (batchRenderer) return batchRenderer;
   const url = process.env.RENDER_URL;
   if (url) {
-    const token = process.env.RENDER_TOKEN;
-    if (!token) throw new Error("RENDER_TOKEN is not set");
-    batchRenderer = modalRenderer(url, token);
+    batchRenderer = modalRenderer(url);
   } else {
     if (process.env.NODE_ENV === "production" && process.env.ALLOW_LOCAL_SOFFICE !== "1") {
       throw new Error("RENDER_URL is not set");

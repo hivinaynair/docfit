@@ -355,7 +355,7 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
         opts?.onProgress?.(5);
         const done = await waitForJob(job, (j) => opts?.onProgress?.(Math.round(5 + (90 * j.progress) / Math.max(1, j.total))), opts?.signal);
         opts?.onProgress?.(100);
-        const url = done.downloadUrl!;
+        const url = new URL(done.downloadUrl!, window.location.origin).href;
         if (request.format === "print") {
           if (tab) tab.location.href = `${url}?inline=1`;
           else window.open(`${url}?inline=1`, "_blank");

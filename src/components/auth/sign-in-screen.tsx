@@ -1,19 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { isAuthError } from "@neon/auth";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
+import { SIGN_IN_MESSAGES } from "./sign-in-messages";
 
-const MESSAGES: Record<string, string> = {
-  failed: "We couldn't sign you in with Google. Try again.",
-  expired: "You were signed out. Sign in again to continue.",
-};
 
-/** Sign-in page body: Google only. `preview` keeps the button inert (states gallery). */
-export function SignInScreen({ error, preview = false }: { error?: string | null; preview?: boolean }) {
+/**
+ * Sign-in page body: Google only. `preview` keeps the button inert (states gallery).
+ * `notice` is a server-rendered slot (the ?error= message, the signed-in redirect).
+ */
+export function SignInScreen({ error, notice, preview = false }: { error?: string | null; notice?: ReactNode; preview?: boolean }) {
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(error ? (MESSAGES[error] ?? MESSAGES.failed) : null);
+  const [problem, setProblem] = useState<string | null>(error ? (SIGN_IN_MESSAGES[error] ?? SIGN_IN_MESSAGES.failed) : null);
 
   const signIn = async () => {
     if (preview) return;
@@ -25,7 +25,7 @@ export function SignInScreen({ error, preview = false }: { error?: string | null
       // On success the browser is already on its way to Google.
     } catch (e) {
       setBusy(false);
-      setProblem(isAuthError(e) && e.message ? `${MESSAGES.failed} (${e.message})` : MESSAGES.failed);
+      setProblem(isAuthError(e) && e.message ? `${SIGN_IN_MESSAGES.failed} (${e.message})` : SIGN_IN_MESSAGES.failed);
     }
   };
 
@@ -48,6 +48,7 @@ export function SignInScreen({ error, preview = false }: { error?: string | null
               Put your class spreadsheet into your template and get one document per student.
             </p>
           </div>
+          {notice}
           {problem && (
             <p role="alert" className="m-0 w-full rounded-lg bg-issue-subtle px-3.5 py-2.5 text-left text-[14px] leading-5 text-issue">
               {problem}

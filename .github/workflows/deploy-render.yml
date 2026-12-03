@@ -1,0 +1,52 @@
+# Deploys the .docx → PDF render service (render-service/) to Modal.
+# Needs repo secrets MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (see docs/SETUP.md).
+# The endpoint URL is https://<modal-workspace>--docfit-render-convert.modal.run
+# (app "docfit-render", function "convert"); it is printed at the end of the job.
+name: Deploy render service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "render-service/**"
+      - ".github/workflows/deploy-render.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Modal
+        run: pip install "modal>=1.7,<2" "pyjwt[crypto]>=2.15"
+
+      - name: Check the caller check (OIDC)
+        working-directory: render-service
+        run: python -I -c "import sys; sys.path.insert(0, '.'); import auth; print('issuer', auth.ISSUER); print('subject prefix', auth.SUBJECT_PREFIX)"
+
+      - name: Deploy
+        run: modal deploy render-service/app.py
+
+      - name: Print the endpoint URL
+        run: |
+          URL=$(python -c "import modal; print(modal.Function.from_name('docfit-render', 'convert').get_web_url())")
+          echo "Render service URL: $URL"
+          echo "Set RENDER_URL=$URL in Vercel (Production and Preview)."
+          echo "### Render service deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "RENDER_URL: \`$URL\`" >> "$GITHUB_STEP_SUMMARY"

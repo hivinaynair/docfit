@@ -234,7 +234,10 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const duplicatePages =
     issue?.type === "duplicate"
       ? review.documents
-          .filter((d) => d.values.roll === review.documents.find((x) => x.id === issue.documentId)?.values.roll)
+          .filter((d) => {
+            const own = review.documents.find((x) => x.id === issue.documentId)?.values[issue.placeId];
+            return !!own && d.values[issue.placeId] === own;
+          })
           .map((d) => firstPageOf(pages, d.id) + 1)
       : undefined;
   const showCard = !!issueHere && ui.issueCard && !editing && ui.panel !== "ai";

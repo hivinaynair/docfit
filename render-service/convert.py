@@ -7,7 +7,6 @@ locally with plain Python (see test_local.py).
 from __future__ import annotations
 
 import base64
-import hmac
 import os
 import re
 import shutil
@@ -26,16 +25,6 @@ class RenderError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
-
-
-def check_token(authorization: str | None, expected: str | None) -> None:
-    """Bearer-token check with a constant-time compare. Raises RenderError(401)."""
-    if not expected:
-        raise RenderError(500, "DOCFIT_RENDER_TOKEN is not configured")
-    if not authorization or not authorization.startswith("Bearer "):
-        raise RenderError(401, "Missing bearer token")
-    if not hmac.compare_digest(authorization[len("Bearer ") :].strip(), expected):
-        raise RenderError(401, "Wrong token")
 
 
 def count_pages(pdf: bytes) -> int:

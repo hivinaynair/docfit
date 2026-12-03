@@ -99,8 +99,7 @@ export function TemplateStep() {
               else if (slot.problem === "looksLikeSpreadsheet") {
                 a.keepAsSpreadsheet();
                 nav.goTo("spreadsheet");
-              } else if (slot.problem === "tooLarge") a.showToast("Plans aren't available in this preview yet.");
-              else choose();
+              } else choose();
             }}
             onSecondary={choose}
           />

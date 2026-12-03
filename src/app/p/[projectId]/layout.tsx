@@ -10,16 +10,26 @@ import { getCurrentUser } from "@/lib/server/session";
 
 type Params = Promise<{ projectId: string }>;
 
+// Project pages load their data in the browser from the API, so navigating
+// into them shows the app frame first and can't be validated as instant.
+export const instant = false;
+
 export default function ProjectLayout({ children, params }: { children: ReactNode; params: Params }) {
   return (
-    <Suspense fallback={<FrameFallback />}>
-      <ProjectGate params={params}>{children}</ProjectGate>
-    </Suspense>
+    <>
+      {/* The page itself loads through the API, which checks the same thing. */}
+      <Suspense fallback={null}>
+        <OwnerCheck params={params} />
+      </Suspense>
+      <Suspense fallback={<FrameFallback />}>
+        <ProjectRoot>{children}</ProjectRoot>
+      </Suspense>
+    </>
   );
 }
 
-/** Server-side check: signed in, and this project is yours. */
-async function ProjectGate({ children, params }: { children: ReactNode; params: Params }) {
+/** Server-side check: signed in, and this project is yours. Otherwise sign-in or 404. */
+async function OwnerCheck({ params }: { params: Params }) {
   const { projectId } = await params;
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
@@ -29,5 +39,5 @@ async function ProjectGate({ children, params }: { children: ReactNode; params: 
     .from(projects)
     .where(and(eq(projects.id, projectId), eq(projects.userId, user.id)));
   if (!row) notFound();
-  return <ProjectRoot>{children}</ProjectRoot>;
+  return null;
 }

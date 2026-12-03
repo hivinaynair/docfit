@@ -73,7 +73,7 @@ export function SpreadsheetStep() {
               Try a sample
             </Button>
           </div>
-          <PrivacyLine>Your files stay private · No sign-in needed · Free for up to 20 pages</PrivacyLine>
+          <PrivacyLine>Your files stay private · Deleted 30 days after you last use them</PrivacyLine>
         </>
       );
       break;
@@ -124,7 +124,6 @@ export function SpreadsheetStep() {
             onPrimary={() => {
               if (slot.problem === "readFailed") a.uploadSpreadsheet(slot.file);
               else if (slot.problem === "looksLikeTemplate") a.keepAsTemplate();
-              else if (slot.problem === "tooLarge") a.showToast("Plans aren't available in this preview yet.");
               else choose();
             }}
             onSecondary={choose}
