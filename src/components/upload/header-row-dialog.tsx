@@ -1,0 +1,91 @@
+"use client";
+
+import { useState } from "react";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { RadioGroup, RadioMark, RadioOption } from "@/components/ui/radio-group";
+import type { Spreadsheet } from "@/lib/project/types";
+
+/** "Which row has your column names?" (HeaderRow board). Buttons: Cancel · Use row N. */
+export function HeaderRowDialog({
+  open,
+  sheet,
+  onOpenChange,
+  onUse,
+}: {
+  open: boolean;
+  sheet: Spreadsheet;
+  onOpenChange: (open: boolean) => void;
+  onUse: (row: number) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[640px]">
+        {open && <HeaderRowBody sheet={sheet} onUse={onUse} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HeaderRowBody({ sheet, onUse }: { sheet: Spreadsheet; onUse: (row: number) => void }) {
+  const [row, setRow] = useState(String(sheet.headerRow));
+  return (
+    <>
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <DialogTitle>Which row has your column names?</DialogTitle>
+          <DialogDescription className="text-[13px] leading-5">
+            Rows above it are ignored. Rows below it are your data.
+          </DialogDescription>
+        </div>
+        <DialogClose className="df-icon-btn -mt-2 -mr-2.5" aria-label="Close">
+          <X size={18} strokeWidth={1.8} aria-hidden />
+        </DialogClose>
+      </div>
+      <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-none p-0">
+        <legend className="mb-3 block w-full p-0 text-[12px] leading-4 font-medium tracking-[0.02em] text-text-muted uppercase">
+          First rows of the sheet
+        </legend>
+        <RadioGroup value={row} onValueChange={setRow} aria-label="First rows of the sheet">
+          {sheet.previewRows.map((cells, i) => {
+            const n = i + 1;
+            const selected = String(n) === row;
+            const filled = cells.filter((c) => c.trim());
+            return (
+              <RadioOption key={n} value={String(n)} className="py-3">
+                <RadioMark />
+                <strong className="w-[52px] shrink-0 text-[14px] leading-5 font-semibold text-text">Row {n}</strong>
+                <span
+                  className={`min-w-0 flex-1 truncate text-[13px] leading-[18px] ${selected ? "text-text" : "text-text-2"}`}
+                >
+                  {filled.slice(0, 5).join(" · ")}
+                  {filled.length > 5 ? " …" : ""}
+                </span>
+                {n === sheet.suggestedHeaderRow && (
+                  <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-white px-2.5 text-[12px] leading-4 font-semibold tracking-[0.02em] text-cobalt-deep">
+                    Suggested
+                  </span>
+                )}
+              </RadioOption>
+            );
+          })}
+        </RadioGroup>
+      </fieldset>
+      <div className="df-row justify-end">
+        <DialogClose asChild>
+          <Button variant="secondary">Cancel</Button>
+        </DialogClose>
+        <Button variant="primary" onClick={() => onUse(Number(row))}>
+          Use row {row}
+        </Button>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,209 @@
+"use client";
+
+import { memo, useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
+import { cn } from "cn";
+import type { PageRef } from "@/lib/project/derive";
+import type { FilledDocument } from "@/lib/project/types";
+
+/** Pages list on the left of Review (ReviewScreen board). */
+export function PagesSidebar({
+  pages,
+  documents,
+  current,
+  flagged,
+  nameBold,
+  onGo,
+}: {
+  pages: PageRef[];
+  documents: FilledDocument[];
+  current: number;
+  /** Document ids with open issues. */
+  flagged: Set<string>;
+  nameBold: boolean;
+  onGo: (page: number) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [miss, setMiss] = useState(false);
+  const listRef = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    // Thumbnails have a fixed height, so the offset is exact even while off-screen ones are skipped.
+    const list = listRef.current;
+    const el = list?.querySelector<HTMLElement>(`[data-page="${current}"]`);
+    if (!list || !el) return;
+    const top = el.offsetTop - list.offsetTop;
+    if (top < list.scrollTop || top + el.offsetHeight > list.scrollTop + list.clientHeight - 48) {
+      list.scrollTo({ top: Math.max(0, top - 8) });
+    }
+  }, [current]);
+
+  const go = () => {
+    const q = query.trim();
+    if (!q) return;
+    const n = parseInt(q, 10);
+    let target = -1;
+    if (/^\d+$/.test(q)) target = n >= 1 && n <= pages.length ? n - 1 : -1;
+    else {
+      const lower = q.toLowerCase();
+      target = pages.findIndex((p) =>
+        Object.values(documents[p.docIndex].values).some((v) => v.toLowerCase().includes(lower))
+      );
+    }
+    setMiss(target < 0);
+    if (target >= 0) onGo(target);
+  };
+
+  return (
+    <aside
+      aria-label="Pages"
+      className="box-border flex min-h-0 w-[264px] shrink-0 flex-col gap-3 border-r border-border bg-white px-[18px] pt-[18px]"
+    >
+      <div className="flex items-baseline justify-between">
+        <strong className="text-[14px] leading-5 font-bold">Pages</strong>
+        <span className="text-[12px] font-medium text-text-2">{pages.length} total</span>
+      </div>
+      <form
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          go();
+        }}
+        className="flex flex-col gap-1"
+      >
+        <label
+          className={cn(
+            "box-border flex h-10 items-center gap-2 rounded-md border bg-white px-3 text-text-muted focus-within:border-cobalt focus-within:outline-2 focus-within:outline-cobalt",
+            miss ? "border-issue" : "border-border-input"
+          )}
+        >
+          <Search size={16} strokeWidth={2} aria-hidden />
+          <input
+            type="search"
+            aria-label="Go to page"
+            placeholder="Go to page"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setMiss(false);
+            }}
+            className="h-full min-w-0 flex-1 border-none bg-transparent text-[14px] text-text outline-none"
+          />
+        </label>
+        {miss && (
+          <span role="alert" className="text-[12px] leading-4 text-issue">
+            No page or student matches “{query}”.
+          </span>
+        )}
+      </form>
+      <div className="relative -mx-[18px] min-h-0 flex-1">
+        <ol
+          ref={listRef}
+          className="df-scroll absolute inset-0 m-0 box-border flex list-none flex-col gap-3 overflow-y-auto pt-1 pr-3.5 pb-12 pl-3"
+        >
+          {pages.map((p, i) => (
+            <li key={`${p.documentId}-${p.pageInDoc}`} data-page={i} className="[contain-intrinsic-size:auto_291px] [content-visibility:auto]">
+              <Thumb
+                n={i + 1}
+                doc={documents[p.docIndex]}
+                pageInDoc={p.pageInDoc}
+                selected={i === current}
+                flag={flagged.has(p.documentId)}
+                nameBold={nameBold || !!documents[p.docIndex].styles.name?.bold}
+                onGo={() => onGo(i)}
+              />
+            </li>
+          ))}
+        </ol>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute right-2 bottom-0 left-0 h-14 bg-linear-to-b from-white/0 to-white"
+        />
+      </div>
+    </aside>
+  );
+}
+
+const Thumb = memo(function Thumb({
+  n,
+  doc,
+  pageInDoc,
+  selected,
+  flag,
+  nameBold,
+  onGo,
+}: {
+  n: number;
+  doc: FilledDocument;
+  pageInDoc: number;
+  selected: boolean;
+  flag: boolean;
+  nameBold: boolean;
+  onGo: () => void;
+}) {
+  const v = doc.values;
+  return (
+    <button
+      type="button"
+      onClick={onGo}
+      aria-current={selected ? "page" : undefined}
+      aria-label={`Page ${n}: ${v.name || "no name"}${pageInDoc ? " (continued)" : ""}${flag ? ", needs a look" : ""}`}
+      className="relative flex w-full cursor-pointer items-start gap-2 border-none bg-transparent p-0 text-left"
+    >
+      {flag && (
+        <span
+          aria-hidden
+          className="absolute -top-1.5 -right-1.5 z-[2] box-border inline-flex size-[22px] items-center justify-center rounded-full border-2 border-white bg-attention text-[12px] leading-3 font-bold text-navy"
+        >
+          !
+        </span>
+      )}
+      <span className="w-6 shrink-0 text-center text-[12px] leading-4 font-medium text-text-2">{n}</span>
+      <span
+        className="relative box-border flex aspect-[210/297] min-w-0 flex-1 flex-col gap-1 overflow-hidden rounded-sm bg-white px-2.5 py-3 text-[6px] leading-2 text-navy"
+        style={{ boxShadow: selected ? "0 0 0 2px var(--cobalt)" : "0 0 0 1px var(--border)" }}
+      >
+        {pageInDoc === 0 ? (
+          <>
+            <span className="flex items-center gap-1">
+              <span className="size-2.5 rounded-full bg-navy" />
+              <b className="text-[7px]">Sunrise Public School</b>
+            </span>
+            <span className="bg-cobalt-subtle px-[3px] py-px text-center text-[5px] leading-[7px] font-bold">
+              HALL TICKET · TERM 2
+            </span>
+            <span className="grid grid-cols-2 gap-x-1 gap-y-0.5">
+              <span className="text-text-2">Student</span>
+              <b className="truncate" style={{ fontWeight: nameBold ? 700 : 400 }}>
+                {v.name}
+              </b>
+              <span className="text-text-2">Roll no.</span>
+              <b>{v.roll}</b>
+              <span className="text-text-2">Seat no.</span>
+              <b>{v.seat}</b>
+            </span>
+            <span className="mt-[3px] grid gap-0.5">
+              {[0, 1, 2, 3].map((k) => (
+                <span key={k} className="h-1 bg-border" />
+              ))}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-text-muted">Sunrise Public School · continued</span>
+            <span className="mt-1 grid gap-0.5">
+              {[0, 1, 2].map((k) => (
+                <span key={k} className="h-1 bg-border" />
+              ))}
+            </span>
+          </>
+        )}
+        <span className="mt-auto flex justify-between text-text-2">
+          <span className="w-6 border-t border-text-disabled pt-px">Teacher</span>
+          <span className="w-6 border-t border-text-disabled pt-px">Principal</span>
+        </span>
+      </span>
+    </button>
+  );
+});
+

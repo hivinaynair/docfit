@@ -1,0 +1,196 @@
+/**
+ * Docfit domain types. These describe what the UI needs from a backend; the
+ * mock in `src/lib/mock` implements them today, a real service can later.
+ */
+
+export type StepId = "spreadsheet" | "template" | "match" | "review" | "export";
+
+/** A file the user picked. `size` is in bytes. */
+export interface FileMeta {
+  name: string;
+  size: number;
+  /** Lower-case extension without the dot, e.g. "xlsx". */
+  ext: string;
+}
+
+export interface User {
+  name: string;
+  initials: string;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Spreadsheet                                                         */
+/* ------------------------------------------------------------------ */
+
+export interface Column {
+  id: string;
+  name: string;
+}
+
+export interface SheetInfo {
+  id: string;
+  name: string;
+  rowCount: number;
+}
+
+export interface Spreadsheet {
+  file: FileMeta;
+  sheetName: string;
+  sheetCount: number;
+  /** 1-based sheet row that holds the column names. */
+  headerRow: number;
+  /** Suggested header row (what we detected). */
+  suggestedHeaderRow: number;
+  /** First rows of the sheet as raw cells, for the header-row picker. */
+  previewRows: string[][];
+  columns: Column[];
+  /** Data rows (empty rows already skipped), keyed by column id. */
+  rows: Record<string, string>[];
+  /** Sheet row numbers that were empty and are skipped. */
+  emptyRowNumbers: number[];
+}
+
+export type SpreadsheetProblem =
+  | "tooLarge"
+  | "locked"
+  | "readFailed"
+  | "empty"
+  | "looksLikeTemplate"
+  | "wrongType";
+
+export type SpreadsheetReadResult =
+  | { kind: "ok"; spreadsheet: Spreadsheet }
+  | { kind: "pickSheet"; sheets: SheetInfo[]; suggestedSheetId: string }
+  | { kind: "problem"; problem: SpreadsheetProblem };
+
+/* ------------------------------------------------------------------ */
+/* Template                                                            */
+/* ------------------------------------------------------------------ */
+
+/** A place in the template that gets filled from the spreadsheet. */
+export interface Place {
+  id: string;
+  label: string;
+  /** Rough capacity in characters before the text stops fitting. */
+  capacity?: number;
+}
+
+export interface Template {
+  file: FileMeta;
+  pageCount: number;
+  pageSize: string;
+  places: Place[];
+}
+
+export type TemplateProblem =
+  | "tooLarge"
+  | "locked"
+  | "readFailed"
+  | "looksLikeSpreadsheet"
+  | "scan"
+  | "wrongType";
+
+export type TemplateReadResult =
+  | { kind: "ok"; template: Template }
+  | { kind: "problem"; problem: TemplateProblem };
+
+/* ------------------------------------------------------------------ */
+/* Matching                                                            */
+/* ------------------------------------------------------------------ */
+
+export type JoinSeparator = "space" | "comma";
+
+export type MatchSource =
+  | { kind: "column"; columnId: string }
+  | { kind: "join"; columnIds: string[]; separator: JoinSeparator }
+  | { kind: "text"; text: string }
+  | { kind: "none" };
+
+export interface Match {
+  placeId: string;
+  source: MatchSource;
+  /** True when the AI isn't sure and the user hasn't confirmed it yet. */
+  unsure: boolean;
+}
+
+export type MatchStatus = "matched" | "unsure" | "empty";
+
+/* ------------------------------------------------------------------ */
+/* Review                                                              */
+/* ------------------------------------------------------------------ */
+
+export type IssueType = "overflow" | "missing" | "duplicate" | "extraPage";
+
+export interface Issue {
+  id: string;
+  type: IssueType;
+  documentId: string;
+  placeId: string;
+}
+
+/** Per-place text styling a user (or the AI) applied. */
+export interface TextStyle {
+  bold?: boolean;
+  italic?: boolean;
+  /** Font size step relative to the template, e.g. -1, +1. */
+  sizeStep?: number;
+  align?: "left" | "center" | "right";
+  /** Shrink to fit the available space. */
+  fit?: boolean;
+}
+
+export interface FilledDocument {
+  id: string;
+  /** Index into spreadsheet rows. */
+  rowIndex: number;
+  values: Record<string, string>;
+  /** Pages this document takes (1 for a one-page template unless it overflows). */
+  pageCount: number;
+  /** Style overrides for this document only, keyed by place id. */
+  styles: Record<string, TextStyle>;
+}
+
+export interface PreparedDocuments {
+  documents: FilledDocument[];
+  issues: Issue[];
+}
+
+export type AiMessage =
+  | { id: string; role: "user"; text: string }
+  | { id: string; role: "ai"; kind: "done"; text: string; undoable: boolean }
+  | { id: string; role: "ai"; kind: "clarify"; text: string; options: string[] }
+  | { id: string; role: "ai"; kind: "thinking" };
+
+export type ApplyTo = "this" | "choose" | "all";
+
+export interface AiReply {
+  kind: "done" | "clarify";
+  text: string;
+  options?: string[];
+  /** Style changes to apply, keyed by place id. */
+  styles?: Record<string, TextStyle>;
+  /** Template label changes, keyed by place id (e.g. "Std" → "Class"). */
+  labels?: Record<string, string>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Export                                                              */
+/* ------------------------------------------------------------------ */
+
+export type ExportFormat = "pdf" | "word" | "zip" | "print";
+
+export interface ExportRequest {
+  format: ExportFormat;
+  fileName: string;
+  /** ZIP only: columns that make up each file name, e.g. roll no. + name. */
+  nameBy: string[];
+}
+
+export interface ExportResult {
+  fileName: string;
+}

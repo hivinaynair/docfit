@@ -1,0 +1,83 @@
+"use client";
+
+import { useRef, useState, type ReactNode } from "react";
+import { Folder } from "lucide-react";
+import { cn } from "cn";
+
+/**
+ * Dashed drop card from the Main / TemplateEmpty boards. Any file can be
+ * dropped; the step decides what to do with it (wrong types show a problem
+ * screen rather than being silently refused).
+ */
+export function Dropzone({
+  illustration,
+  title,
+  formats,
+  accept,
+  onFile,
+  titleClassName,
+}: {
+  illustration: ReactNode;
+  title: string;
+  formats: string[];
+  accept?: string;
+  onFile: (file: File) => void;
+  titleClassName?: string;
+}) {
+  const [over, setOver] = useState(false);
+  const depth = useRef(0);
+  return (
+    <div
+      className={cn(
+        "df-card df-card--dashed df-center min-h-[330px] gap-2.5 transition-colors",
+        over && "df-card--drag"
+      )}
+      onDragEnter={(e) => {
+        e.preventDefault();
+        depth.current++;
+        setOver(true);
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={() => {
+        depth.current = Math.max(0, depth.current - 1);
+        if (!depth.current) setOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        depth.current = 0;
+        setOver(false);
+        const f = e.dataTransfer.files?.[0];
+        if (f) onFile(f);
+      }}
+    >
+      {illustration}
+      <strong className={titleClassName}>{title}</strong>
+      <p className="!text-[17px]">or choose it from your computer</p>
+      <label className="df-btn df-btn--primary relative mt-1.5 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cobalt">
+        <Folder size={18} strokeWidth={1.8} aria-hidden />
+        <span>Choose file</span>
+        <input
+          type="file"
+          accept={accept}
+          className="absolute h-px w-px overflow-hidden opacity-0"
+          aria-label="Choose file"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) onFile(f);
+          }}
+        />
+      </label>
+      <div className="mt-1.5 flex gap-2" aria-label="Accepted formats">
+        {formats.map((f) => (
+          <span key={f} className="df-tag">
+            {f}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,382 @@
+/*
+ * Fixtures for the /states gallery: every screen and edge case of the flow,
+ * built from the same mock data the app uses.
+ */
+import { DEFAULT_REVIEW_UI, initialProjectState, type ProjectState } from "@/lib/project/store";
+import type {
+  AiMessage,
+  FileMeta,
+  Match,
+  SpreadsheetProblem,
+  StepId,
+  TemplateProblem,
+} from "@/lib/project/types";
+import { autoMatches, fillDocuments, findIssues } from "./backend";
+import { MOCK_SHEETS, SAMPLE_SPREADSHEET_FILE, classSpreadsheet } from "./spreadsheet";
+import { hallTicketTemplate } from "./template";
+
+export interface StateFixture {
+  id: string;
+  group: string;
+  title: string;
+  step: StepId;
+  state: () => ProjectState;
+}
+
+const PROJECT = { id: "gallery", name: "Class 10 hall tickets" };
+const TEMPLATE_FILE: FileMeta = { name: "Hall_ticket_template.docx", size: 36 * 1024, ext: "docx" };
+/** Fixed so the gallery renders the same every time. */
+const EXPORT_NAME = "Class 10 hall tickets 3 Dec 2026";
+
+const sheet = () => classSpreadsheet(SAMPLE_SPREADSHEET_FILE);
+const template = () => hallTicketTemplate(TEMPLATE_FILE);
+
+function base(patch: Partial<ProjectState> = {}): ProjectState {
+  return { ...initialProjectState(PROJECT), ...patch };
+}
+
+function withFiles(patch: Partial<ProjectState> = {}): ProjectState {
+  return base({
+    spreadsheet: { status: "ready", data: sheet() },
+    template: { status: "ready", data: template() },
+    ...patch,
+  });
+}
+
+function withMatches(matches: Match[] = autoMatches(template()), patch: Partial<ProjectState> = {}): ProjectState {
+  return withFiles({ match: { status: "review", matches }, ...patch });
+}
+
+/** All matches checked: Std confirmed, Class teacher filled with the same text. */
+function doneMatches(): Match[] {
+  return autoMatches(template()).map((m) =>
+    m.placeId === "std"
+      ? { ...m, unsure: false }
+      : m.placeId === "teacher"
+        ? { ...m, source: { kind: "text", text: "Mrs. S. Deshpande" } }
+        : m
+  );
+}
+
+function prepared(matches = doneMatches()) {
+  const s = sheet();
+  const t = template();
+  return findIssues(fillDocuments(s, t, matches), t, matches);
+}
+
+function reviewState(opts: {
+  issueIndex?: number;
+  allGood?: boolean;
+  ui?: Partial<ProjectState["reviewUi"]>;
+  patch?: Partial<ProjectState>;
+  globalName?: boolean;
+} = {}): ProjectState {
+  const matches = doneMatches();
+  const { documents, issues } = prepared(matches);
+  const docs = opts.allGood ? documents.map((d) => ({ ...d, pageCount: 1 })) : documents;
+  const list = opts.allGood ? [] : issues;
+  const active = list[opts.issueIndex ?? 0];
+  const page = active ? docs.slice(0, docs.findIndex((d) => d.id === active.documentId)).reduce((n, d) => n + d.pageCount, 0) : 0;
+  return withMatches(matches, {
+    review: {
+      status: "ready",
+      documents: opts.allGood
+        ? docs.map((d) => ({ ...d, styles: { centre: { fit: true } } }))
+        : docs,
+      issues: list,
+      globalStyles: opts.globalName ? { name: { bold: true } } : {},
+      labels: {},
+      dismissed: [],
+    },
+    reviewUi: { ...DEFAULT_REVIEW_UI, activeIssueId: active?.id ?? null, page, ...opts.ui },
+    ...opts.patch,
+  });
+}
+
+function issueIndexOf(type: string): number {
+  return prepared().issues.findIndex((i) => i.type === type);
+}
+
+const sheetProblem = (problem: SpreadsheetProblem, file: FileMeta): StateFixture["state"] => () =>
+  base({ spreadsheet: { status: "problem", problem, file } });
+const templateProblem = (problem: TemplateProblem, file: FileMeta): StateFixture["state"] => () =>
+  base({ spreadsheet: { status: "ready", data: sheet() }, template: { status: "problem", problem, file } });
+
+const f = (name: string, size: number): FileMeta => ({ name, size, ext: name.split(".").pop()!.toLowerCase() });
+
+const msg = (m: AiMessage[]) => m;
+
+export const STATE_FIXTURES: StateFixture[] = [
+  /* --------------------------- Upload spreadsheet --------------------------- */
+  { id: "spreadsheet-empty", group: "Upload spreadsheet", title: "Empty", step: "spreadsheet", state: () => base({ project: { id: "gallery", name: "Untitled project" } }) },
+  {
+    id: "spreadsheet-reading",
+    group: "Upload spreadsheet",
+    title: "Reading",
+    step: "spreadsheet",
+    state: () => base({ spreadsheet: { status: "reading", file: SAMPLE_SPREADSHEET_FILE, stage: 2, fraction: 0.6 } }),
+  },
+  {
+    id: "spreadsheet-pick-sheet",
+    group: "Upload spreadsheet",
+    title: "Pick a sheet",
+    step: "spreadsheet",
+    state: () =>
+      base({ spreadsheet: { status: "pickSheet", file: f("Class10_sheets.xlsx", 61 * 1024), sheets: MOCK_SHEETS, selectedId: MOCK_SHEETS[0].id } }),
+  },
+  { id: "spreadsheet-ready", group: "Upload spreadsheet", title: "Ready", step: "spreadsheet", state: () => base({ spreadsheet: { status: "ready", data: sheet() } }) },
+  {
+    id: "spreadsheet-header-row",
+    group: "Upload spreadsheet",
+    title: "Header row dialog",
+    step: "spreadsheet",
+    state: () => base({ spreadsheet: { status: "ready", data: sheet() }, dialog: { kind: "headerRow" } }),
+  },
+  {
+    id: "spreadsheet-replace",
+    group: "Upload spreadsheet",
+    title: "Replace (matches will reset)",
+    step: "spreadsheet",
+    state: () => withMatches(undefined, { dialog: { kind: "replace", target: "spreadsheet" } }),
+  },
+  {
+    id: "spreadsheet-remove",
+    group: "Upload spreadsheet",
+    title: "Remove",
+    step: "spreadsheet",
+    state: () => base({ spreadsheet: { status: "ready", data: sheet() }, dialog: { kind: "remove", target: "spreadsheet" } }),
+  },
+  { id: "spreadsheet-too-large", group: "Upload spreadsheet", title: "Error: too large", step: "spreadsheet", state: sheetProblem("tooLarge", f("All_students_2026.xlsx", 14.2 * 1024 * 1024)) },
+  { id: "spreadsheet-locked", group: "Upload spreadsheet", title: "Error: password-protected", step: "spreadsheet", state: sheetProblem("locked", f("Class10_locked.xlsx", 52 * 1024)) },
+  { id: "spreadsheet-read-failed", group: "Upload spreadsheet", title: "Error: couldn't read", step: "spreadsheet", state: sheetProblem("readFailed", f("Class10_Students.xlsx", 48 * 1024)) },
+  { id: "spreadsheet-empty-sheet", group: "Upload spreadsheet", title: "Error: empty sheet", step: "spreadsheet", state: sheetProblem("empty", f("Class10_empty.xlsx", 9 * 1024)) },
+  { id: "spreadsheet-looks-like-template", group: "Upload spreadsheet", title: "Error: looks like a template", step: "spreadsheet", state: sheetProblem("looksLikeTemplate", f("Hall_ticket_template.docx", 36 * 1024)) },
+  { id: "spreadsheet-wrong-type", group: "Upload spreadsheet", title: "Error: wrong file type", step: "spreadsheet", state: sheetProblem("wrongType", f("Class photo.jpg", 2.1 * 1024 * 1024)) },
+
+  /* ---------------------------- Upload template ---------------------------- */
+  { id: "template-empty", group: "Upload template", title: "Empty", step: "template", state: () => base({ spreadsheet: { status: "ready", data: sheet() } }) },
+  {
+    id: "template-reading",
+    group: "Upload template",
+    title: "Reading",
+    step: "template",
+    state: () => base({ spreadsheet: { status: "ready", data: sheet() }, template: { status: "reading", file: TEMPLATE_FILE, stage: 2, fraction: 0.55 } }),
+  },
+  { id: "template-ready", group: "Upload template", title: "Ready", step: "template", state: () => withFiles() },
+  {
+    id: "template-no-places",
+    group: "Upload template",
+    title: "No places found",
+    step: "template",
+    state: () => withFiles({ template: { status: "ready", data: { ...template(), file: f("Plain_letter.docx", 22 * 1024), places: [] } } }),
+  },
+  { id: "template-replace", group: "Upload template", title: "Replace (matches will reset)", step: "template", state: () => withMatches(undefined, { dialog: { kind: "replace", target: "template" } }) },
+  { id: "template-remove", group: "Upload template", title: "Remove", step: "template", state: () => withFiles({ dialog: { kind: "remove", target: "template" } }) },
+  { id: "template-too-large", group: "Upload template", title: "Error: too large", step: "template", state: templateProblem("tooLarge", f("Hall_ticket_with_logos.docx", 12.4 * 1024 * 1024)) },
+  { id: "template-locked", group: "Upload template", title: "Error: password-protected", step: "template", state: templateProblem("locked", f("Hall_ticket_locked.docx", 38 * 1024)) },
+  { id: "template-read-failed", group: "Upload template", title: "Error: couldn't read", step: "template", state: templateProblem("readFailed", f("Hall_ticket_template.docx", 36 * 1024)) },
+  { id: "template-looks-like-spreadsheet", group: "Upload template", title: "Error: looks like a spreadsheet", step: "template", state: templateProblem("looksLikeSpreadsheet", f("Class10_Students.xlsx", 48 * 1024)) },
+  { id: "template-scan", group: "Upload template", title: "Error: scan or photo", step: "template", state: templateProblem("scan", f("Hall_ticket_scan.png", 1.8 * 1024 * 1024)) },
+  { id: "template-wrong-type-pdf", group: "Upload template", title: "Error: PDF (not .docx)", step: "template", state: templateProblem("wrongType", f("Hall_ticket_template.pdf", 120 * 1024)) },
+  { id: "template-wrong-type-doc", group: "Upload template", title: "Error: old .doc", step: "template", state: templateProblem("wrongType", f("Hall_ticket_2019.doc", 64 * 1024)) },
+
+  /* --------------------------------- Match --------------------------------- */
+  {
+    id: "match-matching",
+    group: "Match",
+    title: "Matching",
+    step: "match",
+    state: () => {
+      const s = sheet();
+      const row = s.rows[0];
+      return withFiles({
+        match: {
+          status: "matching",
+          done: 5,
+          total: 9,
+          preview: {
+            name: `${row.first} ${row.last}`,
+            hallTicket: row.hallTicket,
+            roll: row.roll,
+            std: row.class,
+            div: row.division,
+          },
+        },
+      });
+    },
+  },
+  { id: "match-review", group: "Match", title: "Review matches", step: "match", state: () => withMatches() },
+  { id: "match-picker", group: "Match", title: "Column picker", step: "match", state: () => withMatches(undefined, { matchUi: { pickerFor: "std", sameTextFor: null, addOpen: false } }) },
+  { id: "match-same-text", group: "Match", title: "Same text on every copy", step: "match", state: () => withMatches(undefined, { matchUi: { pickerFor: null, sameTextFor: "teacher", addOpen: false } }) },
+  { id: "match-join", group: "Match", title: "Join columns", step: "match", state: () => withMatches(undefined, { dialog: { kind: "join", placeId: "name" } }) },
+  {
+    id: "match-add",
+    group: "Match",
+    title: "Add a match",
+    step: "match",
+    state: () => withMatches(autoMatches(template()).filter((m) => m.placeId !== "teacher" && m.placeId !== "dob"), { matchUi: { pickerFor: null, sameTextFor: null, addOpen: true } }),
+  },
+  { id: "match-done", group: "Match", title: "All matched", step: "match", state: () => withMatches(doneMatches()) },
+  { id: "match-continue-confirm", group: "Match", title: "Continue with empty places", step: "match", state: () => withMatches(undefined, { dialog: { kind: "continueMatch" } }) },
+  { id: "match-failed", group: "Match", title: "Error: matching failed", step: "match", state: () => withFiles({ match: { status: "failed" } }) },
+
+  /* --------------------------------- Review -------------------------------- */
+  {
+    id: "review-preparing",
+    group: "Review",
+    title: "Preparing",
+    step: "review",
+    state: () => withMatches(doneMatches(), { review: { status: "preparing", ready: 16, total: 42, notify: false } }),
+  },
+  { id: "review-failed", group: "Review", title: "Error: couldn't finish", step: "review", state: () => withMatches(doneMatches(), { review: { status: "failed" } }) },
+  { id: "review-issues", group: "Review", title: "Issue: text doesn't fit", step: "review", state: () => reviewState() },
+  { id: "review-extra-page", group: "Review", title: "Issue: runs onto an extra page", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("extraPage") }) },
+  { id: "review-missing", group: "Review", title: "Issue: missing value", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("missing") }) },
+  { id: "review-duplicate", group: "Review", title: "Issue: duplicate roll number", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("duplicate") }) },
+  {
+    id: "review-edit",
+    group: "Review",
+    title: "Edit by hand",
+    step: "review",
+    state: () => reviewState({ ui: { editing: { documentId: "doc-1", placeId: "centre" } } }),
+  },
+  { id: "review-ask", group: "Review", title: "Ask AI", step: "review", state: () => reviewState({ ui: { panel: "ai", issueCard: false } }) },
+  {
+    id: "review-ask-thinking",
+    group: "Review",
+    title: "Ask AI: thinking",
+    step: "review",
+    state: () =>
+      reviewState({
+        ui: {
+          panel: "ai",
+          issueCard: false,
+          ai: { messages: msg([{ id: "u1", role: "user", text: "Make all names bold" }, { id: "a1", role: "ai", kind: "thinking" }]), applyTo: "all", chosenPages: "", busy: true },
+        },
+      }),
+  },
+  {
+    id: "review-ask-done",
+    group: "Review",
+    title: "Ask AI: done",
+    step: "review",
+    state: () =>
+      reviewState({
+        globalName: true,
+        ui: {
+          panel: "ai",
+          issueCard: false,
+          ai: {
+            messages: msg([
+              { id: "u1", role: "user", text: "Make all names bold" },
+              { id: "a1", role: "ai", kind: "done", text: "Names made bold on 43 pages.", undoable: true },
+            ]),
+            applyTo: "all",
+            chosenPages: "",
+            busy: false,
+          },
+        },
+        patch: {
+          history: {
+            past: [
+              (() => {
+                const { status: _s, ...data } = reviewState().review as Extract<ProjectState["review"], { status: "ready" }>;
+                void _s;
+                return data;
+              })(),
+            ],
+            future: [],
+          },
+        },
+      }),
+  },
+  {
+    id: "review-ask-clarify",
+    group: "Review",
+    title: "Ask AI: which one?",
+    step: "review",
+    state: () =>
+      reviewState({
+        ui: {
+          panel: "ai",
+          issueCard: false,
+          ai: {
+            messages: msg([
+              { id: "u1", role: "user", text: "Make the date bigger" },
+              { id: "a1", role: "ai", kind: "clarify", text: "Which date do you mean?", options: ["Date of birth", "Exam dates"] },
+            ]),
+            applyTo: "this",
+            chosenPages: "",
+            busy: false,
+          },
+        },
+      }),
+  },
+  {
+    id: "review-ask-choose-pages",
+    group: "Review",
+    title: "Ask AI: choose pages",
+    step: "review",
+    state: () => reviewState({ ui: { panel: "ai", issueCard: false, ai: { messages: [], applyTo: "choose", chosenPages: "1-5, 8", busy: false } } }),
+  },
+  { id: "review-all-good", group: "Review", title: "All good", step: "review", state: () => reviewState({ allGood: true }) },
+  {
+    id: "review-signed-in",
+    group: "Review",
+    title: "Signed in",
+    step: "review",
+    state: () => reviewState({ patch: { user: { name: "Sneha Kulkarni", initials: "SK" } } }),
+  },
+  { id: "review-leave", group: "Review", title: "Guest leaving", step: "review", state: () => reviewState({ patch: { dialog: { kind: "leaveReview", href: "/" } } }) },
+
+  /* --------------------------------- Export -------------------------------- */
+  {
+    id: "export-pick-pdf",
+    group: "Export",
+    title: "Pick format: PDF",
+    step: "review",
+    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "pick", format: "pdf", fileName: EXPORT_NAME, nameBy: ["roll", "first", "last"] } } }),
+  },
+  {
+    id: "export-pick-zip",
+    group: "Export",
+    title: "Pick format: ZIP",
+    step: "review",
+    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "pick", format: "zip", fileName: EXPORT_NAME, nameBy: ["roll", "first", "last"] } } }),
+  },
+  {
+    id: "export-making",
+    group: "Export",
+    title: "Making",
+    step: "review",
+    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "making", format: "pdf", fileName: EXPORT_NAME, progress: 60 } } }),
+  },
+  {
+    id: "export-done-guest",
+    group: "Export",
+    title: "Done (guest)",
+    step: "review",
+    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "done", format: "pdf", fileName: `${EXPORT_NAME}.pdf` } } }),
+  },
+  {
+    id: "export-done-signed-in",
+    group: "Export",
+    title: "Done (signed in)",
+    step: "review",
+    state: () =>
+      reviewState({
+        allGood: true,
+        patch: { user: { name: "Sneha Kulkarni", initials: "SK" }, exportFlow: { status: "done", format: "zip", fileName: `${EXPORT_NAME}.zip` } },
+      }),
+  },
+];
+
+export function getStateFixture(id: string): StateFixture | undefined {
+  return STATE_FIXTURES.find((s) => s.id === id);
+}
+
+/** Stand-alone renders of the HTML/CSS hall-ticket page mock (A4 portrait). */
+export const DOCUMENT_VIEWS = [
+  { id: "document-template", title: "Hall ticket: template with places" },
+  { id: "document-filled", title: "Hall ticket: filled pages" },
+];
