@@ -26,13 +26,13 @@ export interface CandidateMetrics {
 }
 
 /** The run formatting a value written into this candidate takes (same choice as the filler). */
-export function valueRunSource(c: Internal): { rPr: Element | null; p: Element | null } {
+export function valueRunSource(c: Internal): { rPr: Element | null; p: Element | null; fromLabel?: boolean } {
   if (c.scope === "inline" && c.para) {
     const atoms = c.para.atoms;
     const inRange = atoms.find((a) => a.end > c.start && a.start < c.end);
     const before = [...atoms].reverse().find((a) => a.end <= c.start) ?? atoms[0];
     const run = inRange?.run ?? before?.run;
-    return { rPr: run ? childW(run, "rPr") : childW(childW(c.para.el, "pPr"), "rPr"), p: c.para.el };
+    return { rPr: run ? childW(run, "rPr") : childW(childW(c.para.el, "pPr"), "rPr"), p: c.para.el, fromLabel: !inRange };
   }
   const cell = c.cell!;
   const paras = descendantsW(cell.el, "p");
@@ -45,7 +45,7 @@ export function valueRunSource(c: Internal): { rPr: Element | null; p: Element |
   const above = cell.row > 0 ? cell.table.rows[0].find((x) => x.col <= cell.col && cell.col < x.col + x.span) : undefined;
   for (const src of [left, above]) {
     const r = src && (src.el.getElementsByTagNameNS(W_NS, "r")[0] as Element | undefined);
-    if (r) return { rPr: childW(r, "rPr"), p: paras[0] ?? null };
+    if (r) return { rPr: childW(r, "rPr"), p: paras[0] ?? null, fromLabel: true };
   }
   return { rPr: null, p: paras[0] ?? null };
 }
@@ -126,4 +126,9 @@ function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): number
   const blanksOnLine = para.cands.filter((k) => k.start >= lineStart && k.end <= lineEnd).length || 1;
   const slack = right - lineEndX - gap;
   return own + Math.max(0, slack) / blanksOnLine;
+}
+
+/** Length of a value in "average characters" (width-based, so narrow and combining characters count less). */
+export function valueLength(value: string, font = "Times New Roman"): number {
+  return textWidthTw(value, 20, font) / avgValueCharTw(20, font);
 }

@@ -65,7 +65,7 @@ export function align(truth: Truth, plain: string, cands: Internal[]): Alignment
   const sorted = [...cands].sort((a, b) => a.plainStart! - b.plainStart!);
   return truth.places.map((tp) => {
     const a = norm(tp.anchor);
-    let idx = N.indexOf(a);
+    const idx = N.indexOf(a);
     let note: string | undefined;
     if (idx >= 0 && N.indexOf(a, idx + 1) >= 0) note = "anchor not unique (first used)";
     const aStart = idx >= 0 ? map[idx] : -1;

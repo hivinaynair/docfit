@@ -229,8 +229,13 @@ class Walker {
           let text: string | null = null;
           let kind: Atom["kind"] = "t";
           if (ln === "t") text = c.textContent ?? "";
-          else if (ln === "tab") (text = "\t"), (kind = "tab");
-          else if (ln === "br" || ln === "cr") (text = "\n"), (kind = "br");
+          else if (ln === "tab") {
+            text = "\t";
+            kind = "tab";
+          } else if (ln === "br" || ln === "cr") {
+            text = "\n";
+            kind = "br";
+          }
           else if (ln === "noBreakHyphen") text = "-";
           else if (ln === "drawing" || ln === "pict" || ln === "object") {
             collectTextboxes(c, boxes);
@@ -850,4 +855,15 @@ function render(blocks: Block[], mode: "plain" | "marked", collect: Internal[]):
   };
   walk(blocks);
   return { text: mode === "plain" ? out : out.replace(/ +\n/g, "\n") };
+}
+
+/** Fresh atoms (text pieces with their nodes) of one paragraph, e.g. after it was edited. */
+export function paragraphAtoms(p: Element): { atoms: Atom[]; text: string; runs: Element[] } {
+  const { para } = new Walker().paragraph(p, "", false);
+  return { atoms: para.atoms, text: para.text, runs: para.runs };
+}
+
+/** Plain text of a table cell (all paragraphs, " / " separated). */
+export function cellPlainText(cell: Cell): string {
+  return cellText(cell);
 }
