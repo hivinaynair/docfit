@@ -37,7 +37,7 @@ Tables are shown as "| cell | cell |" rows, "[box: …]" is a bordered box, "[te
 
 For EVERY candidate id decide:
 - action "fill" + kind text|date|number: a value that differs per student (name, roll no., class, section, seat no., date of birth, father's/mother's name, admission no., subjects …). Text that looks like a previous student's value (a real name, a number, a date, a placeholder like {{name}} or «Name») is a per-student value to fill.
-- action "fill" + kind "constant": the same value on every copy and meant to be printed (e.g. date of issue, exam centre, session/year when it is a blank or placeholder). Put the printed value in constant_value if the template already shows it, else null.
+- action "fill" + kind "constant": the same value on every copy and meant to be printed (e.g. date of issue, session/year when it is a blank or placeholder). Put the printed value in constant_value if the template already shows it, else null.
 - action "leave" + kind "signature" | "photo" | "office_use": signatures (anyone's), photo boxes, "for office use" areas — never printed.
 - action "leave" + kind "text"/"date"/"number": a blank the student or staff fills by hand that cannot come from a student spreadsheet.
 - action "leave" + kind "static": not a blank at all — headings, instructions, notes, fixed timetable entries, school name/address, already-correct fixed text.

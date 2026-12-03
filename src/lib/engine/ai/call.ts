@@ -132,6 +132,7 @@ export async function callAi<S extends z.ZodType, T>(o: AiCallOptions<S, T>): Pr
       usage.push(errorUsage(model, usedFallback, err));
       problems.push(`${model}: ${String((err as Error)?.message ?? err).slice(0, 300)}`);
     }
+    if (process.env.DOCFIT_AI_DEBUG) console.warn(`[docfit ai] ${o.task}: ${problems[problems.length - 1]}`);
   }
   throw new AiCallError(`AI ${o.task} failed: ${problems.join(" | ")}`, usage);
 }

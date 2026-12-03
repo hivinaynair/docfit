@@ -25,7 +25,7 @@ export const MATCH_INSTRUCTIONS = `You connect the places of a school document t
 For each place choose its source:
 - "column": one spreadsheet column (copy the header text exactly).
 - "join": several columns combined in order with a separator, "space" or "comma" (e.g. First Name + Last Name -> "Asha Rao"). Use only when the place clearly needs more than one column.
-- "constant": the same text on every copy (only for places of kind "constant", or when no column fits but the value is obviously fixed); give the text, or "" if unknown.
+- "constant": the same text on every copy, only when no column fits (places of kind "constant", e.g. date of issue); give the text, or "" if unknown. A column that fits always wins over a constant, whatever the place's kind.
 - "none": no column fits.
 Use the sample values to check formats (e.g. which column really holds the date of birth). Set confidence "low" when unsure or when several columns could fit.
 Return every place id exactly once.`;
@@ -88,7 +88,8 @@ export function validateMatches(out: z.infer<typeof MatchSchema>, analysis: Engi
       const text = (m.text ?? "").trim() || place.constantValue || "";
       source = { kind: "text", text };
     } else {
-      source = place.kind === "constant" && place.constantValue ? { kind: "text", text: place.constantValue } : { kind: "none" };
+      // a constant place with nothing to copy: the teacher types the text once
+      source = place.kind === "constant" ? { kind: "text", text: place.constantValue ?? "" } : { kind: "none" };
     }
     result.push({ placeId: place.id, source, unsure: m.confidence === "low" || (source.kind === "text" && !source.text) });
   }
