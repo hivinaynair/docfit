@@ -7,7 +7,8 @@
     "selftest": "tsx src/selftest.ts",
     "eval": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/run.ts",
     "fill-demo": "tsx src/fill-demo.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "engine-chat": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/engine-chat.ts"
   },
   "keywords": [],
   "author": "",

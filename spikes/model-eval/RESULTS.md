@@ -41,7 +41,25 @@ Estimated AI cost for a class of 125 students (1 template, 1 match, about 10 cha
 
 If labelling speed matters more than the 14 s wait, use DeepSeek V4.1 Flash for labelling only, pinned to no-training providers. It needs no student data.
 
+## Chat re-run after the c14 prompt fix (2026-12-03, Qwen 3.8 Flash only)
+
+The chat prompt now tells the model to act, not ask, when the page and the intent are clear ("make this page's text smaller so it fits" -> `fit_text` on that page). Ask only when several places could be meant or the request is too vague.
+
+| Run | Harness | Chat pass | Cost |
+|---|---|---|---|
+| 1 | spike `planEdits` (`npm run eval -- --models alibaba/qwen3.8-flash --tasks chat`) | **17/17 (100%)** | $0.0040 |
+| 2 | same | **17/17 (100%)** | $0.0029 |
+| 3 | production `engine.chat` (`src/engine-chat.ts`), scored on the contract's EditOps | **17/17 (100%)** | $0.0022 |
+| 4 | same, after a reply-language tweak | **17/17 (100%)** | $0.0024 |
+
+Chat went from 94% (16/17, c14 failed) to **100%** on both runs. c14 now returns `fit_text` for the current page.
+
+Notes on the production run (`npm run engine-chat`):
+- The contract's EditOps cover style (bold, italic, size step, align, fit), values, label renames and fit. Colour, letter case, date formats and styling fixed template text (c06–c09) cannot be expressed; the engine must answer with a short "can't do that, but I can…" reply and no ops. It did on every run.
+- c05, c11 and c17 use "Apply to: All" there, because the contract gives `chat` only the selected documents. With "this page" selected, a request about another student or other pages gets a reply asking the teacher to select them.
+- c13 ("Translate all names into Marathi") is answered in Marathi even though the request is in English.
+
 ## Next steps
-1. Fix the chat prompt for c14-type requests, then re-run the chat cases (about $0.01).
+1. ~~Fix the chat prompt for c14-type requests, then re-run the chat cases.~~ Done: 100%, see above.
 2. Add 10–20 real school templates to the test set when we have them. The real-world `rw01` sample shows detector gaps: signature lines drawn with cell borders, and an extra candidate next to "(in Capital letter)".
-3. Build the fallback: validate every response (every candidate id returned exactly once, ops valid), and on failure retry once with Gemini 4 Hydrogen.
+3. ~~Build the fallback.~~ Done in `src/lib/engine/ai/call.ts`: every response is validated (every candidate id exactly once, valid kinds, known place/column ids, valid ops) and retried once with Gemini 4 Hydrogen.
