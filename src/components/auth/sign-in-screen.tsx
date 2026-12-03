@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { isAuthError } from "@neon/auth";
-import { FileSpreadsheet, ScanSearch, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
+import { FileText, ScanSearch, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 import { SIGN_IN_MESSAGES } from "./sign-in-messages";
@@ -43,14 +43,14 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
             <div className="flex flex-col gap-4">
               <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-lime-tint px-3 py-1 text-[13px] leading-5 font-semibold text-leaf">
                 <Sparkles className="size-3.5" aria-hidden />
-                For teachers and school offices
+                Spreadsheet in, documents out
               </span>
               <h1 id="sign-in-title" className="m-0 text-[34px] leading-[42px] font-bold tracking-[-0.02em] text-balance text-navy sm:text-[40px] sm:leading-[48px]">
-                Hall tickets for the whole class, <span className="whitespace-nowrap text-cobalt">in minutes</span>.
+                <span className="block">One template.</span>A finished document for <span className="whitespace-nowrap text-cobalt">every row</span>.
               </h1>
               <p className="m-0 text-[17px] leading-7 text-text-2">
-                Upload your class spreadsheet and your Word template. Docfit fills in one document per student and checks every page
-                before you print.
+                Upload a spreadsheet and the Word document you already use. Docfit finds the blanks, fills in one copy for each
+                row and checks every page before you print or share.
               </p>
             </div>
 
@@ -77,8 +77,8 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
             </div>
 
             <ul className="m-0 flex list-none flex-col gap-3 border-t border-border p-0 pt-6">
-              <Point icon={<FileSpreadsheet className="size-4" />} text="Works with the Excel sheet and Word template you already use" />
-              <Point icon={<ScanSearch className="size-4" />} text="Flags text that doesn't fit, missing values and repeated roll numbers" />
+              <Point icon={<FileText className="size-4" />} text="Certificates, letters, report cards, ID cards: any Word file" />
+              <Point icon={<ScanSearch className="size-4" />} text="Flags text that doesn't fit, missing values and repeated entries" />
               <Point icon={<ShieldCheck className="size-4" />} text="Only you can see your projects" />
             </ul>
           </div>
@@ -95,7 +95,7 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
 
 function Point({ icon, text }: { icon: ReactNode; text: string }) {
   return (
-    <li className="flex items-start gap-3 text-[14px] leading-5 text-text-2">
+    <li className="flex items-start gap-3 text-[14px] leading-5 text-pretty text-text-2">
       <span className="mt-[-2px] flex size-6 flex-none items-center justify-center rounded-full bg-cobalt-subtle text-cobalt">{icon}</span>
       {text}
     </li>
@@ -103,7 +103,7 @@ function Point({ icon, text }: { icon: ReactNode; text: string }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Illustration: spreadsheet → filled hall tickets                     */
+/* Illustration: spreadsheet → filled documents                       */
 /* ------------------------------------------------------------------ */
 
 const ROWS = [
@@ -127,7 +127,7 @@ function Showcase() {
 
       <div className="relative flex w-full items-center gap-5">
         {/* Spreadsheet */}
-        <div className="w-[46%] -rotate-2 rounded-xl bg-white p-3 shadow-[0_24px_60px_rgba(0,0,0,0.35)]">
+        <div className="w-[46%] rounded-xl bg-white p-3 shadow-[0_24px_60px_rgba(0,0,0,0.35)]">
           <div className="mb-2 flex items-center gap-2 px-1">
             <span className="flex size-5 items-center justify-center rounded bg-[#1d7a46] text-[10px] font-bold text-white">X</span>
             <span className="text-[11px] font-semibold text-navy">class10_students.xlsx</span>
@@ -164,9 +164,9 @@ function Showcase() {
 
         {/* Stack of tickets */}
         <div className="relative h-[300px] flex-1">
-          <Ticket className="absolute top-6 left-6 rotate-[7deg] opacity-60" name="Sneha Deshmukh" roll="1043" />
-          <Ticket className="absolute top-3 left-3 rotate-[3.5deg] opacity-80" name="Riya Patil" roll="1041" />
-          <Ticket className="absolute top-0 left-0" name="Aarav Kulkarni" roll="1042" highlight />
+          <DocCard className="absolute top-6 left-6 rotate-[7deg] opacity-60" name="Sneha Deshmukh" roll="1043" />
+          <DocCard className="absolute top-3 left-3 rotate-[3.5deg] opacity-80" name="Riya Patil" roll="1041" />
+          <DocCard className="absolute top-0 left-0" name="Aarav Kulkarni" roll="1042" highlight />
           <span className="absolute -right-2 -bottom-3 inline-flex items-center gap-1.5 rounded-full bg-lime px-3 py-1.5 text-[12px] font-bold text-navy shadow-[0_8px_20px_rgba(0,0,0,0.3)]">
             40 documents ready
           </span>
@@ -174,7 +174,7 @@ function Showcase() {
       </div>
 
       <div className="relative flex flex-col items-center gap-2 text-center">
-        <p className="m-0 text-[22px] leading-8 font-bold tracking-[-0.01em] text-white">Your template. Every student. No copy-paste.</p>
+        <p className="m-0 text-[22px] leading-8 font-bold tracking-[-0.01em] text-white">Your template. Every row. No copy-paste.</p>
         <p className="m-0 max-w-[420px] text-[15px] leading-6 text-white/65">
           Docfit finds the blanks in your template, matches them to your columns and checks that everything fits.
         </p>
@@ -183,7 +183,7 @@ function Showcase() {
   );
 }
 
-function Ticket({ name, roll, highlight = false, className = "" }: { name: string; roll: string; highlight?: boolean; className?: string }) {
+function DocCard({ name, roll, highlight = false, className = "" }: { name: string; roll: string; highlight?: boolean; className?: string }) {
   const value = (text: string) => (
     <span className={`rounded-[3px] px-1 font-semibold text-navy ${highlight ? "bg-lime-tint ring-1 ring-lime" : ""}`}>{text}</span>
   );
@@ -196,7 +196,7 @@ function Ticket({ name, roll, highlight = false, className = "" }: { name: strin
           <span className="text-[8px] leading-3 text-text-muted">Pune · SSC Board</span>
         </div>
       </div>
-      <div className="mt-2 rounded-sm bg-cobalt-subtle py-1 text-center text-[8px] font-bold tracking-wide text-cobalt-deep">HALL TICKET · TERM 2</div>
+      <div className="mt-2 rounded-sm bg-cobalt-subtle py-1 text-center text-[8px] font-bold tracking-wide text-cobalt-deep">CERTIFICATE OF MERIT</div>
       <div className="mt-2.5 grid grid-cols-[64px_1fr] gap-y-1.5 text-[9.5px] leading-4 text-text-2">
         <span>Student name</span>
         {value(name)}
@@ -204,8 +204,8 @@ function Ticket({ name, roll, highlight = false, className = "" }: { name: strin
         {value(roll)}
         <span>Std / Div</span>
         {value("10 / B")}
-        <span>Exam centre</span>
-        {value("Room 4, Main Building")}
+        <span>Awarded for</span>
+        {value("Science Olympiad")}
       </div>
       <div className="mt-3 flex flex-col gap-1">
         {[0, 1, 2].map((i) => (
