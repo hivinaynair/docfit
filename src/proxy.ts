@@ -24,6 +24,6 @@ export default async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Everything except the sign-in page, auth + cron APIs, Workflow's internal routes and static files.
-    "/((?!_next/static|_next/image|favicon\\.ico|sign-in|api/auth|api/cron|\\.well-known/workflow/|samples/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|mjs|js|css|woff2?)$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|sign-in|api/auth|api/cron|\\.well-known/workflow/|samples/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|mjs|js|css|woff2?)$).*)",
   ],
 };
