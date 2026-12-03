@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { PdfCanvas, usePdfPage } from "@/components/document/pdf-page";
 import type { PageRect } from "@/lib/pdf/pdf";
-import type { Place } from "@/lib/project/types";
+import type { Place, TextStyle } from "@/lib/project/types";
 
 const ISSUE_BOX = "pointer-events-none absolute rounded-[4px] bg-[#FFF6D6]/45 outline-[1.5px] outline-offset-1 outline-dashed outline-[#E8B923]";
 
@@ -19,6 +19,7 @@ export function PdfReviewPage({
   values,
   highlight,
   editing,
+  editStyle,
   editToolbar,
   ariaLabel,
   onAnchor,
@@ -33,6 +34,8 @@ export function PdfReviewPage({
   values: Record<string, string>;
   highlight?: string | null;
   editing?: string | null;
+  /** Formatting of the value being edited, previewed in the edit box until the page re-renders. */
+  editStyle?: TextStyle;
   editToolbar?: ReactNode;
   ariaLabel: string;
   /** Where the issue sits (CSS px from the page top), or null when it can't be found. */
@@ -120,6 +123,7 @@ export function PdfReviewPage({
               key={editing}
               label={places.find((p) => p.id === editing)?.label ?? editing}
               value={values[editing] ?? ""}
+              textStyle={editStyle}
               onCommit={(v) => onEditCommit?.(editing, v)}
               onCancel={() => onEditCancel?.()}
             />
@@ -133,11 +137,13 @@ export function PdfReviewPage({
 function EditBox({
   label,
   value,
+  textStyle,
   onCommit,
   onCancel,
 }: {
   label: string;
   value: string;
+  textStyle?: TextStyle;
   onCommit: (v: string) => void;
   onCancel: () => void;
 }) {
@@ -158,7 +164,14 @@ function EditBox({
       ref={ref}
       aria-label={`Edit ${label}`}
       defaultValue={value}
-      className="box-border h-9 w-full rounded-md border-2 border-cobalt bg-white px-2 text-[14px] text-text shadow-m outline-none"
+      className="box-border h-9 w-full rounded-md border-2 border-cobalt bg-white px-2 text-text shadow-m outline-none transition-[font-size] duration-150"
+      style={{
+        // Same steps the filled document uses (about 1pt each), so the box shows what the page will.
+        fontSize: 14 + (textStyle?.sizeStep ?? 0) * 1.5,
+        fontWeight: textStyle?.bold ? 700 : 400,
+        fontStyle: textStyle?.italic ? "italic" : "normal",
+        textAlign: textStyle?.align ?? "left",
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();

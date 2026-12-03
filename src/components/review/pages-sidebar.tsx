@@ -103,10 +103,16 @@ export function PagesSidebar({
       <div className="relative -mx-[18px] min-h-0 flex-1">
         <ol
           ref={listRef}
-          className="df-scroll absolute inset-0 m-0 box-border flex list-none flex-col gap-3 overflow-y-auto pt-1 pr-3.5 pb-12 pl-3"
+          className="df-scroll absolute inset-0 m-0 box-border flex list-none flex-col gap-1 overflow-y-auto pt-0 pr-2 pb-12 pl-3"
         >
           {pages.map((p, i) => (
-            <li key={`${p.documentId}-${p.pageInDoc}`} data-page={i} className="shrink-0 [contain-intrinsic-size:auto_291px] [content-visibility:auto]">
+            <li
+              key={`${p.documentId}-${p.pageInDoc}`}
+              data-page={i}
+              // content-visibility:auto clips painting to this box: the padding keeps the
+              // selection ring and the "!" badge inside it.
+              className="shrink-0 pt-2.5 pr-2.5 pb-1 [contain-intrinsic-size:auto_305px] [content-visibility:auto]"
+            >
               <Thumb
                 n={i + 1}
                 doc={documents[p.docIndex]}

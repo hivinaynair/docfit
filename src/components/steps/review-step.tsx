@@ -186,6 +186,7 @@ function useSize<T extends HTMLElement>() {
 const CARD_H = 330;
 
 function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData }) {
+  const { saving, failed } = useProject((s) => s.sync);
   const a = useActions();
   const ui = useProject((s) => s.reviewUi);
   const template = useProject((s) => s.template);
@@ -315,6 +316,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                 values={doc.values}
                 highlight={issueHere?.placeId}
                 editing={editing}
+                editStyle={editing ? styles[editing] : undefined}
                 ariaLabel={`Page ${ui.page + 1}`}
                 onAnchor={setAnchorY}
                 onPlaceClick={(placeId) => a.startEdit(doc.id, placeId)}
@@ -327,6 +329,15 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                 }}
                 onEditCancel={a.stopEdit}
               />
+            )}
+            {doc && pdfUrl && saving > 0 && !failed && (
+              <span
+                role="status"
+                className="pointer-events-none absolute top-3 right-3 z-[4] inline-flex items-center gap-2 rounded-full bg-navy/90 px-3 py-1.5 text-[13px] leading-[18px] font-semibold text-white shadow-m"
+              >
+                <LoaderCircle size={14} strokeWidth={2.2} className="animate-spin" aria-hidden />
+                Updating page…
+              </span>
             )}
             {doc && !pdfUrl && (
               <ScaledPage scale={scale}>

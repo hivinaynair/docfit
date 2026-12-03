@@ -14,6 +14,8 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1); /* release: small overshoot */
+  --ease-press: cubic-bezier(.3, 0, .5, 1);       /* press: quick and firm */
   /* Color */
   --navy: #14213d;
   --cobalt: #2457e8;
@@ -185,6 +187,19 @@
 }
 
 @layer base {
+  /* Tactile press for custom buttons (df-btn and friends get a stronger version below). */
+  :where(button, [role="button"], a[data-slot="button"]) {
+    transition-property: transform, background-color, box-shadow, color, border-color, opacity;
+    transition-duration: .22s;
+    transition-timing-function: var(--ease-spring);
+    -webkit-tap-highlight-color: transparent;
+  }
+  :where(button, [role="button"]):not(:disabled, [aria-disabled="true"]):active {
+    transform: scale(.97);
+    transition-duration: .08s;
+    transition-timing-function: var(--ease-press);
+  }
+
   * {
     @apply border-border;
   }
@@ -222,17 +237,30 @@
   .df-dots { background: linear-gradient(180deg, #fff 0%, #f7f9fc 60%); }
 
   /* Buttons */
-  .df-btn { height: 48px; padding: 0 20px; border-radius: 14px; border: 1px solid transparent; font: 600 14px/20px var(--font-sans); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; transition: background-color .12s ease, box-shadow .12s ease; }
+  .df-btn { height: 48px; padding: 0 20px; border-radius: 14px; border: 1px solid transparent; font: 600 14px/20px var(--font-sans); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; user-select: none; -webkit-tap-highlight-color: transparent;
+    transition: transform .26s var(--ease-spring), background-color .15s ease, box-shadow .2s ease, border-color .15s ease; }
+  /* Tactile: lift on hover (real pointers only), sink and squeeze on press, spring back on release. */
+  @media (hover: hover) {
+    .df-btn:not(:disabled):hover { transform: translateY(-1px); }
+  }
+  .df-btn:not(:disabled):active { transform: translateY(1px) scale(.97); transition: transform .08s var(--ease-press), background-color .08s ease, box-shadow .08s ease; }
+  .df-icon-btn:not(:disabled, [aria-disabled="true"]):active { transform: scale(.9); background: var(--cloud-2, #e9edf4); transition: transform .08s var(--ease-press), background-color .08s ease; }
+  .df-fab:active { transform: scale(.96); transition-duration: .08s; transition-timing-function: var(--ease-press); }
+  .df-ul:active { opacity: .6; }
   .df-btn:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
-  .df-btn--primary { background: var(--cobalt); color: #fff; box-shadow: 0 6px 16px rgba(36, 87, 232, .28); padding: 0 22px; }
-  .df-btn--primary:hover { background: #1d4ad0; }
+  .df-btn--primary { background: var(--cobalt); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 6px 16px rgba(36, 87, 232, .28); padding: 0 22px; }
+  .df-btn--primary:hover { background: #1d4ad0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 9px 22px rgba(36, 87, 232, .34); }
+  .df-btn--primary:active { background: #1a43bd; box-shadow: inset 0 2px 4px rgba(10, 25, 80, .28), 0 2px 6px rgba(36, 87, 232, .22); }
   .df-btn--primary:disabled, .df-btn--primary[disabled] { background: var(--border-strong); color: var(--text-disabled); box-shadow: none; cursor: not-allowed; }
-  .df-btn--secondary { background: var(--white); color: var(--navy); border-color: var(--border-strong); }
-  .df-btn--secondary:hover { background: var(--cloud); }
+  .df-btn--secondary { background: var(--white); color: var(--navy); border-color: var(--border-strong); box-shadow: 0 1px 2px rgba(20, 33, 61, .06); }
+  .df-btn--secondary:hover { background: var(--cloud); box-shadow: 0 4px 10px rgba(20, 33, 61, .08); }
+  .df-btn--secondary:active { background: #eef1f6; box-shadow: inset 0 1px 3px rgba(20, 33, 61, .12); }
   .df-btn--dark { background: var(--navy); color: #fff; }
   .df-btn--dark:hover { background: #0e1830; }
+  .df-btn--dark:active { box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); }
   .df-btn--ghost { background: transparent; color: var(--navy); }
   .df-btn--ghost:hover { background: var(--cloud); }
+  .df-btn--ghost:active, .df-btn--dashed:active { background: #eef1f6; }
   .df-btn--dashed { border: 1px dashed var(--border-strong); background: var(--white); color: var(--navy); }
   .df-btn--dashed:hover { background: var(--cloud); }
   .df-btn--sm { height: 34px; padding: 0 14px; border-radius: var(--radius-m); font-size: 13px; }
@@ -385,4 +413,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .df-spin, .mf-glow, .mf-bar, .mf-val, .df-pulse { animation: none; }
+  /* Keep the colour and shadow feedback on press, drop the movement. */
+  .df-btn, .df-btn:hover, .df-btn:active, .df-icon-btn:active, .df-fab:active,
+  button:active, [role="button"]:active { transform: none !important; }
 }

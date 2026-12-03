@@ -444,17 +444,41 @@ export function createProjectStore(
     };
 
     /** Update the ready review data, recording an undo step. `persist: false` for server results. */
-    const commitReview = (fn: (r: ReviewData) => ReviewData, opts: { persist?: boolean } = {}) => {
+    /* Toolbar clicks (bold, size, align…) arrive in bursts. Each save re-renders the page on the
+       server, so they're grouped: one save once the clicks stop, or when editing ends. */
+    let pendingBase: ReviewData | null = null;
+    let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushPending = () => {
+      if (pendingTimer) clearTimeout(pendingTimer);
+      pendingTimer = null;
+      const base = pendingBase;
+      pendingBase = null;
+      const r = get().review;
+      if (!base || r.status !== "ready") return;
+      const { status: _s, ...cur } = r;
+      void _s;
+      persistReview(base, cur);
+    };
+
+    const commitReview = (fn: (r: ReviewData) => ReviewData, opts: { persist?: boolean; batch?: boolean } = {}) => {
       const r = get().review;
       if (r.status !== "ready") return;
       const { status: _s, ...data } = r;
       void _s;
       const next = fn(data);
+      if (opts.batch) {
+        pendingBase ??= data;
+        if (pendingTimer) clearTimeout(pendingTimer);
+        pendingTimer = setTimeout(flushPending, 900);
+      } else {
+        // Anything else saves at once; send the grouped changes first so they stay in order.
+        flushPending();
+      }
       set({
         review: { status: "ready", ...next },
         history: { past: [...get().history.past.slice(-30), data], future: [] },
       });
-      if (opts.persist !== false) persistReview(data, next);
+      if (!opts.batch && opts.persist !== false) persistReview(data, next);
     };
 
     const openIssues = () => {
@@ -791,7 +815,10 @@ export function createProjectStore(
       },
       startEdit: (documentId, placeId) =>
         set({ reviewUi: { ...get().reviewUi, editing: { documentId, placeId } } }),
-      stopEdit: () => set({ reviewUi: { ...get().reviewUi, editing: null } }),
+      stopEdit: () => {
+        set({ reviewUi: { ...get().reviewUi, editing: null } });
+        flushPending();
+      },
       editValue: (documentId, placeId, value) => {
         const index = openIssues().findIndex((i) => i.documentId === documentId && i.placeId === placeId);
         commitReview((d) => {
@@ -815,7 +842,7 @@ export function createProjectStore(
               ? { ...doc, styles: { ...doc.styles, [placeId]: { ...doc.styles[placeId], ...patch } } }
               : doc
           ),
-        }));
+        }), { batch: true });
       },
       openAi: () => set({ reviewUi: { ...get().reviewUi, panel: "ai", issueCard: false } }),
       closeAi: () => set({ reviewUi: { ...get().reviewUi, panel: null } }),
@@ -901,6 +928,7 @@ export function createProjectStore(
         });
       },
       undo: () => {
+        flushPending();
         const { history, review } = get();
         if (review.status !== "ready" || !history.past.length) return;
         const { status: _s, ...cur } = review;
@@ -913,6 +941,7 @@ export function createProjectStore(
         persistReview(cur, prev);
       },
       redo: () => {
+        flushPending();
         const { history, review } = get();
         if (review.status !== "ready" || !history.future.length) return;
         const { status: _s, ...cur } = review;
