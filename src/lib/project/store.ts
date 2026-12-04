@@ -196,6 +196,8 @@ export interface ProjectActions {
   startPreparing(): void;
   cancelPreparing(): void;
   goToPage(page: number): void;
+  /** The page scrolled into view: updates the current page without leaving an edit. */
+  seePage(page: number): void;
   setZoom(zoom: number): void;
   goToIssue(direction: 1 | -1): void;
   openIssue(issueId: string): void;
@@ -782,6 +784,9 @@ export function createProjectStore(
         const total = buildPages(r.documents).length;
         const p = Math.max(0, Math.min(total - 1, page));
         set({ reviewUi: { ...get().reviewUi, page: p, editing: null } });
+      },
+      seePage: (page) => {
+        if (get().reviewUi.page !== page) set({ reviewUi: { ...get().reviewUi, page } });
       },
       setZoom: (zoom) => set({ reviewUi: { ...get().reviewUi, zoom: Math.max(40, Math.min(160, zoom)) } }),
       goToIssue: (direction) => {

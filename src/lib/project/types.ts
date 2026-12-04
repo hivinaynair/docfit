@@ -38,6 +38,8 @@ export interface SheetInfo {
   id: string;
   name: string;
   rowCount: number;
+  /** The sheet's column names (from its header row), so people can tell sheets apart. */
+  columns?: string[];
 }
 
 export interface Spreadsheet {

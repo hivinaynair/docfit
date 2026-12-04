@@ -17,6 +17,7 @@ export function IssueCard({
   duplicatePages,
   fixing,
   style,
+  ref,
   arrowTop = 22,
   onFix,
   onFixAll,
@@ -36,6 +37,7 @@ export function IssueCard({
   duplicatePages?: number[];
   fixing: boolean;
   style?: React.CSSProperties;
+  ref?: React.Ref<HTMLDivElement>;
   /** Arrow offset from the card top; null hides it (card overlaps the page). */
   arrowTop?: number | null;
   onFix: () => void;
@@ -49,6 +51,7 @@ export function IssueCard({
   const ai = aiCanFix(issue.type);
   return (
     <div
+      ref={ref}
       role="dialog"
       aria-label={title}
       className="absolute z-[5] box-border flex w-[280px] flex-col gap-3.5 rounded-xl border border-border bg-white p-4 shadow-l"

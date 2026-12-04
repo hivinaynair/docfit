@@ -6,10 +6,19 @@ import type { PageRect } from "@/lib/pdf/pdf";
 import type { Place, TextStyle } from "@/lib/project/types";
 
 const ISSUE_BOX = "pointer-events-none absolute rounded-[4px] bg-[#FFF6D6]/45 outline-[1.5px] outline-offset-1 outline-dashed outline-[#E8B923]";
+/** The issue whose card is open. */
+const ISSUE_BOX_ACTIVE = "pointer-events-none absolute rounded-[4px] bg-[#FFE9A3]/55 outline-2 outline-offset-1 outline-solid outline-[#E8B923]";
+
+/** An open issue on this page. */
+export interface PageIssue {
+  id: string;
+  placeId: string;
+}
 
 /**
  * One rendered page in Review. Values found in the page's text can be clicked
- * to edit; the issue's value is highlighted when it can be found.
+ * to edit. Every open issue on the page is highlighted where it can be found;
+ * pointing at one reports it, so its card can open.
  */
 export function PdfReviewPage({
   url,
@@ -18,11 +27,15 @@ export function PdfReviewPage({
   places,
   values,
   highlight,
+  issues = [],
   editing,
   editStyle,
   editToolbar,
   ariaLabel,
   onAnchor,
+  onIssueHover,
+  onIssueOpen,
+  onAspect,
   onPlaceClick,
   onEditCommit,
   onEditCancel,
@@ -32,7 +45,9 @@ export function PdfReviewPage({
   width: number;
   places: Place[];
   values: Record<string, string>;
+  /** The place of the issue whose card is open. */
   highlight?: string | null;
+  issues?: PageIssue[];
   editing?: string | null;
   /** Formatting of the value being edited, previewed in the edit box until the page re-renders. */
   editStyle?: TextStyle;
@@ -40,12 +55,21 @@ export function PdfReviewPage({
   ariaLabel: string;
   /** Where the issue sits (CSS px from the page top), or null when it can't be found. */
   onAnchor?: (y: number | null) => void;
+  /** Pointer or focus entered (an issue id) or left (null) an issue's highlight. */
+  onIssueHover?: (issueId: string | null) => void;
+  /** Clicked an issue that has no value to edit (a missing detail). */
+  onIssueOpen?: (issueId: string) => void;
+  /** The page's height ÷ width, once it has loaded. */
+  onAspect?: (aspect: number) => void;
   onPlaceClick?: (placeId: string) => void;
   onEditCommit?: (placeId: string, value: string) => void;
   onEditCancel?: () => void;
 }) {
   const { page, text, aspect, failed } = usePdfPage(url, pageIndex);
   const height = width * aspect;
+  useEffect(() => {
+    if (page) onAspect?.(aspect);
+  }, [page, aspect, onAspect]);
 
   const rects = useMemo(() => {
     const out = new Map<string, PageRect>();
@@ -70,6 +94,14 @@ export function PdfReviewPage({
   useEffect(() => {
     if (text) onAnchor?.(anchor);
   }, [anchor, text, onAnchor]);
+
+  const issueAt = new Map(issues.map((i) => [i.placeId, i]));
+  const issueMarks: { issue: PageIssue; rect: PageRect; onLabel: boolean }[] = [];
+  for (const issue of issues) {
+    const value = rects.get(issue.placeId);
+    const rect = value ?? labelRect(issue.placeId);
+    if (rect) issueMarks.push({ issue, rect, onLabel: !value });
+  }
 
   const box = (r: PageRect, pad = 3) => ({
     left: r.x * width - pad,
@@ -101,10 +133,22 @@ export function PdfReviewPage({
       ) : (
         <div aria-label={ariaLabel} role="img" className="size-full animate-pulse bg-cloud" />
       )}
-      {hit && editing !== highlight && <span aria-hidden className={ISSUE_BOX} style={box(hit)} />}
+      {issueMarks.map(({ issue, rect }) =>
+        issue.placeId === editing ? null : (
+          <span
+            key={issue.id}
+            aria-hidden
+            className={issue.placeId === highlight ? ISSUE_BOX_ACTIVE : ISSUE_BOX}
+            style={box(rect)}
+          />
+        )
+      )}
       {onPlaceClick &&
-        [...rects].map(([placeId, r]) =>
-          placeId === editing ? null : (
+        [...rects].map(([placeId, r]) => {
+          if (placeId === editing) return null;
+          const issue = issueAt.get(placeId);
+          const hover = issue && onIssueHover ? hoverProps(issue.id, onIssueHover) : {};
+          return (
             <button
               key={placeId}
               type="button"
@@ -112,9 +156,24 @@ export function PdfReviewPage({
               className="absolute cursor-text rounded-[3px] border-none bg-transparent p-0 outline-offset-2 hover:bg-cobalt-subtle/40 focus-visible:outline-2 focus-visible:outline-cobalt"
               style={box(r)}
               onClick={() => onPlaceClick(placeId)}
+              {...hover}
             />
-          )
-        )}
+          );
+        })}
+      {/* Missing details have no value to point at: their label is the target. */}
+      {issueMarks.map(({ issue, rect, onLabel }) =>
+        !onLabel || issue.placeId === editing ? null : (
+          <button
+            key={issue.id}
+            type="button"
+            aria-label={`${places.find((p) => p.id === issue.placeId)?.label ?? issue.placeId}: see the problem`}
+            className="absolute cursor-pointer rounded-[3px] border-none bg-transparent p-0 outline-offset-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+            style={box(rect)}
+            onClick={() => onIssueOpen?.(issue.id)}
+            {...(onIssueHover ? hoverProps(issue.id, onIssueHover) : {})}
+          />
+        )
+      )}
       {editing && editAt && (
         <div className="absolute z-[5]" style={editAt}>
           <div className="relative">
@@ -133,6 +192,13 @@ export function PdfReviewPage({
     </div>
   );
 }
+
+const hoverProps = (id: string, report: (id: string | null) => void) => ({
+  onMouseEnter: () => report(id),
+  onMouseLeave: () => report(null),
+  onFocus: () => report(id),
+  onBlur: () => report(null),
+});
 
 function EditBox({
   label,

@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, CloudAlert, CloudCheck, History, LoaderCircle, Redo2, Sparkles, Undo2, ZoomIn, ZoomOut } from "lucide-react";
-import { HallTicket, PAGE_W, ScaledPage } from "@/components/document/hall-ticket";
+import { HallTicket, PAGE_H, PAGE_W, ScaledPage } from "@/components/document/hall-ticket";
+import { A4_ASPECT } from "@/components/document/pdf-page";
 import { FailureCard } from "@/components/match/match-failed";
 import { AiPanel } from "@/components/review/ai-panel";
 import { EditToolbar } from "@/components/review/edit-toolbar";
 import { ExportDialog } from "@/components/review/export-dialog";
 import { IssueCard } from "@/components/review/issue-card";
 import { PagesSidebar } from "@/components/review/pages-sidebar";
-import { PdfReviewPage } from "@/components/review/pdf-review-page";
+import { PdfReviewPage, type PageIssue } from "@/components/review/pdf-review-page";
 import { ReviewPreparing } from "@/components/review/preparing";
 import { AppFooter } from "@/components/shell/app-footer";
 import { AppFrame, PageScroll } from "@/components/shell/app-frame";
@@ -184,6 +185,13 @@ function useSize<T extends HTMLElement>() {
 
 /** Height of the tallest issue card ("Fix all N with AI"), to keep it on screen. */
 const CARD_H = 330;
+const CARD_W = 280;
+/** Space between pages. */
+const GAP = 24;
+/** Pages this far outside the view are drawn ahead of time; the rest are blank until near. */
+const NEAR = "1400px 0px";
+/** Pointing at a highlight this long opens its card (so passing over one doesn't). */
+const HOVER_MS = 150;
 
 function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData }) {
   const { saving, failed } = useProject((s) => s.sync);
@@ -196,52 +204,176 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const pages = useMemo(() => buildPages(review.documents), [review.documents]);
   const open = useMemo(() => openIssuesOf(review.issues, review.dismissed), [review.issues, review.dismissed]);
   const flagged = useMemo(() => new Set(open.map((i) => i.documentId)), [open]);
+  const issuesByDoc = useMemo(() => {
+    const m = new Map<string, PageIssue[]>();
+    for (const i of open) m.set(i.documentId, [...(m.get(i.documentId) ?? []), { id: i.id, placeId: i.placeId }]);
+    return m;
+  }, [open]);
 
-  const pageRef = pages[ui.page] ?? pages[0];
-  const doc = review.documents[pageRef?.docIndex ?? 0];
-  const styles = doc ? docStyles(review.globalStyles, doc) : {};
   const issueIndex = open.findIndex((i) => i.id === ui.activeIssueId);
   const issue = issueIndex >= 0 ? open[issueIndex] : null;
-  const issueHere = issue && doc && issue.documentId === doc.id && pageRef.pageInDoc === 0 ? issue : null;
-  const editing = ui.editing && doc && ui.editing.documentId === doc.id ? ui.editing.placeId : null;
+  // Issues show on the first page of their document.
+  const issuePage = issue ? firstPageOf(pages, issue.documentId) : -1;
+  const issueDoc = issue ? review.documents.find((d) => d.id === issue.documentId) : undefined;
+  const editing = ui.editing;
 
   const scale = ui.zoom / 80;
   const pageW = PAGE_W * scale;
   const [scrollRef, { width: viewW, height: viewH }] = useSize<HTMLDivElement>();
-  const pdfUrl = doc ? review.pdfUrls?.[doc.id] : undefined;
-  // Where the issue was found on the rendered page (null: not found, so no highlight).
-  const [anchorY, setAnchorY] = useState<number | null>(null);
+  // Page shape, from the first page that loads (every document comes from the same template).
+  const [aspect, setAspect] = useState(A4_ASPECT);
+  const slotH = (pageIndex: number) => {
+    const d = review.documents[pages[pageIndex]?.docIndex ?? 0];
+    return d && review.pdfUrls?.[d.id] ? pageW * aspect : PAGE_H * scale;
+  };
+  // Where the active issue was found on its page (null: not found, so no highlight).
+  const [anchor, setAnchor] = useState<{ issueId: string; y: number | null } | null>(null);
+  const onAnchor = useCallback((y: number | null) => setAnchor(issue ? { issueId: issue.id, y } : null), [issue]);
 
-  // Issue card placement: next to the issue's row, right of the page (pulled in when there's no room),
-  // kept clear of the page/zoom pill and Ask AI button at the bottom.
-  const rowY = issueHere ? (pdfUrl ? (anchorY ?? 60 * scale) : (PLACE_Y[issueHere.placeId] ?? 200) * scale) : 0;
-  const usableH = Math.max(CARD_H + 16, viewH - 96);
-  const scrollNeed = issueHere ? Math.max(0, rowY + 40 - usableH) : 0;
-  const cardTop = Math.max(scrollNeed + 8, Math.min(rowY - 28, scrollNeed + usableH - CARD_H));
-  const arrowTop = Math.max(14, Math.min(CARD_H - 40, rowY - cardTop - 6));
+  // Issue card: next to the issue's row, right of the page (over the page when there's no room, below the row).
+  const anchorY = anchor && issue && anchor.issueId === issue.id ? anchor.y : null;
+  const rowY = issue ? (issueDoc && review.pdfUrls?.[issueDoc.id] ? (anchorY ?? 60 * scale) : (PLACE_Y[issue.placeId] ?? 200) * scale) : 0;
   const idealLeft = pageW + 16;
-  const maxLeft = viewW ? viewW - 12 - 280 - Math.max(0, (viewW - pageW) / 2) : idealLeft;
+  const maxLeft = viewW ? viewW - 12 - CARD_W - Math.max(0, (viewW - pageW) / 2) : idealLeft;
   const cardLeft = Math.min(idealLeft, maxLeft);
+  const beside = cardLeft >= idealLeft;
+  const placedTop = beside ? Math.max(0, rowY - 28) : rowY + 22;
+  const showCard = !!issue && ui.issueCard && !editing;
+  // A card opened by pointing moves up when it would run under the bottom of the view.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const pointed = useRef(false);
+  const [lifted, setLifted] = useState<{ issueId: string; top: number } | null>(null);
+  const cardTop = lifted && issue && lifted.issueId === issue.id ? lifted.top : placedTop;
+  const arrowTop = Math.max(14, Math.min(CARD_H - 40, rowY - cardTop - 6));
+  useLayoutEffect(() => {
+    if (!showCard || !issue || !pointed.current) return;
+    if (anchorY === null && issueDoc && review.pdfUrls?.[issueDoc.id]) return; // still finding it on the page
+    pointed.current = false;
+    const card = cardRef.current?.getBoundingClientRect();
+    const view = scrollRef.current?.getBoundingClientRect();
+    if (!card || !view) return;
+    // The visible band, in the page's coordinates; the bottom stays clear of the page/zoom pill.
+    const pageTop = card.top - placedTop;
+    const minTop = view.top + 8 - pageTop;
+    const maxTop = view.bottom - 100 - card.height - pageTop;
+    if (placedTop <= maxTop) return;
+    const above = rowY - 22 - card.height;
+    const top = beside
+      ? Math.max(minTop, rowY - card.height + 24, maxTop)
+      : above >= minTop
+        ? above
+        : Math.max(minTop, maxTop);
+    setLifted({ issueId: issue.id, top });
+  }, [showCard, issue, placedTop, rowY, beside, scrollRef, anchorY, issueDoc, review.pdfUrls]);
 
-  // Show the top of the page, scrolling only as far as needed to keep the issue card in view.
+  /* ---- pages near the view get drawn ---- */
+  const slots = useRef<(HTMLDivElement | null)[]>([]);
+  const [near, setNear] = useState<ReadonlySet<number>>(() => new Set([0, 1, 2]));
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root) return;
+    const io = new IntersectionObserver(
+      (entries) =>
+        setNear((prev) => {
+          const next = new Set(prev);
+          for (const e of entries) {
+            const i = Number((e.target as HTMLElement).dataset.pageSlot);
+            if (e.isIntersecting) next.add(i);
+            else next.delete(i);
+          }
+          return next;
+        }),
+      { root, rootMargin: NEAR }
+    );
+    slots.current.slice(0, pages.length).forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, [pages.length, scrollRef]);
+
+  /* ---- the current page follows the scroll; going to a page scrolls to it ---- */
+  // Set when the page or issue changed because of scrolling or pointing, so the view stays put.
+  const quiet = useRef(false);
+  const pageNow = useRef(ui.page);
+  useEffect(() => {
+    pageNow.current = ui.page;
+  }, [ui.page]);
+
+  const onScroll = useRef(0);
+  const handleScroll = () => {
+    if (onScroll.current) return;
+    onScroll.current = requestAnimationFrame(() => {
+      onScroll.current = 0;
+      const root = scrollRef.current;
+      if (!root) return;
+      const line = root.scrollTop + Math.min(root.clientHeight * 0.4, 320);
+      let p = 0;
+      for (let i = 0; i < pages.length; i++) {
+        const el = slots.current[i];
+        if (el && el.offsetTop <= line) p = i;
+        else break;
+      }
+      if (p !== pageNow.current) {
+        quiet.current = true;
+        a.seePage(p);
+      }
+    });
+  };
+  useEffect(() => () => cancelAnimationFrame(onScroll.current), []);
+
   const measured = viewH > 0;
+  const reveal = useRef(false);
   useEffect(() => {
     if (!measured) return;
-    scrollRef.current?.scrollTo({ top: scrollNeed });
+    if (quiet.current) {
+      quiet.current = false;
+      return;
+    }
+    const root = scrollRef.current;
+    const el = slots.current[ui.page];
+    if (!root || !el) return;
+    root.scrollTo({ top: Math.max(0, el.offsetTop - 12) });
+    reveal.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ui.page, ui.activeIssueId, measured]);
+  }, [ui.page, ui.activeIssueId, ui.zoom, measured]);
+
+  // Once the issue's place on the page is known, scroll just enough to show the whole card.
+  useEffect(() => {
+    if (!reveal.current || !showCard || issuePage !== ui.page) return;
+    const root = scrollRef.current;
+    const el = slots.current[issuePage];
+    if (!root || !el) return;
+    if (anchorY === null && issueDoc && review.pdfUrls?.[issueDoc.id]) return; // still finding it
+    reveal.current = false;
+    const bottom = el.offsetTop + cardTop + CARD_H;
+    const visible = root.scrollTop + root.clientHeight - 110; // clear of the page/zoom pill
+    if (bottom > visible) root.scrollTo({ top: root.scrollTop + bottom - visible });
+  }, [anchorY, showCard, issuePage, ui.page, cardTop, scrollRef, issueDoc, review.pdfUrls]);
+
+  /* ---- pointing at a highlight opens its card ---- */
+  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+  const showIssue = (id: string) => {
+    const target = open.find((i) => i.id === id);
+    if (!target || ui.editing) return;
+    if (id !== ui.activeIssueId || firstPageOf(pages, target.documentId) !== ui.page) quiet.current = true;
+    pointed.current = true;
+    setLifted(null);
+    a.openIssue(id);
+  };
+  const onIssueHover = (id: string | null) => {
+    clearTimeout(hoverTimer.current);
+    if (id && (id !== ui.activeIssueId || !ui.issueCard)) hoverTimer.current = setTimeout(() => showIssue(id), HOVER_MS);
+  };
 
   const sameType = issue ? open.filter((i) => i.type === issue.type).length : 0;
   const duplicatePages =
     issue?.type === "duplicate"
       ? review.documents
           .filter((d) => {
-            const own = review.documents.find((x) => x.id === issue.documentId)?.values[issue.placeId];
+            const own = issueDoc?.values[issue.placeId];
             return !!own && d.values[issue.placeId] === own;
           })
           .map((d) => firstPageOf(pages, d.id) + 1)
       : undefined;
-  const showCard = !!issueHere && ui.issueCard && !editing && ui.panel !== "ai";
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -305,85 +437,105 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
             </div>
           )}
         </div>
-        <div ref={scrollRef} className="df-scroll relative min-h-0 flex-1 overflow-auto px-6">
-          <div className="relative mx-auto pb-[120px]" style={{ width: pageW }}>
-            {doc && pdfUrl && (
-              <PdfReviewPage
-                url={pdfUrl}
-                pageIndex={pageRef.pageInDoc}
-                width={pageW}
-                places={places}
-                values={doc.values}
-                highlight={issueHere?.placeId}
-                editing={editing}
-                editStyle={editing ? styles[editing] : undefined}
-                ariaLabel={`Page ${ui.page + 1}`}
-                onAnchor={setAnchorY}
-                onPlaceClick={(placeId) => a.startEdit(doc.id, placeId)}
-                editToolbar={
-                  editing ? <EditToolbar style={styles[editing]} onChange={(patch) => a.styleValue(doc.id, editing, patch)} /> : null
-                }
-                onEditCommit={(placeId, value) => {
+        <div ref={scrollRef} onScroll={handleScroll} className="df-scroll relative min-h-0 flex-1 overflow-auto px-6">
+          <div className="relative mx-auto flex flex-col pb-[120px]" style={{ width: pageW, gap: GAP }}>
+            {pages.map((ref, i) => {
+              const doc = review.documents[ref.docIndex];
+              if (!doc) return null;
+              const pdfUrl = review.pdfUrls?.[doc.id];
+              const styles = docStyles(review.globalStyles, doc);
+              const first = ref.pageInDoc === 0;
+              const active = issue && issue.documentId === doc.id && first ? issue : null;
+              const editHere = editing && editing.documentId === doc.id ? editing.placeId : null;
+              const label = `Page ${i + 1}`;
+              const edit = {
+                editing: editHere,
+                onPlaceClick: (placeId: string) => a.startEdit(doc.id, placeId),
+                editToolbar: editHere ? (
+                  <EditToolbar style={styles[editHere]} onChange={(patch) => a.styleValue(doc.id, editHere, patch)} />
+                ) : null,
+                onEditCommit: (placeId: string, value: string) => {
                   if (value.trim() !== (doc.values[placeId] ?? "")) a.editValue(doc.id, placeId, value.trim());
                   a.stopEdit();
-                }}
-                onEditCancel={a.stopEdit}
-              />
-            )}
-            {doc && pdfUrl && saving > 0 && !failed && (
-              <span
-                role="status"
-                className="pointer-events-none absolute top-3 right-3 z-[4] inline-flex items-center gap-2 rounded-full bg-navy/90 px-3 py-1.5 text-[13px] leading-[18px] font-semibold text-white shadow-m"
-              >
-                <LoaderCircle size={14} strokeWidth={2.2} className="animate-spin" aria-hidden />
-                Updating page…
-              </span>
-            )}
-            {doc && !pdfUrl && (
-              <ScaledPage scale={scale}>
-                <HallTicket
-                  values={doc.values}
-                  labels={review.labels}
-                  styles={styles}
-                  highlight={issueHere?.placeId}
-                  editing={editing}
-                  pageInDoc={pageRef.pageInDoc}
-                  twoPages={doc.pageCount > 1}
-                  ariaLabel={`Page ${ui.page + 1}`}
-                  onPlaceClick={(placeId) => a.startEdit(doc.id, placeId)}
-                  editToolbar={
-                    editing ? (
-                      <EditToolbar style={styles[editing]} onChange={(patch) => a.styleValue(doc.id, editing, patch)} />
-                    ) : null
-                  }
-                  onEditCommit={(placeId, value) => {
-                    if (value.trim() !== (doc.values[placeId] ?? "")) a.editValue(doc.id, placeId, value.trim());
-                    a.stopEdit();
+                },
+                onEditCancel: a.stopEdit,
+              };
+              return (
+                <div
+                  key={`${doc.id}:${ref.pageInDoc}`}
+                  ref={(el) => {
+                    slots.current[i] = el;
                   }}
-                  onEditCancel={a.stopEdit}
-                />
-              </ScaledPage>
-            )}
-            {showCard && issue && (
-              <IssueCard
-                issue={issue}
-                index={issueIndex}
-                total={open.length}
-                page={ui.page + 1}
-                place={places.find((p) => p.id === issue.placeId)}
-                value={doc?.values[issue.placeId] ?? ""}
-                sameType={sameType}
-                duplicatePages={duplicatePages}
-                fixing={ui.fixing}
-                style={{ left: cardLeft, top: cardTop }}
-                arrowTop={cardLeft < idealLeft ? null : arrowTop}
-                onFix={() => a.fixIssue(issue.id)}
-                onFixAll={() => a.fixAllOfType(issue.type)}
-                onEdit={() => a.startEdit(issue.documentId, issue.placeId)}
-                onDismiss={() => a.dismissIssue(issue.id)}
-                onClose={a.closeIssueCard}
-              />
-            )}
+                  data-page-slot={i}
+                  className="relative shrink-0"
+                  style={{ minHeight: slotH(i) }}
+                >
+                  {!near.has(i) && !editHere && i !== issuePage ? (
+                    <div aria-label={label} role="img" className="bg-white shadow-m" style={{ height: slotH(i) }} />
+                  ) : pdfUrl ? (
+                    <PdfReviewPage
+                      url={pdfUrl}
+                      pageIndex={ref.pageInDoc}
+                      width={pageW}
+                      places={places}
+                      values={doc.values}
+                      highlight={active?.placeId}
+                      issues={first ? issuesByDoc.get(doc.id) : undefined}
+                      editStyle={editHere ? styles[editHere] : undefined}
+                      ariaLabel={label}
+                      onAnchor={active ? onAnchor : undefined}
+                      onAspect={i === 0 ? setAspect : undefined}
+                      onIssueHover={onIssueHover}
+                      onIssueOpen={showIssue}
+                      {...edit}
+                    />
+                  ) : (
+                    <ScaledPage scale={scale}>
+                      <HallTicket
+                        values={doc.values}
+                        labels={review.labels}
+                        styles={styles}
+                        highlight={active?.placeId}
+                        pageInDoc={ref.pageInDoc}
+                        twoPages={doc.pageCount > 1}
+                        ariaLabel={label}
+                        {...edit}
+                      />
+                    </ScaledPage>
+                  )}
+                  {pdfUrl && editHere === null && i === ui.page && saving > 0 && !failed && (
+                    <span
+                      role="status"
+                      className="pointer-events-none absolute top-3 right-3 z-[4] inline-flex items-center gap-2 rounded-full bg-navy/90 px-3 py-1.5 text-[13px] leading-[18px] font-semibold text-white shadow-m"
+                    >
+                      <LoaderCircle size={14} strokeWidth={2.2} className="animate-spin" aria-hidden />
+                      Updating page…
+                    </span>
+                  )}
+                  {showCard && issue && i === issuePage && (
+                    <IssueCard
+                      ref={cardRef}
+                      issue={issue}
+                      index={issueIndex}
+                      total={open.length}
+                      page={issuePage + 1}
+                      place={places.find((p) => p.id === issue.placeId)}
+                      value={issueDoc?.values[issue.placeId] ?? ""}
+                      sameType={sameType}
+                      duplicatePages={duplicatePages}
+                      fixing={ui.fixing}
+                      style={{ left: cardLeft, top: cardTop }}
+                      arrowTop={beside ? arrowTop : null}
+                      onFix={() => a.fixIssue(issue.id)}
+                      onFixAll={() => a.fixAllOfType(issue.type)}
+                      onEdit={() => a.startEdit(issue.documentId, issue.placeId)}
+                      onDismiss={() => a.dismissIssue(issue.id)}
+                      onClose={a.closeIssueCard}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
         <div

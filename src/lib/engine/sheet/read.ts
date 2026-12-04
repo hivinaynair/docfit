@@ -183,6 +183,10 @@ function looksLikeTemplate(cells: string[][]): boolean {
   return !table && prose >= 3 && prose / vals.length >= 0.3;
 }
 
+/** Column names in the sheet's header row (first 12). */
+const headerNames = (cells: string[][]) =>
+  (cells[detectHeaderRow(cells) - 1] ?? []).map((v) => v.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 12);
+
 const dataRowCount = (cells: string[][]) => cells.slice(detectHeaderRow(cells)).filter((r) => nonEmpty(r) > 0).length;
 
 function sheetProblem(raw: RawSheet): SpreadsheetProblem | null {
@@ -205,7 +209,12 @@ export async function readSpreadsheet(bytes: Uint8Array, file: FileMeta): Promis
   const withData = sheets.filter((s) => s.cells.some((r) => nonEmpty(r) > 0));
   if (!withData.length) return { kind: "problem", problem: "empty" };
   if (withData.length > 1) {
-    const infos: SheetInfo[] = withData.map((s) => ({ id: s.id, name: s.name, rowCount: dataRowCount(s.cells) }));
+    const infos: SheetInfo[] = withData.map((s) => ({
+      id: s.id,
+      name: s.name,
+      rowCount: dataRowCount(s.cells),
+      columns: headerNames(s.cells),
+    }));
     const best = [...infos].sort((a, b) => b.rowCount - a.rowCount)[0];
     return { kind: "pickSheet", sheets: infos, suggestedSheetId: best.id };
   }

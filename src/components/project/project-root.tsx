@@ -38,6 +38,10 @@ function storeFor(res: Loaded): ProjectStore {
     store = createProjectStore(initialProjectState(snap.project), backend);
     // Nothing is subscribed yet, so this only sets state; side effects start in `ResumeWork`.
     store.getState().hydrate(snap);
+    // Server render and hydration read `getInitialState`: make it the loaded project, not the empty
+    // one the store was created with, or the step guard sees an empty project and redirects to step 1.
+    const loaded = store.getState();
+    store.getInitialState = () => loaded;
     stores.set(res, store);
   }
   return store;
