@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
-import { HeroDemo } from "./hero-demo";
+import { HeroDemo, HeroStages } from "./hero-demo";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -168,6 +168,7 @@ function Hero() {
           <Frame className="relative">
             <HeroDemo />
           </Frame>
+          <HeroStages />
         </div>
       </div>
     </section>
