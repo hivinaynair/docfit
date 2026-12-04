@@ -46,6 +46,7 @@ export function createS3Storage(cfg: S3Config): Storage {
     responseChecksumValidation: "WHEN_REQUIRED",
   });
   const Bucket = cfg.bucket;
+  const viaApp = (url: string) => storageUrlForBrowser(url, cfg.endpoint);
 
   return {
     driver: "s3",
@@ -89,11 +90,11 @@ export function createS3Storage(cfg: S3Config): Storage {
       return count;
     },
     async presignPut(key, { contentType, size, expiresIn = 600 }) {
-      return getSignedUrl(
+      return viaApp(await getSignedUrl(
         client,
         new PutObjectCommand({ Bucket, Key: key, ContentType: contentType, ContentLength: size }),
         { expiresIn, signableHeaders: new Set(["content-type", "content-length"]) }
-      );
+      ));
     },
     async presignGet(key, opts = {}) {
       const disposition = opts.download
@@ -101,7 +102,7 @@ export function createS3Storage(cfg: S3Config): Storage {
         : opts.inline
           ? contentDisposition("inline", opts.inline)
           : undefined;
-      return getSignedUrl(
+      return viaApp(await getSignedUrl(
         client,
         new GetObjectCommand({
           Bucket,
@@ -110,7 +111,26 @@ export function createS3Storage(cfg: S3Config): Storage {
           ResponseContentType: opts.contentType,
         }),
         { expiresIn: opts.expiresIn ?? 900 }
-      );
+      ));
     },
   };
+}
+
+/** Where the app serves storage from: next.config.ts forwards it to S3_ENDPOINT. */
+export const STORAGE_PATH = "/_storage";
+
+/**
+ * Links the browser opens (uploads, page previews, downloads) go through the
+ * app's own address instead of the storage host. Some networks can't reach
+ * the storage host's domain (several Indian providers fail to look up
+ * *.neon.tech), but they can always reach the app. The link stays signed for
+ * the real host: Vercel forwards the request there unchanged.
+ * Set STORAGE_VIA_APP=false to hand out direct links instead.
+ */
+export function storageUrlForBrowser(signed: string, endpoint: string): string {
+  if (process.env.STORAGE_VIA_APP === "false") return signed;
+  const url = new URL(signed);
+  const base = new URL(endpoint).pathname.replace(/\/$/, "");
+  const path = url.pathname.startsWith(base) ? url.pathname.slice(base.length) : url.pathname;
+  return `${STORAGE_PATH}${path}${url.search}`;
 }

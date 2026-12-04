@@ -13,6 +13,13 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Storage links handed to the browser point here (see storageUrlForBrowser):
+  // the browser only ever talks to this app's address, never the storage host.
+  async rewrites() {
+    const endpoint = process.env.S3_ENDPOINT?.replace(/\/$/, "");
+    if (!endpoint || process.env.STORAGE_VIA_APP === "false") return [];
+    return { beforeFiles: [{ source: "/_storage/:path*", destination: `${endpoint}/:path*` }], afterFiles: [], fallback: [] };
+  },
   // Native / heavy server packages stay out of the bundle.
   serverExternalPackages: ["exceljs", "pg"],
 };
