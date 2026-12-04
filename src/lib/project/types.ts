@@ -89,6 +89,8 @@ export interface Template {
   pageCount: number;
   pageSize: string;
   places: Place[];
+  /** The template as a PDF, to show it (added when sent to the browser; not stored). */
+  previewUrl?: string;
 }
 
 export type TemplateProblem =

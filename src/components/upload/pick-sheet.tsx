@@ -7,20 +7,18 @@ import type { FileMeta, SheetInfo } from "@/lib/project/types";
 /** A sheet with this many rows or fewer, next to a much longer one, is probably a helper list (like dropdown choices). */
 const SHORT_ROWS = 5;
 
-/** "Which sheet do you want to use?" (PickSheet board). */
+/** "Which sheet do you want to use?" (PickSheet board). "Use this sheet" is the footer button. */
 export function PickSheet({
   file,
   sheets,
   selectedId,
   onSelect,
-  onUse,
   onChooseAnother,
 }: {
   file: FileMeta;
   sheets: SheetInfo[];
   selectedId: string;
   onSelect: (id: string) => void;
-  onUse: () => void;
   onChooseAnother: () => void;
 }) {
   // The sheet with the most rows is usually the list of people or items.
@@ -87,9 +85,6 @@ export function PickSheet({
         <div className="df-row justify-end">
           <Button variant="secondary" onClick={onChooseAnother}>
             Choose another spreadsheet
-          </Button>
-          <Button variant="primary" onClick={onUse}>
-            Use this sheet
           </Button>
         </div>
       </div>

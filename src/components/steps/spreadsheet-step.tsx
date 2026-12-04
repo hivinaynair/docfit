@@ -145,14 +145,17 @@ export function SpreadsheetStep() {
             sheets={slot.sheets}
             selectedId={slot.selectedId}
             onSelect={a.selectSheet}
-            onUse={a.useSelectedSheet}
             onChooseAnother={choose}
           />
         ) : (
           <main className={`df-wrap ${wrap}`}>{body}</main>
         )}
       </PageScroll>
-      <AppFooter primaryEnabled={slot.status === "ready"} onPrimary={() => nav.goTo("template")} />
+      {slot.status === "pickSheet" ? (
+        <AppFooter primaryLabel="Use this sheet" primaryEnabled={!!slot.selectedId} onPrimary={a.useSelectedSheet} />
+      ) : (
+        <AppFooter primaryEnabled={slot.status === "ready"} onPrimary={() => nav.goTo("template")} />
+      )}
       <HiddenFileInput ref={fileInput} accept={SPREADSHEET_ACCEPT} onFile={a.uploadSpreadsheet} label="Choose a spreadsheet" />
       <ProjectToast />
 

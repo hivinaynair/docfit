@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { instant } from "@next/playwright";
-import { FAKE_COOKIE, deleteProject, newProject, signIn } from "./helpers";
+import { FAKE_COOKIE, addSpreadsheet, deleteProject, newProject, signIn } from "./helpers";
 
 /*
  * Each test holds back request-time server content with instant() and checks
@@ -87,4 +87,17 @@ test("steps can't be skipped: an unfinished project opens at its first step", as
   await page.goto(`/p/${projectId}/review`);
   await expect(page).toHaveURL(new RegExp(`/p/${projectId}/spreadsheet$`));
   await expect(page.getByRole("heading", { name: /spreadsheet/i }).first()).toBeVisible();
+});
+
+test("a later step opened directly stays open (no bounce back to step 1 while the page loads)", async ({ page, request }) => {
+  const id = await newProject(request);
+  try {
+    await addSpreadsheet(request, id, "samples/spreadsheets/class10_students.xlsx");
+    await page.goto(`/p/${id}/template`);
+    await expect(page.getByRole("heading", { name: "Add your template" })).toBeVisible();
+    await page.waitForTimeout(1000); // a wrong redirect would happen right after hydration
+    await expect(page).toHaveURL(new RegExp(`/p/${id}/template$`));
+  } finally {
+    await deleteProject(request, id);
+  }
 });

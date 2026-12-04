@@ -14,7 +14,7 @@ import { renderDocx } from "../render";
 import type { SessionUser } from "../session";
 import { getStorage } from "../storage";
 import { recordAiUsage } from "../usage";
-import { keys } from "./keys";
+import { keys, previewKey, withPreview } from "./keys";
 import { loadMatches, resetDownstream } from "./state";
 
 const TYPES: Record<string, string> = {
@@ -74,7 +74,7 @@ async function dropFile(fileId: string | null | undefined) {
   const db = getDb();
   const [f] = await db.select().from(files).where(eq(files.id, fileId));
   if (!f) return;
-  await getStorage().delete([f.storageKey]).catch(() => {});
+  await getStorage().delete([f.storageKey, previewKey(f.storageKey)]).catch(() => {});
   await db.delete(files).where(eq(files.id, fileId));
 }
 
@@ -155,7 +155,13 @@ export async function removeSpreadsheet(project: Project) {
 
 export async function readTemplate(project: Project, user: SessionUser, fileId: string): Promise<TemplateReadResult> {
   const { file, bytes, meta } = await receiveUpload(project, fileId, "template");
-  const { value, usage } = await engine.readTemplate(bytes, meta, renderDocx);
+  // Reading renders the template once (to count pages); keep that PDF for the preview.
+  let pdf: Uint8Array | null = null;
+  const { value, usage } = await engine.readTemplate(bytes, meta, async (docx) => {
+    const r = await renderDocx(docx);
+    pdf = r.pdf;
+    return r;
+  });
   await recordAiUsage(user.id, project.id, "readTemplate", usage);
   if (value.result.kind !== "ok" || !value.analysis) {
     await dropFile(file.id);
@@ -167,7 +173,26 @@ export async function readTemplate(project: Project, user: SessionUser, fileId: 
   const values = { fileId: file.id, data: value.result.template, analysis: value.analysis };
   await db.insert(templates).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: templates.projectId, set: values });
   if (old && old.fileId !== file.id) await dropFile(old.fileId);
-  return value.result;
+  if (pdf) await getStorage().put(previewKey(file.storageKey), pdf, "application/pdf").catch(() => {});
+  return { ...value.result, template: withPreview(project, file.id, value.result.template) };
+}
+
+/** Storage key of the template's PDF preview, making it first if it's missing (templates read before previews were kept). */
+export async function templatePreview(project: Project): Promise<string | null> {
+  const db = getDb();
+  const [row] = await db
+    .select({ storageKey: files.storageKey })
+    .from(templates)
+    .innerJoin(files, eq(files.id, templates.fileId))
+    .where(eq(templates.projectId, project.id));
+  if (!row) return null;
+  const storage = getStorage();
+  const key = previewKey(row.storageKey);
+  if ((await storage.size(key)) === null) {
+    const { pdf } = await renderDocx(await storage.get(row.storageKey));
+    await storage.put(key, pdf, "application/pdf");
+  }
+  return key;
 }
 
 export async function removeTemplate(project: Project) {

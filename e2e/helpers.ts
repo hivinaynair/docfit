@@ -19,3 +19,20 @@ export async function newProject(request: APIRequestContext): Promise<string> {
 export async function deleteProject(request: APIRequestContext, id: string) {
   await request.delete(`${BASE}/api/projects/${id}`, { headers: { cookie: FAKE_COOKIE } });
 }
+
+/** Uploads a spreadsheet to a project and reads it (no AI involved), finishing step 1. */
+export async function addSpreadsheet(request: APIRequestContext, id: string, file: string) {
+  const { readFileSync } = await import("node:fs");
+  const bytes = readFileSync(file);
+  const headers = { cookie: FAKE_COOKIE };
+  const ticket = await request.post(`${BASE}/api/projects/${id}/uploads`, {
+    headers,
+    data: { kind: "spreadsheet", name: file.split("/").pop(), size: bytes.length },
+  });
+  if (!ticket.ok()) throw new Error(`upload ticket failed: ${ticket.status()}`);
+  const t = (await ticket.json()) as { fileId: string; uploadUrl: string; headers?: Record<string, string> };
+  const put = await request.put(t.uploadUrl.startsWith("http") ? t.uploadUrl : BASE + t.uploadUrl, { headers: t.headers, data: bytes });
+  if (!put.ok()) throw new Error(`upload failed: ${put.status()}`);
+  const read = await request.post(`${BASE}/api/projects/${id}/spreadsheet`, { headers, data: { fileId: t.fileId } });
+  if (!read.ok()) throw new Error(`reading the spreadsheet failed: ${read.status()}`);
+}

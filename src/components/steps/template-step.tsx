@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { HallTicket, ScaledPage } from "@/components/document/hall-ticket";
+import { TemplatePreview } from "@/components/document/template-preview";
 import { AppFooter } from "@/components/shell/app-footer";
 import { AppFrame, PageScroll } from "@/components/shell/app-frame";
 import { AppHeader } from "@/components/shell/app-header";
@@ -164,7 +165,9 @@ function TemplateSummary({
   return (
     <div className="flex w-full items-stretch gap-6">
       <div className="df-glow box-border flex min-h-[560px] flex-[0_0_440px] flex-col items-center justify-center py-7">
-        {n > 0 ? (
+        {template.previewUrl ? (
+          <TemplatePreview url={template.previewUrl} places={template.places} pageCount={template.pageCount} />
+        ) : n > 0 ? (
           <ScaledPage scale={306 / 540} className="shadow-[0_10px_30px_rgba(20,33,61,.12)]">
             <HallTicket
               values={null}

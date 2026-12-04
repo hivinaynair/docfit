@@ -18,7 +18,7 @@ import {
 import type { Project } from "../http";
 import { initialsOf, type SessionUser } from "../session";
 import { getStorage, legacyProjectPrefix, projectPrefix } from "../storage";
-import { pdfUrl } from "./keys";
+import { pdfUrl, withPreview } from "./keys";
 
 export function jobInfo(j: typeof jobs.$inferSelect): JobInfo {
   const result = (j.result ?? {}) as { fileName?: string };
@@ -67,7 +67,7 @@ export async function projectSnapshot(project: Project, user: SessionUser): Prom
   const [sheet] = await db.select().from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
   let sheetFile: typeof files.$inferSelect | undefined;
   if (sheet && !sheet.data) [sheetFile] = await db.select().from(files).where(eq(files.id, sheet.fileId));
-  const [tpl] = await db.select({ data: templates.data }).from(templates).where(eq(templates.projectId, project.id));
+  const [tpl] = await db.select({ data: templates.data, fileId: templates.fileId }).from(templates).where(eq(templates.projectId, project.id));
   const [lastPrepare] = await db
     .select()
     .from(jobs)
@@ -91,7 +91,7 @@ export async function projectSnapshot(project: Project, user: SessionUser): Prom
             selectedId: sheet.suggestedSheetId ?? sheet.sheets[0]?.id ?? "",
           }
         : { status: "empty" },
-    template: tpl ? { status: "ready", data: tpl.data } : { status: "empty" },
+    template: tpl ? { status: "ready", data: withPreview(project, tpl.fileId, tpl.data) } : { status: "empty" },
     matches: await loadMatches(project.id),
     review: activePrepare ? null : review,
     prepareJob: activePrepare ? jobInfo(lastPrepare) : null,
