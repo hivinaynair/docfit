@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
+import { HeroDemo } from "./hero-demo";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -142,7 +143,7 @@ function Hero() {
         style={{ backgroundImage: "radial-gradient(var(--border-strong) 1px, transparent 1px)", backgroundSize: "24px 24px" }}
       />
       <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-cobalt-subtle blur-[90px]" />
-      <div className={`${WRAP} relative flex flex-col items-center pt-14 pb-0 text-center sm:pt-20`}>
+      <div className={`${WRAP} relative flex flex-col items-center pt-14 pb-16 text-center sm:pt-20 sm:pb-24`}>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-lime-tint px-3 py-1 text-[13px] leading-5 font-semibold text-leaf ring-1 ring-lime/70">
           <Sparkles className="size-3.5" aria-hidden />
           Spreadsheet in, documents out
@@ -164,16 +165,8 @@ function Hero() {
 
         <div className="relative mt-12 w-full max-w-[1080px] sm:mt-16">
           <div aria-hidden className="absolute inset-x-10 -bottom-6 top-10 rounded-[40px] bg-cobalt/20 blur-[60px]" />
-          <Frame className="relative rounded-b-none border-b-0">
-            <Image
-              src="/landing/review.png"
-              alt="Docfit's Review screen: 40 hall tickets, with a card explaining that an exam centre address is too long for its space, and buttons to fix it"
-              width={2720}
-              height={1640}
-              sizes="(min-width: 1160px) 1080px, 100vw"
-              preload
-              className="block h-auto w-full"
-            />
+          <Frame className="relative">
+            <HeroDemo />
           </Frame>
         </div>
       </div>
