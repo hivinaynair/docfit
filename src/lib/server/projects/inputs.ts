@@ -3,6 +3,7 @@
  */
 import { and, eq } from "drizzle-orm";
 import type { UploadTicket } from "@/lib/project/api-types";
+import { isCfb, isEncryptedOoxml, isPdf } from "@/lib/engine/sniff";
 import { extOf } from "@/lib/project/files";
 import type { FileMeta, Match, Spreadsheet, SpreadsheetReadResult, TemplateReadResult } from "@/lib/project/types";
 import { config } from "../config";
@@ -10,7 +11,7 @@ import { getDb } from "../db";
 import { files, matches, projects, spreadsheets, templates, type FileKind } from "../db/schema";
 import { engine } from "../engine";
 import { HttpError, type Project } from "../http";
-import { renderDocx } from "../render";
+import { convertToDocx, renderDocx } from "../render";
 import type { SessionUser } from "../session";
 import { getStorage } from "../storage";
 import { recordAiUsage } from "../usage";
@@ -22,8 +23,10 @@ const TYPES: Record<string, string> = {
   xls: "application/vnd.ms-excel",
   csv: "text/csv",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  doc: "application/msword",
+  pdf: "application/pdf",
 };
-const ALLOWED: Record<"spreadsheet" | "template", string[]> = { spreadsheet: ["xlsx", "xls", "csv"], template: ["docx"] };
+const ALLOWED: Record<"spreadsheet" | "template", string[]> = { spreadsheet: ["xlsx", "xls", "csv"], template: ["docx", "doc", "pdf"] };
 
 /** Validate the declared file before signing an upload URL for it. */
 export async function createUpload(
@@ -153,8 +156,31 @@ export async function removeSpreadsheet(project: Project) {
   await dropFile(row?.fileId);
 }
 
+const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/** Older Word files (.doc), RTF and PDFs are turned into a .docx first and used from then on. */
+function needsConversion(bytes: Uint8Array, ext: string) {
+  if (isEncryptedOoxml(bytes)) return false; // a password-protected .docx: let the reader say so
+  return isPdf(bytes) || isCfb(bytes) || ["doc", "pdf", "rtf"].includes(ext);
+}
+
 export async function readTemplate(project: Project, user: SessionUser, fileId: string): Promise<TemplateReadResult> {
-  const { file, bytes, meta } = await receiveUpload(project, fileId, "template");
+  const upload = await receiveUpload(project, fileId, "template");
+  const { file } = upload;
+  let { bytes, meta } = upload;
+  if (needsConversion(bytes, meta.ext)) {
+    try {
+      bytes = await convertToDocx(bytes, meta.name);
+    } catch (e) {
+      console.error("template conversion failed", e);
+      await dropFile(file.id);
+      return { kind: "problem", problem: "readFailed" };
+    }
+    await getStorage().put(file.storageKey, bytes, DOCX_CONTENT_TYPE);
+    await getDb().update(files).set({ size: bytes.length, contentType: DOCX_CONTENT_TYPE }).where(eq(files.id, file.id));
+    // The file keeps its own name; the engine reads it as the .docx it now is.
+    meta = { ...meta, ext: "docx" };
+  }
   // Reading renders the template once (to count pages); keep that PDF for the preview.
   let pdf: Uint8Array | null = null;
   const { value, usage } = await engine.readTemplate(bytes, meta, async (docx) => {

@@ -179,8 +179,7 @@ export const STATE_FIXTURES: StateFixture[] = [
   { id: "template-read-failed", group: "Upload template", title: "Error: couldn't read", step: "template", state: templateProblem("readFailed", f("Hall_ticket_template.docx", 36 * 1024)) },
   { id: "template-looks-like-spreadsheet", group: "Upload template", title: "Error: looks like a spreadsheet", step: "template", state: templateProblem("looksLikeSpreadsheet", f("Class10_Students.xlsx", 48 * 1024)) },
   { id: "template-scan", group: "Upload template", title: "Error: scan or photo", step: "template", state: templateProblem("scan", f("Hall_ticket_scan.png", 1.8 * 1024 * 1024)) },
-  { id: "template-wrong-type-pdf", group: "Upload template", title: "Error: PDF (not .docx)", step: "template", state: templateProblem("wrongType", f("Hall_ticket_template.pdf", 120 * 1024)) },
-  { id: "template-wrong-type-doc", group: "Upload template", title: "Error: old .doc", step: "template", state: templateProblem("wrongType", f("Hall_ticket_2019.doc", 64 * 1024)) },
+  { id: "template-wrong-type-pages", group: "Upload template", title: "Error: Pages file", step: "template", state: templateProblem("wrongType", f("Hall_ticket_template.pages", 120 * 1024)) },
 
   /* --------------------------------- Match --------------------------------- */
   {

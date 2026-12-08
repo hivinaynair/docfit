@@ -29,7 +29,7 @@ export function SignInScreen({ error, notice, preview = false }: { error?: strin
   };
 
   return (
-    <div className="df-frame flex !h-auto min-h-dvh">
+    <div className="df-frame flex !h-auto min-h-dvh !p-0">
       <main className="box-border flex min-h-dvh w-full overflow-hidden bg-white">
         {/* Left: sign in */}
         <section aria-labelledby="sign-in-title" className="flex w-full flex-col px-6 py-8 sm:px-12 lg:w-[46%] lg:max-w-[720px] lg:px-16 xl:px-20">

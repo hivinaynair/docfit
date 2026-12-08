@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import { AppBar } from "@/components/shell/app-bar";
 import { Skel } from "@/components/shell/step-skeleton";
 import { Button } from "@/components/ui/button";
 
@@ -12,24 +13,13 @@ export function ProjectsFrame({ account, children }: { account: ReactNode; child
   return (
     <div className="df-frame h-dvh min-h-[640px] min-w-[1024px]">
       <div className="df-app">
-        <header className="box-border flex h-[68px] shrink-0 items-center gap-3 border-b border-border bg-white px-8">
-          <Link href="/projects" className="flex items-center gap-3 rounded-sm no-underline" aria-label="Docfit home">
-            <span className="df-logo" aria-hidden />
-            <strong className="text-[18px] leading-[26px] font-bold tracking-[-0.01em] text-navy">Docfit</strong>
-          </Link>
-          <span aria-hidden className="mx-1 h-[22px] w-px bg-border" />
-          <strong className="text-[14px] leading-5 font-semibold text-navy" aria-current="page">
-            Projects
-          </strong>
-          <span className="flex-1" />
-          {account}
-        </header>
+        <AppBar account={account} />
         <div className="df-dots df-scroll min-h-0 flex-1 overflow-y-auto">
-          <main className="mx-auto box-border flex max-w-[880px] flex-col gap-6 px-8 pt-10 pb-16">
+          <main className="df-wrap !max-w-[880px] !pb-16">
             <div className="flex items-end justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <h1 className="m-0 text-[28px] leading-9 font-bold text-navy">Your projects</h1>
-                <p className="m-0 text-[15px] leading-6 text-text-2">
+              <div className="df-head">
+                <h1>Your projects</h1>
+                <p>
                   Projects are kept for 30 days after you last open them, then deleted with their files.
                 </p>
               </div>
@@ -68,5 +58,5 @@ export function ProjectsSkeleton() {
 
 /** Where the account menu goes, until the user streams in. */
 export function AccountSkeleton() {
-  return <Skel className="size-10 !rounded-full" />;
+  return <Skel className="size-8 !rounded-full" />;
 }

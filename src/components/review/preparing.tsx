@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { TextButton } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -11,10 +12,13 @@ export function ReviewPreparing({
   ready,
   total,
   onCancel,
+  notify,
 }: {
   ready: number;
   total: number;
   onCancel: () => void;
+  /** "Notify me when it's ready" (or what it says once asked). */
+  notify?: ReactNode;
 }) {
   // A rough estimate: a few documents a second once rendering is under way.
   const secondsLeft = Math.max(0, Math.ceil((total - ready) / 3));
@@ -26,40 +30,36 @@ export function ReviewPreparing({
         : `About ${Math.round(secondsLeft / 60)} min left`;
 
   return (
-    <main className="df-wrap max-w-[872px] items-center gap-6 px-8 pt-8 pb-10">
-      <PreparingIllustration />
+    <main className="df-wrap">
       <div className="df-head">
-        <h1>Preparing your documents</h1>
-        <p>We&apos;re putting your spreadsheet into your template and checking each page as we go.</p>
+        <h1>Review &amp; edit</h1>
+        <p>Putting your spreadsheet into your template and checking each page.</p>
       </div>
-      <div className="flex w-full max-w-[680px] flex-col gap-2.5">
-        <Progress
-          value={ready}
-          max={total || 1}
-          aria-label="Preparing progress"
-          className="max-w-none"
-        />
-        <div className="flex justify-between text-[16px] leading-6 text-text-2" aria-live="polite">
+      <div className="flex flex-col gap-2.5">
+        <Progress value={ready} max={total || 1} aria-label="Preparing progress" className="h-2" />
+        <div className="flex justify-between text-[14px] leading-5 text-text-2" aria-live="polite">
           <span>
-            <strong className="text-navy">{ready}</strong> of {total} ready
+            <strong className="font-semibold text-navy">{ready}</strong> of {total} ready
           </span>
           <span>{left}</span>
         </div>
       </div>
-      <span className="text-[16px] leading-6 text-text-2">
-        You can close this page. Your work is saved, and your documents will be here when you come back.
-      </span>
-      <TextButton className="text-text-2" onClick={onCancel}>
-        Cancel
-      </TextButton>
+      <PreparingIllustration />
+      <div className="flex flex-col items-center gap-2.5 text-center">
+        {notify}
+        <span className="text-[14px] leading-5 text-text-2">You can close this page. Your work is saved.</span>
+        <TextButton className="text-text-2" onClick={onCancel}>
+          Cancel
+        </TextButton>
+      </div>
     </main>
   );
 }
 
 function PreparingIllustration() {
   return (
-    <div className="df-glow h-[300px] w-full" aria-hidden>
-      <div className="absolute top-0 left-1/2 h-full w-[808px] -translate-x-1/2">
+    <div className="df-glow h-[200px] w-full !rounded-2xl" aria-hidden>
+      <div className="absolute top-1/2 left-1/2 h-[348px] w-[808px] -translate-x-1/2 -translate-y-1/2 scale-[.6]">
         <div className="absolute top-[62px] left-[58px] box-border h-[196px] w-[168px] rounded-xl bg-white p-3.5 shadow-[0_8px_24px_rgba(20,33,61,.12)]">
           {Array.from({ length: 6 }, (_, r) => (
             <span key={r} className={ROW}>
@@ -112,7 +112,7 @@ function PageHead() {
 function Caption({ left, width, children }: { left: number; width: number; children: string }) {
   return (
     <span
-      className="absolute top-[262px] text-center text-[15px] leading-5 font-semibold text-[#3a4766]"
+      className="absolute top-[268px] text-center text-[22px] leading-7 font-semibold text-[#3a4766]"
       style={{ left, width }}
     >
       {children}

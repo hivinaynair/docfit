@@ -141,3 +141,61 @@ export async function renderDocxBatch(docs: Uint8Array[], chunk = 25): Promise<R
 
 /** The contract's single-document renderer, passed to the engine. */
 export const renderDocx: RenderDocx = async (docx) => (await getBatchRenderer()([docx]))[0];
+
+/**
+ * Turn an older Word file (.doc) or a PDF into a .docx, so it can be used as a
+ * template. Production: the render service (`?to=docx`). Development: the
+ * same Python code run locally (needs `pip install pdf2docx` for PDFs).
+ */
+export async function convertToDocx(bytes: Uint8Array, name: string): Promise<Uint8Array> {
+  const url = process.env.RENDER_URL;
+  if (url) {
+    const token = await getVercelOidcToken();
+    const form = new FormData();
+    form.append("files", new Blob([bytes as BlobPart]), name);
+    const res = await fetch(`${url.replace(/\/$/, "")}/?to=docx`, {
+      method: "POST",
+      body: form,
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(290_000),
+    });
+    if (!res.ok) throw new Error(`Convert failed (${res.status}): ${(await res.text().catch(() => "")).slice(0, 300)}`);
+    const body = (await res.json()) as { results: { docx: string }[] };
+    const docx = body.results?.[0]?.docx;
+    if (!docx) throw new Error("Convert returned no file");
+    return new Uint8Array(Buffer.from(docx, "base64"));
+  }
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_LOCAL_SOFFICE !== "1") throw new Error("RENDER_URL is not set");
+  const dir = await mkdtemp(path.join(tmpdir(), "docfit-todocx-"));
+  try {
+    const src = path.join(dir, "in.bin");
+    const dst = path.join(dir, "out.docx");
+    await writeFile(src, bytes);
+    const script = [
+      "import sys, base64",
+      "sys.path.insert(0, sys.argv[1])",
+      "from convert import to_docx",
+      "r = to_docx(sys.argv[2], open(sys.argv[3], 'rb').read(), sys.argv[5])",
+      "open(sys.argv[4], 'wb').write(base64.b64decode(r['docx']))",
+    ].join("\n");
+    await new Promise<void>((resolve, reject) => {
+      const p = spawn(
+        process.env.PYTHON || "python3",
+        ["-c", script, path.join(process.cwd(), "render-service"), name, src, dst, process.env.SOFFICE_PATH || "soffice"],
+        { stdio: ["ignore", "ignore", "pipe"] }
+      );
+      let err = "";
+      p.stderr.on("data", (d) => (err += d));
+      const t = setTimeout(() => p.kill("SIGKILL"), 240_000);
+      p.on("error", reject);
+      p.on("close", (code) => {
+        clearTimeout(t);
+        if (code === 0) resolve();
+        else reject(new Error(`convert exited with ${code}: ${err.slice(-300)}`));
+      });
+    });
+    return new Uint8Array(await readFile(dst));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}

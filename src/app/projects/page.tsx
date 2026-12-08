@@ -27,7 +27,7 @@ export default function ProjectsPage() {
 
 async function Account() {
   const user = await getCurrentUser();
-  return user ? <AccountMenu user={me(user)} /> : <AccountSkeleton />;
+  return user ? <AccountMenu user={me(user)} size="sm" /> : <AccountSkeleton />;
 }
 
 async function Projects() {

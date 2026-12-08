@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { FileText, RefreshCw, Trash } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
 
@@ -17,29 +16,23 @@ export function FileCard({
   kind: "spreadsheet" | "template";
 }) {
   return (
-    <div className="df-card flex items-center justify-between gap-4 px-7 py-6">
-      <div className="flex min-w-0 items-center gap-4">
+    <div className="df-card flex items-center justify-between gap-4 px-5 py-4">
+      <div className="flex min-w-0 items-center gap-3.5">
         <span className="df-filetile">
-          <FileText size={22} strokeWidth={1.7} aria-hidden />
+          <FileText size={20} strokeWidth={1.7} aria-hidden />
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <strong className="text-[16px] leading-[22px] font-semibold [overflow-wrap:anywhere] text-navy">
-            {/* Let long names break after "_" or "-" rather than mid-word. */}
-            {name.split(/(?<=[_-])/).map((part, i) => (
-              <Fragment key={i}>
-                {i > 0 && <wbr />}
-                {part}
-              </Fragment>
-            ))}
+          <strong className="truncate text-[16px] leading-6 font-semibold text-navy" title={name}>
+            {name}
           </strong>
-          <span className="text-[14px] leading-5 text-text-2">{meta}</span>
+          <span className="text-[13px] leading-[18px] text-text-2">{meta}</span>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2.5">
-        <IconButton aria-label={`Remove ${kind}`} className="size-[42px] rounded-[12px]" onClick={onDelete}>
+      <div className="flex shrink-0 items-center gap-2">
+        <IconButton aria-label={`Remove ${kind}`} className="size-9 rounded-[10px]" onClick={onDelete}>
           <Trash size={16} strokeWidth={1.6} aria-hidden />
         </IconButton>
-        <Button variant="secondary" size="md" onClick={onReplace}>
+        <Button variant="secondary" onClick={onReplace}>
           <RefreshCw size={16} strokeWidth={1.8} aria-hidden />
           Replace file
         </Button>

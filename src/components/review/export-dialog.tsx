@@ -12,9 +12,9 @@ import type { ExportSlot } from "@/lib/project/store";
 import type { Column, ExportFormat } from "@/lib/project/types";
 
 const FORMATS: { id: ExportFormat; label: string; hint: string; icon: typeof FileText }[] = [
-  { id: "pdf", label: "PDF", hint: "One file, ready to share", icon: FileText },
-  { id: "word", label: "Word", hint: "One file you can still edit", icon: FilePenLine },
-  { id: "zip", label: "Separate PDFs", hint: "One PDF for each document", icon: FileArchive },
+  { id: "pdf", label: "PDF", hint: "Ready to share", icon: FileText },
+  { id: "word", label: "Word", hint: "Edit it later", icon: FilePenLine },
+  { id: "zip", label: "Separate PDFs", hint: "One file each", icon: FileArchive },
   { id: "print", label: "Print", hint: "Send to printer", icon: Printer },
 ];
 
@@ -71,7 +71,15 @@ export function ExportDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         aria-describedby={undefined}
-        className={slot.status === "pick" ? "max-w-[560px]" : undefined}
+        className={slot.status === "pick" ? "max-w-[640px]" : undefined}
+        onOpenAutoFocus={(e) => {
+          // Start on the chosen format, not the close button.
+          const checked = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]');
+          if (checked) {
+            e.preventDefault();
+            checked.focus();
+          }
+        }}
         onInteractOutside={(e) => slot.status === "making" && e.preventDefault()}
         onEscapeKeyDown={(e) => slot.status === "making" && e.preventDefault()}
       >
@@ -89,7 +97,7 @@ export function ExportDialog({
         {slot.status === "making" && (
           <>
             <DialogTitle>
-              {slot.format === "print" ? "Getting your documents ready to print…" : `Making your ${NOUN[slot.format]}…`}
+              {slot.format === "print" ? "Getting your documents ready to print" : `Making your ${NOUN[slot.format]}`}
             </DialogTitle>
             <Progress value={slot.progress} aria-label="Progress" />
             <DialogDescription className="text-[13px] leading-[18px] text-text-muted">
@@ -124,13 +132,12 @@ export function ExportDialog({
             <div className="flex flex-col gap-2">
               <DialogTitle>Your {NOUN[slot.format]} is downloaded</DialogTitle>
               <DialogDescription>
-                <strong className="font-semibold text-navy">{slot.fileName}</strong> is in your downloads. If it
-                didn&apos;t start, click Download again. It&apos;s kept with this project for 30 days.
+                <strong className="font-semibold text-navy">{slot.fileName}</strong> is in your downloads.
               </DialogDescription>
             </div>
             <DialogFooter>
               <Button variant="primary" onClick={onAgain}>
-                <Download size={18} strokeWidth={1.8} aria-hidden />
+                <Download size={16} strokeWidth={2} aria-hidden />
                 Download again
               </Button>
               <Button variant="secondary" onClick={onClose}>
@@ -183,7 +190,7 @@ function PickFormat({
     >
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <DialogTitle>Download your documents</DialogTitle>
+          <DialogTitle>Export your documents</DialogTitle>
           <p className="text-[13px] leading-5" aria-live="polite">
             {subtitle}
           </p>
@@ -196,7 +203,7 @@ function PickFormat({
         aria-label="Format"
         value={slot.format}
         onValueChange={(v) => onChange({ format: v as ExportFormat })}
-        className="grid grid-cols-2 gap-3"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-4"
       >
         {FORMATS.map((f) => {
           const on = slot.format === f.id;
@@ -211,7 +218,7 @@ function PickFormat({
               )}
             >
               <span className={cn("mb-2.5 flex items-center justify-between", on ? "text-cobalt-deep" : "text-text-2")}>
-                <Icon size={22} strokeWidth={1.6} aria-hidden />
+                <Icon size={20} strokeWidth={2} aria-hidden />
                 {on ? (
                   <span aria-hidden className="inline-flex size-5 items-center justify-center rounded-full bg-cobalt text-white">
                     <Check size={12} strokeWidth={3} />

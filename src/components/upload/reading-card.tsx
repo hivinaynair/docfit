@@ -19,20 +19,20 @@ export function ReadingCard({
   onCancel: () => void;
 }) {
   return (
-    <div className="df-card flex flex-col gap-6 p-8">
-      <div className="flex items-center gap-4">
+    <div className="df-card flex flex-col gap-5 p-6">
+      <div className="flex items-center gap-3.5">
         <span className="df-filetile">
-          <FileText size={22} strokeWidth={1.7} aria-hidden />
+          <FileText size={20} strokeWidth={1.7} aria-hidden />
         </span>
         <div className="flex flex-1 flex-col gap-0.5">
-          <strong className="text-[18px] leading-[26px] text-navy">{file.name}</strong>
-          <span className="text-[15px] text-text-2">{formatSize(file.size)}</span>
+          <strong className="text-[16px] leading-6 font-semibold text-navy">{file.name}</strong>
+          <span className="text-[13px] leading-[18px] text-text-2">{formatSize(file.size)}</span>
         </div>
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
       </div>
-      <Progress value={Math.round(fraction * 100)} aria-label="Reading progress" />
+      <Progress value={Math.round(fraction * 100)} aria-label="Reading progress" className="h-2 !max-w-none" />
       <ChecklistProgress items={stages} current={stage} />
     </div>
   );
@@ -46,18 +46,18 @@ export function ChecklistProgress({ items, current }: { items: string[]; current
         <li key={label}>
           {i < current ? (
             <span className="df-ok">
-              <Check size={14} strokeWidth={3} aria-hidden />
+              <Check size={13} strokeWidth={3} aria-hidden />
             </span>
           ) : i === current ? (
-            <span className="inline-flex size-7 items-center justify-center">
+            <span className="inline-flex size-6 items-center justify-center">
               <svg className="df-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
                 <path d="M12 3a9 9 0 0 1 9 9" stroke="#14213d" strokeWidth="2.2" strokeLinecap="round" />
               </svg>
             </span>
           ) : (
-            <span className="box-border size-7 shrink-0 rounded-full border-[1.5px] border-border-strong" />
+            <span className="box-border size-6 shrink-0 rounded-full border-[1.5px] border-border-strong" />
           )}
-          <span className={i === current ? "font-bold" : i > current ? "text-text-muted" : undefined}>
+          <span className={i === current ? "font-bold text-navy" : i > current ? "text-text-muted" : undefined}>
             {label}
             {i < current && <span className="df-sr"> (done)</span>}
           </span>
@@ -72,7 +72,7 @@ export function FoundItem({ children }: { children: React.ReactNode }) {
   return (
     <li>
       <span className="df-ok">
-        <Check size={14} strokeWidth={3} aria-hidden />
+        <Check size={13} strokeWidth={3} aria-hidden />
       </span>
       <span>{children}</span>
     </li>

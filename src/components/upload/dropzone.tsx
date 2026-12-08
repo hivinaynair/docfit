@@ -15,21 +15,22 @@ export function Dropzone({
   formats,
   accept,
   onFile,
-  titleClassName,
+  buttonLabel,
 }: {
   illustration: ReactNode;
   title: string;
   formats: string[];
   accept?: string;
   onFile: (file: File) => void;
-  titleClassName?: string;
+  /** "Choose spreadsheet" / "Choose template". */
+  buttonLabel: string;
 }) {
   const [over, setOver] = useState(false);
   const depth = useRef(0);
   return (
     <div
       className={cn(
-        "df-card df-card--dashed df-center min-h-[330px] gap-2.5 transition-colors",
+        "df-card df-card--dashed df-center min-h-[320px] gap-[18px] transition-colors",
         over && "df-card--drag"
       )}
       onDragEnter={(e) => {
@@ -54,16 +55,18 @@ export function Dropzone({
       }}
     >
       {illustration}
-      <strong className={titleClassName}>{title}</strong>
-      <p className="!text-[17px]">or choose it from your computer</p>
-      <label className="df-btn df-btn--primary relative mt-1.5 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cobalt">
-        <Folder size={18} strokeWidth={1.8} aria-hidden />
-        <span>Choose file</span>
+      <span className="flex flex-col items-center gap-1">
+        <strong>{title}</strong>
+        <p>or choose it from your computer</p>
+      </span>
+      <label className="df-btn df-btn--primary relative mt-1 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cobalt">
+        <Folder size={16} strokeWidth={1.8} aria-hidden />
+        <span>{buttonLabel}</span>
         <input
           type="file"
           accept={accept}
           className="absolute h-px w-px overflow-hidden opacity-0"
-          aria-label="Choose file"
+          aria-label={buttonLabel}
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
@@ -71,7 +74,7 @@ export function Dropzone({
           }}
         />
       </label>
-      <div className="mt-1.5 flex gap-2" aria-label="Accepted formats">
+      <div className="mt-0.5 flex gap-2" aria-label="Accepted formats">
         {formats.map((f) => (
           <span key={f} className="df-tag">
             {f}

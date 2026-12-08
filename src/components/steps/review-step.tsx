@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, CloudAlert, CloudCheck, History, LoaderCircle, Redo2, Sparkles, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, ChevronLeft, ChevronRight, CloudAlert, History, LoaderCircle, Redo2, Sparkles, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { HallTicket, PAGE_H, PAGE_W, ScaledPage } from "@/components/document/hall-ticket";
 import { A4_ASPECT } from "@/components/document/pdf-page";
 import { FailureCard } from "@/components/match/match-failed";
@@ -11,12 +12,13 @@ import { ExportDialog } from "@/components/review/export-dialog";
 import { IssueCard } from "@/components/review/issue-card";
 import { PagesSidebar } from "@/components/review/pages-sidebar";
 import { PdfReviewPage, type PageIssue } from "@/components/review/pdf-review-page";
+import { NotifyButton } from "@/components/review/notify-button";
 import { ReviewPreparing } from "@/components/review/preparing";
 import { AppFooter } from "@/components/shell/app-footer";
 import { AppFrame, PageScroll } from "@/components/shell/app-frame";
 import { AppHeader } from "@/components/shell/app-header";
 import { ProjectToast } from "@/components/shell/toast";
-import { IconButton } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useActions, useProject, useProjectNav } from "@/lib/project/context";
 import { buildPages, docStyles, firstPageOf, openIssuesOf } from "@/lib/project/derive";
@@ -48,7 +50,7 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
 
   return (
     <AppFrame>
-      <AppHeader step="review" tools={ready ? <HeaderTools /> : undefined} />
+      <AppHeader step="review" steps={!ready} />
       {review.status === "ready" ? (
         <ReviewWorkspace review={review} />
       ) : (
@@ -69,6 +71,7 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
             <ReviewPreparing
               ready={review.status === "preparing" ? review.ready : 0}
               total={review.status === "preparing" ? review.total : 0}
+              notify={<NotifyButton />}
               onCancel={() => {
                 a.cancelPreparing();
                 nav.goTo("match");
@@ -78,7 +81,13 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
         </PageScroll>
       )}
       {ready && (
-        <AppFooter onPrevious={() => nav.goTo("match")} primaryLabel="Download" onPrimary={a.openExport} />
+        <AppFooter
+          start={<HistoryTools />}
+          extra={<SaveDraftButton />}
+          onPrevious={() => nav.goTo("match")}
+          primaryLabel="Export"
+          onPrimary={a.openExport}
+        />
       )}
       <ExportFlow />
       <ProjectToast className={ready ? "bottom-[176px]" : undefined} />
@@ -86,7 +95,7 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
   );
 }
 
-function HeaderTools() {
+function HistoryTools() {
   const a = useActions();
   const canUndo = useProject((s) => s.history.past.length > 0);
   const canRedo = useProject((s) => s.history.future.length > 0);
@@ -107,44 +116,67 @@ function HeaderTools() {
   }, [a]);
 
   return (
-    <>
-      <IconButton aria-label="Undo" disabled={!canUndo} onClick={a.undo}>
-        <Undo2 size={20} strokeWidth={1.8} aria-hidden />
+    <div className="flex flex-1 items-center gap-1">
+      <IconButton aria-label="Undo" className="size-9" disabled={!canUndo} onClick={a.undo}>
+        <Undo2 size={18} strokeWidth={1.8} aria-hidden />
       </IconButton>
-      <IconButton aria-label="Redo" disabled={!canRedo} onClick={a.redo}>
-        <Redo2 size={20} strokeWidth={1.8} aria-hidden />
+      <IconButton aria-label="Redo" className="size-9" disabled={!canRedo} onClick={a.redo}>
+        <Redo2 size={18} strokeWidth={1.8} aria-hidden />
       </IconButton>
       <Popover>
         <PopoverTrigger asChild>
-          <IconButton aria-label="Your changes">
-            <History size={20} strokeWidth={1.8} aria-hidden />
+          <IconButton aria-label="Your changes" className="size-9">
+            <History size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-[260px] p-4 text-[14px] leading-5 text-text-2">
+        <PopoverContent align="start" side="top" className="w-[260px] p-4 text-[14px] leading-5 text-text-2">
           <strong className="text-text">Your changes</strong>
           {changes === 0
             ? "No changes yet."
             : `${changes} ${changes === 1 ? "change" : "changes"} since your documents were made. Use Undo to take one back.`}
         </PopoverContent>
       </Popover>
-      <span aria-hidden className="mx-1 h-[22px] w-px bg-border" />
       <SaveStatus />
-    </>
+    </div>
+  );
+}
+
+/** Saves any edits still on their way, then goes back to the project list. */
+function SaveDraftButton() {
+  const a = useActions();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="ghost"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        if (await a.saveDraft()) router.push("/projects?saved=draft");
+        else setBusy(false);
+      }}
+    >
+      {busy ? "Saving…" : "Save as draft"}
+    </Button>
   );
 }
 
 /** Replaces "Save as draft": every change is saved as you go. */
 function SaveStatus() {
   const { saving, failed } = useProject((s) => s.sync);
-  const [Icon, text, tone] = failed
-    ? [CloudAlert, "Couldn't save", "text-issue"]
-    : saving > 0
-      ? [LoaderCircle, "Saving…", "text-text-2"]
-      : [CloudCheck, "Saved", "text-text-2"];
+  // Saving happens on its own; say so only while it's under way or when it failed.
+  const state = failed ? ([CloudAlert, "Couldn't save", "text-issue"] as const) : saving > 0 ? ([LoaderCircle, "Saving…", "text-text-2"] as const) : null;
   return (
-    <span role="status" aria-live="polite" className={`flex items-center gap-1.5 px-1 text-[14px] leading-5 font-medium ${tone}`}>
-      <Icon size={18} strokeWidth={1.8} aria-hidden className={saving > 0 && !failed ? "animate-spin" : undefined} />
-      {text}
+    <span role="status" aria-live="polite" className={`ml-2 flex items-center gap-1.5 text-[13px] leading-5 font-medium ${state?.[2] ?? ""}`}>
+      {state && (
+        <>
+          {(() => {
+            const Icon = state[0];
+            return <Icon size={16} strokeWidth={1.8} aria-hidden className={!failed ? "animate-spin" : undefined} />;
+          })()}
+          {state[1]}
+        </>
+      )}
     </span>
   );
 }
@@ -387,17 +419,17 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
         onGo={a.goToPage}
       />
       <main className="df-dots relative flex min-w-0 flex-1 flex-col overflow-hidden" aria-label="Document preview">
-        <div className="flex shrink-0 justify-center px-6 pt-5 pb-4">
+        <div className="flex shrink-0 justify-center px-6 pt-3 pb-3">
           {open.length === 0 ? (
             <div
               role="status"
-              className="df-issuebar box-border w-[540px] max-w-full p-3.5"
+              className="df-issuebar box-border w-[520px] max-w-full px-3 py-2.5"
               style={{ background: "linear-gradient(90deg, var(--cobalt-subtle), var(--lime-tint))" }}
             >
-              <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-leaf text-white">
-                <Check size={18} strokeWidth={3} />
+              <span aria-hidden className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-leaf text-white">
+                <Check size={14} strokeWidth={3} />
               </span>
-              <strong className="flex-1 text-[14px] leading-5 font-bold">
+              <strong className="flex-1 text-[14px] leading-5 font-semibold">
                 All {review.documents.length} documents look good. Ready to export.
               </strong>
             </div>
@@ -570,7 +602,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
         {ui.panel !== "ai" && (
           <button type="button" className="df-fab absolute right-6 bottom-5" onClick={a.openAi}>
             <span className="df-spark">
-              <Sparkles size={20} strokeWidth={1.8} aria-hidden />
+              <Sparkles size={16} strokeWidth={1.8} aria-hidden />
             </span>
             Ask AI
           </button>

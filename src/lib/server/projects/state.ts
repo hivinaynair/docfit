@@ -140,6 +140,14 @@ export async function listProjects(userId: string): Promise<ProjectListItem[]> {
     .groupBy(documents.projectId);
   const sheetIds = new Set((await db.select({ id: spreadsheets.projectId }).from(spreadsheets).where(inArray(spreadsheets.projectId, ids))).map((r) => r.id));
   const tplIds = new Set((await db.select({ id: templates.projectId }).from(templates).where(inArray(templates.projectId, ids))).map((r) => r.id));
+  const exportedIds = new Set(
+    (
+      await db
+        .selectDistinct({ id: jobs.projectId })
+        .from(jobs)
+        .where(and(inArray(jobs.projectId, ids), eq(jobs.type, "export"), eq(jobs.status, "done")))
+    ).map((r) => r.id)
+  );
   return rows.map((p) => ({
     id: p.code,
     name: p.name,
@@ -148,6 +156,7 @@ export async function listProjects(userId: string): Promise<ProjectListItem[]> {
     documentCount: docCounts.find((c) => c.projectId === p.id)?.n ?? 0,
     hasSpreadsheet: sheetIds.has(p.id),
     hasTemplate: tplIds.has(p.id),
+    exported: exportedIds.has(p.id),
     deleteAfter: new Date(p.lastUsedAt.getTime() + config.retentionDays * 86400_000).toISOString(),
   }));
 }

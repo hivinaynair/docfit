@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { useRouter } from "next/navigation";
 import { FlaskConical, ShieldCheck } from "lucide-react";
 import { AppFooter } from "@/components/shell/app-footer";
 import { AppFrame, PageScroll } from "@/components/shell/app-frame";
@@ -24,7 +25,7 @@ import type { Spreadsheet } from "@/lib/project/types";
 
 const READING_STAGES = ["File opened", "Reading rows", "Finding columns", "Checking for empty rows"];
 
-export function UploadHead({ title, lead }: { title: string; lead: string }) {
+export function UploadHead({ title, lead }: { title: string; lead: React.ReactNode }) {
   return (
     <div className="df-head">
       <h1>{title}</h1>
@@ -33,10 +34,8 @@ export function UploadHead({ title, lead }: { title: string; lead: string }) {
   );
 }
 
-export const SPREADSHEET_HEAD = {
-  title: "Upload your spreadsheet",
-  lead: "Upload the Excel or CSV file with the details for each document.",
-};
+const TITLE = "Add spreadsheet";
+const LEAD = "Add the file with the information you want to put into your template.";
 
 export function SpreadsheetStep() {
   const slot = useProject((s) => s.spreadsheet);
@@ -44,64 +43,74 @@ export function SpreadsheetStep() {
   const matchStarted = useProject((s) => s.match.status !== "idle");
   const a = useActions();
   const nav = useProjectNav();
+  const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const choose = () => fileInput.current?.click();
 
   let body: React.ReactNode;
-  let wrap = "max-w-[820px]";
   switch (slot.status) {
     case "empty":
       body = (
         <>
-          <UploadHead {...SPREADSHEET_HEAD} />
+          <UploadHead title={TITLE} lead={LEAD} />
           <Dropzone
             illustration={<SpreadsheetIllustration />}
-            title="Drag your spreadsheet here"
+            title="Drag and drop your spreadsheet here"
+            buttonLabel="Choose spreadsheet"
             formats={["XLSX", "XLS", "CSV"]}
             accept={SPREADSHEET_ACCEPT}
             onFile={a.uploadSpreadsheet}
           />
-          <div className="df-card flex items-center gap-4 px-6 py-[18px]">
+          <div className="flex items-center gap-3.5 rounded-[14px] border border-border bg-white px-4 py-3">
             <span className="df-ok df-ok--sq">
-              <FlaskConical size={20} strokeWidth={1.7} aria-hidden />
+              <FlaskConical size={18} strokeWidth={1.7} aria-hidden />
             </span>
-            <div className="flex-1">
-              <strong className="block text-[17px] leading-6 text-navy">No file handy?</strong>
-              <span className="text-[15px] text-text-2">Try Docfit with a sample spreadsheet and a sample template.</span>
-            </div>
+            <span className="flex flex-1 flex-col">
+              <strong className="text-[15px] leading-[22px] font-semibold text-navy">No file handy?</strong>
+              <span className="text-[14px] leading-5 text-text-2">Try Docfit with a sample spreadsheet and a sample template.</span>
+            </span>
             <Button variant="secondary" onClick={a.trySample}>
               Try a sample
             </Button>
           </div>
-          <PrivacyLine>Your files stay private · Deleted 30 days after you last use them</PrivacyLine>
+          <PrivacyLine>Your files stay private</PrivacyLine>
         </>
       );
       break;
     case "reading":
       body = (
         <>
-          <UploadHead title="Reading your spreadsheet" lead="This usually takes a few seconds." />
-          <div className="w-full">
-            <ReadingCard
-              file={slot.file}
-              stages={READING_STAGES}
-              stage={slot.stage}
-              fraction={slot.fraction}
-              onCancel={a.cancelSpreadsheet}
-            />
-          </div>
+          <UploadHead title={TITLE} lead="Reading your file. This takes a few seconds." />
+          <ReadingCard
+            file={slot.file}
+            stages={READING_STAGES}
+            stage={slot.stage}
+            fraction={slot.fraction}
+            onCancel={a.cancelSpreadsheet}
+          />
         </>
       );
       break;
     case "pickSheet":
-      body = null;
-      break;
-    case "ready":
-      wrap = "max-w-[680px]";
       body = (
         <>
-          <UploadHead title="Your spreadsheet is uploaded" lead="Here's what we found. Next, add your template." />
-          <div className="flex w-full flex-col gap-5">
+          <UploadHead
+            title={TITLE}
+            lead={
+              <>
+                <strong className="font-semibold text-text">{slot.file.name}</strong> has {slot.sheets.length} sheets. Pick one.
+              </>
+            }
+          />
+          <PickSheet sheets={slot.sheets} selectedId={slot.selectedId} onSelect={a.selectSheet} onChooseAnother={choose} />
+        </>
+      );
+      break;
+    case "ready":
+      body = (
+        <>
+          <UploadHead title={TITLE} lead="Next, add your template." />
+          <div className="flex w-full flex-col gap-4">
             <FileCard
               kind="spreadsheet"
               name={slot.data.file.name}
@@ -117,7 +126,7 @@ export function SpreadsheetStep() {
     case "problem":
       body = (
         <>
-          <UploadHead {...SPREADSHEET_HEAD} />
+          <UploadHead title={TITLE} lead={LEAD} />
           <FileProblem
             copy={spreadsheetProblemCopy(slot.problem, slot.file)}
             onDropFile={a.uploadSpreadsheet}
@@ -126,7 +135,7 @@ export function SpreadsheetStep() {
               else if (slot.problem === "looksLikeTemplate") a.keepAsTemplate();
               else choose();
             }}
-            onSecondary={choose}
+            onSecondary={slot.problem === "tooLarge" ? () => router.push("/plans") : choose}
           />
         </>
       );
@@ -138,21 +147,11 @@ export function SpreadsheetStep() {
   return (
     <AppFrame>
       <AppHeader step="spreadsheet" />
-      <PageScroll fade={slot.status === "pickSheet"}>
-        {slot.status === "pickSheet" ? (
-          <PickSheet
-            file={slot.file}
-            sheets={slot.sheets}
-            selectedId={slot.selectedId}
-            onSelect={a.selectSheet}
-            onChooseAnother={choose}
-          />
-        ) : (
-          <main className={`df-wrap ${wrap}`}>{body}</main>
-        )}
+      <PageScroll>
+        <main className="df-wrap">{body}</main>
       </PageScroll>
       {slot.status === "pickSheet" ? (
-        <AppFooter primaryLabel="Use this sheet" primaryEnabled={!!slot.selectedId} onPrimary={a.useSelectedSheet} />
+        <AppFooter primaryEnabled={!!slot.selectedId} onPrimary={a.useSelectedSheet} />
       ) : (
         <AppFooter primaryEnabled={slot.status === "ready"} onPrimary={() => nav.goTo("template")} />
       )}
@@ -194,8 +193,8 @@ export function SpreadsheetStep() {
 
 export function PrivacyLine({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2.5 text-[15px] text-text-2">
-      <ShieldCheck size={16} strokeWidth={1.8} className="text-leaf" aria-hidden />
+    <div className="flex items-center justify-center gap-2 text-[13px] leading-[18px] text-text-2">
+      <ShieldCheck size={14} strokeWidth={1.8} className="text-leaf" aria-hidden />
       {children}
     </div>
   );
@@ -204,10 +203,8 @@ export function PrivacyLine({ children }: { children: React.ReactNode }) {
 function SpreadsheetFound({ sheet, onChangeHeader }: { sheet: Spreadsheet; onChangeHeader: () => void }) {
   const empty = sheet.emptyRowNumbers;
   return (
-    <div className="df-card flex flex-col gap-3.5 p-7">
-      <p className="df-label">What we found</p>
+    <div className="df-card flex flex-col gap-4 p-6">
       <ul className="df-checklist">
-        <FoundItem>File opened</FoundItem>
         <FoundItem>
           <b>{sheet.rows.length}</b> rows found
         </FoundItem>

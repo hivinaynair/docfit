@@ -15,16 +15,15 @@ export interface ProblemCopy {
   body: string;
   primary: string;
   secondary?: string;
-  showDrop: boolean;
   note?: { title: string; body: string };
 }
 
 const ICONS: Record<ProblemIcon, ReactNode> = {
-  file: <FileX size={36} strokeWidth={1.6} aria-hidden />,
-  image: <ImageIcon size={36} strokeWidth={1.6} aria-hidden />,
-  lock: <Lock size={36} strokeWidth={1.6} aria-hidden />,
-  doc: <FileText size={36} strokeWidth={1.6} aria-hidden />,
-  info: <Info size={36} strokeWidth={1.6} aria-hidden />,
+  file: <FileX size={32} strokeWidth={1.6} aria-hidden />,
+  image: <ImageIcon size={32} strokeWidth={1.6} aria-hidden />,
+  lock: <Lock size={32} strokeWidth={1.6} aria-hidden />,
+  doc: <FileText size={32} strokeWidth={1.6} aria-hidden />,
+  info: <Info size={32} strokeWidth={1.6} aria-hidden />,
 };
 
 /** Shared "file can't be used" layout (FileProblem board). */
@@ -43,7 +42,7 @@ export function FileProblem({
   return (
     <>
       <div
-        className={cn("df-card df-card--solid df-center transition-colors", over && "df-card--drag")}
+        className={cn("df-card df-card--solid df-center min-h-[320px] !shadow-none transition-colors", over && "df-card--drag")}
         role="status"
         onDragOver={(e) => {
           if (!onDropFile) return;
@@ -60,9 +59,11 @@ export function FileProblem({
         }}
       >
         <span className={`df-orb df-orb--${copy.tone}`}>{ICONS[copy.icon]}</span>
-        <strong>{copy.title}</strong>
-        <p>{copy.body}</p>
-        <div className="mt-2 flex flex-wrap justify-center gap-3">
+        <span className="flex flex-col items-center gap-1.5">
+          <strong>{copy.title}</strong>
+          <p>{copy.body}</p>
+        </span>
+        <div className="mt-1 flex flex-wrap justify-center gap-3">
           <Button variant="primary" onClick={onPrimary}>
             {copy.primary}
           </Button>
@@ -72,11 +73,10 @@ export function FileProblem({
             </Button>
           )}
         </div>
-        {copy.showDrop && <span className="text-[15px] text-text-2">or drop a different file here</span>}
       </div>
       {copy.note && (
         <div className="df-note">
-          <Info size={22} strokeWidth={1.6} className="mt-px shrink-0 text-text-2" aria-hidden />
+          <Info size={18} strokeWidth={1.7} className="mt-px shrink-0 text-text-2" aria-hidden />
           <span>
             <strong>{copy.note.title}</strong>
             {copy.note.body}

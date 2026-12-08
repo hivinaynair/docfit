@@ -50,6 +50,7 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
         }}
       />
     );
+    footer = null; // Cancel sits under the progress
   } else if (slot.status === "failed") {
     body = (
       <FailureCard
@@ -119,7 +120,7 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
   return (
     <AppFrame>
       <AppHeader step="match" />
-      <PageScroll fade={slot.status === "review"}>{body}</PageScroll>
+      <PageScroll>{body}</PageScroll>
       {footer}
     </AppFrame>
   );

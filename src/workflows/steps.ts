@@ -13,6 +13,7 @@ import { chatMessages, documents, files, issues, jobs, matches, reviewStates, sp
 import { engine } from "@/lib/server/engine";
 import { keys } from "@/lib/server/projects/keys";
 import { renderDocxBatch } from "@/lib/server/render";
+import { notifyReady } from "@/lib/server/push";
 import { getStorage } from "@/lib/server/storage";
 import { countExport } from "@/lib/server/usage";
 import { buildExportFile } from "@/lib/server/export-files";
@@ -151,6 +152,7 @@ export async function finishPrepare(jobId: string): Promise<void> {
   const db = getDb();
   await db.update(reviewStates).set({ preparedAt: new Date() }).where(eq(reviewStates.projectId, job.projectId));
   await db.update(jobs).set({ status: "done", progress: job.total }).where(eq(jobs.id, jobId));
+  await notifyReady(job.projectId, job.total);
 }
 
 /** Refill: documents whose stored render is older than their content. */

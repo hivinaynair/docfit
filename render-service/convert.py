@@ -92,3 +92,68 @@ def convert_batch(files: list[tuple[str, bytes]], soffice: str = "soffice") -> l
         return results
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _soffice_to_docx(data: bytes, ext: str, soffice: str, infilter: str | None = None) -> bytes:
+    work = tempfile.mkdtemp(prefix="docfit-todocx-")
+    profile = f"file:///tmp/lo-{uuid.uuid4().hex}"
+    try:
+        src = os.path.join(work, f"in.{ext}")
+        with open(src, "wb") as f:
+            f.write(data)
+        out = os.path.join(work, "out")
+        os.mkdir(out)
+        args = [soffice, f"-env:UserInstallation={profile}", "--headless", "--norestore", "--nolockcheck"]
+        if infilter:
+            args.append(f"--infilter={infilter}")
+        args += ["--convert-to", "docx:MS Word 2007 XML", "--outdir", out, src]
+        proc = subprocess.run(args, capture_output=True, timeout=CONVERT_TIMEOUT_SECONDS)
+        path = os.path.join(out, "in.docx")
+        if not os.path.exists(path):
+            raise RenderError(422, "Could not convert the file: " + proc.stderr.decode("utf-8", "replace")[-300:])
+        with open(path, "rb") as f:
+            return f.read()
+    finally:
+        shutil.rmtree(profile[len("file://") :], ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _pdf_to_docx(data: bytes) -> bytes:
+    # pdf2docx rebuilds real paragraphs and tables (LibreOffice's PDF import makes floating text boxes).
+    from pdf2docx import Converter  # type: ignore
+
+    work = tempfile.mkdtemp(prefix="docfit-pdf-")
+    try:
+        src, dst = os.path.join(work, "in.pdf"), os.path.join(work, "out.docx")
+        with open(src, "wb") as f:
+            f.write(data)
+        cv = Converter(src)
+        try:
+            cv.convert(dst, multi_processing=False)
+        finally:
+            cv.close()
+        with open(dst, "rb") as f:
+            return f.read()
+    except RenderError:
+        raise
+    except Exception as e:  # encrypted, damaged, or nothing pdf2docx can parse
+        raise RenderError(422, f"Could not convert the PDF: {e}"[:300])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def to_docx(name: str, data: bytes, soffice: str = "soffice") -> dict:
+    """Turn an older Word file (.doc) or a PDF into a .docx template. Returns {"name", "docx" (base64)}."""
+    if not data:
+        raise RenderError(400, "No file")
+    if len(data) > MAX_FILE_BYTES:
+        raise RenderError(413, f"{name} is too large")
+    if data.startswith(b"%PDF"):
+        docx = _pdf_to_docx(data)
+    elif data.startswith(b"\xd0\xcf\x11\xe0"):  # OLE compound file: .doc
+        docx = _soffice_to_docx(data, "doc", soffice)
+    elif data.lstrip()[:5].lower() == b"{\\rtf":
+        docx = _soffice_to_docx(data, "rtf", soffice)
+    else:
+        raise RenderError(400, f"{name} is not a .doc or PDF file")
+    return {"name": name, "docx": base64.b64encode(docx).decode("ascii")}

@@ -13,7 +13,7 @@ import {
 
 type Target = "spreadsheet" | "template";
 
-/** ReplaceConfirm / TplReplaceConfirm boards. Warns when matches will be lost. */
+/** Replace spreadsheet / template board. Warns when matches will be lost. */
 export function ReplaceDialog({
   open,
   target,
@@ -32,26 +32,28 @@ export function ReplaceDialog({
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
-        <div className="df-tile df-tile--check">
+        <div className="df-tile df-tile--attention">
           <TriangleAlert size={18} strokeWidth={1.8} aria-hidden />
         </div>
         <div className="flex flex-col gap-2">
           <AlertDialogTitle>Replace your {target}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Replace <strong className="font-semibold text-text">{fileName}</strong>?
+            <strong className="font-semibold text-text">{fileName}</strong> will be swapped for the file you choose.
             {resetsMatches && <> You&apos;ll need to check the matches again.</>}
           </AlertDialogDescription>
         </div>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep current {target}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>Replace {target}</AlertDialogAction>
+          <AlertDialogCancel>Keep current</AlertDialogCancel>
+          <AlertDialogAction variant="dark" onClick={onConfirm}>
+            Replace
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
 }
 
-/** DeleteConfirm / TplDeleteConfirm boards. */
+/** Remove spreadsheet / template board. */
 export function RemoveDialog({
   open,
   target,
@@ -78,9 +80,9 @@ export function RemoveDialog({
           </AlertDialogDescription>
         </div>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep {target}</AlertDialogCancel>
+          <AlertDialogCancel>Keep</AlertDialogCancel>
           <AlertDialogAction variant="dark" onClick={onConfirm}>
-            Remove {target}
+            Remove
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

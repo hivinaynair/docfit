@@ -243,3 +243,20 @@ export const exportCounts = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.period] })]
 );
 
+
+/** Browsers that asked to be told when a project's documents are ready. Used once, then removed. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("push_subscriptions_project_endpoint_idx").on(t.projectId, t.endpoint)]
+);

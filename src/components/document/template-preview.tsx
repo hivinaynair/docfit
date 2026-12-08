@@ -6,13 +6,22 @@ import { PdfCanvas, usePdfPage } from "@/components/document/pdf-page";
 import { IconButton } from "@/components/ui/button";
 import type { Place } from "@/lib/project/types";
 
-const WIDTH = 306;
 
 /**
  * The uploaded template itself (rendered to PDF on the server), with the
  * labels of the places to fill marked where they can be found on the page.
  */
-export function TemplatePreview({ url, places, pageCount }: { url: string; places: Place[]; pageCount: number }) {
+export function TemplatePreview({
+  url,
+  places,
+  pageCount,
+  width: WIDTH = 306,
+}: {
+  url: string;
+  places: Place[];
+  pageCount: number;
+  width?: number;
+}) {
   const [index, setIndex] = useState(0);
   const { page, text, aspect, failed } = usePdfPage(url, index);
   const height = WIDTH * aspect;

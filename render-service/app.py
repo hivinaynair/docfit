@@ -4,6 +4,9 @@ Docfit render service on Modal: .docx → PDF with LibreOffice.
   POST /   multipart/form-data, one or more parts named "files" (.docx)
            Authorization: Bearer <Vercel OIDC token of the docfit project>
   → 200 {"results": [{"name", "pdf": base64, "pageCount"}]}   (input order)
+
+  POST /?to=docx   one part named "files": an older Word file (.doc) or a PDF
+  → 200 {"results": [{"name", "docx": base64}]}   (to use it as a template)
   → 401 for any other caller (see auth.py)
 
 URL:     https://<modal-workspace>--docfit-render-convert.modal.run
@@ -27,7 +30,7 @@ image = (
         "fonts-crosextra-carlito",  # metric-compatible Calibri
         "fonts-crosextra-caladea",  # metric-compatible Cambria
     )
-    .pip_install("fastapi[standard]", "pypdf", "pyjwt[crypto]>=2.15")
+    .pip_install("fastapi[standard]", "pypdf", "pyjwt[crypto]>=2.15", "pdf2docx==0.5.13")
     .add_local_file(Path(__file__).parent / "convert.py", "/root/convert.py")
     .add_local_file(Path(__file__).parent / "auth.py", "/root/auth.py")
 )
@@ -51,7 +54,7 @@ async def convert(request: Request):
     from fastapi.responses import JSONResponse
 
     from auth import verify_vercel_oidc
-    from convert import MAX_REQUEST_BYTES, RenderError, convert_batch
+    from convert import MAX_REQUEST_BYTES, RenderError, convert_batch, to_docx
 
     try:
         # Fetching Vercel's keys is blocking I/O (cached after the first call).
@@ -64,7 +67,12 @@ async def convert(request: Request):
         for part in form.getlist("files"):
             if hasattr(part, "read"):
                 files.append((part.filename or "document.docx", await part.read()))
-        results = await run_in_threadpool(convert_batch, files)
+        if request.query_params.get("to") == "docx":
+            if len(files) != 1:
+                raise RenderError(400, "Send one file to convert")
+            results = [await run_in_threadpool(to_docx, *files[0])]
+        else:
+            results = await run_in_threadpool(convert_batch, files)
         return JSONResponse({"results": results})
     except RenderError as e:
         return JSONResponse({"error": e.message}, status_code=e.status)

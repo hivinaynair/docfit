@@ -1,11 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
-import Link from "next/link";
 import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
   History,
-  LayoutGrid,
   Redo2,
   Search,
   Undo2,
@@ -13,6 +11,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type { StepId } from "@/lib/project/types";
+import { AppBar } from "./app-bar";
 import { AppFrame } from "./app-frame";
 import { StepBar } from "./step-bar";
 
@@ -42,42 +41,8 @@ export function StepSkeleton({ step }: { step: StepId }) {
     >
       <AppFrame>
         <div className="flex shrink-0 flex-col">
-          <header className="box-border flex h-[68px] items-center gap-3 border-b border-border bg-white px-8">
-            <Link
-              href="/projects"
-              className="flex items-center gap-3 rounded-sm no-underline"
-              aria-label="Docfit home"
-            >
-              <span className="df-logo" aria-hidden />
-              <strong className="text-[18px] leading-[26px] font-bold tracking-[-0.01em] text-navy">
-                Docfit
-              </strong>
-            </Link>
-            <span aria-hidden className="mx-1 h-[22px] w-px bg-border" />
-            <nav
-              aria-label="Breadcrumb"
-              className="flex min-w-0 items-center gap-2 text-[14px] leading-5"
-            >
-              <Link
-                href="/projects"
-                className="-ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 font-medium text-text-2 no-underline hover:bg-cloud hover:text-navy"
-              >
-                <LayoutGrid size={15} strokeWidth={2} aria-hidden />
-                All projects
-              </Link>
-              <ChevronRight
-                size={14}
-                strokeWidth={2}
-                className="shrink-0 text-text-muted"
-                aria-hidden
-              />
-              <Skel className="h-4 w-40" />
-            </nav>
-            <span className="flex-1" />
-            {step === "review" && <ReviewTools />}
-            <Skel className="size-10 !rounded-full" />
-          </header>
-          <StepBar current={step} />
+          <AppBar account={<Skel className="size-8 !rounded-full" />} />
+          {step !== "review" && step !== "export" && <StepBar current={step} />}
         </div>
         <div className="df-dots relative min-h-0 flex-1 overflow-hidden">
           {BODIES[step]}
@@ -88,139 +53,122 @@ export function StepSkeleton({ step }: { step: StepId }) {
   );
 }
 
-/** Main button widths per step (the real labels: Continue, Looks good, continue, Download). */
+/** Main button widths per step (the real labels: Continue, Looks good, continue, Export). */
 const PRIMARY_W: Record<StepId, number> = {
-  spreadsheet: 108,
-  template: 108,
-  match: 217,
-  review: 132,
-  export: 132,
+  spreadsheet: 120,
+  template: 120,
+  match: 190,
+  review: 110,
+  export: 110,
 };
 
-/** Footer as the step has it: "Previous" from step 2 on, the match counts on Match, and the main button. */
+/** Footer as the step has it: undo/redo on Review, the counts on Match, then Back and the main button. */
 function FooterSkeleton({ step }: { step: StepId }) {
+  const review = step === "review" || step === "export";
   return (
     <footer
       aria-hidden
-      className="box-border flex h-[88px] shrink-0 items-center justify-between gap-4 border-t border-border bg-white px-8"
+      className="box-border flex h-16 shrink-0 items-center justify-between gap-4 border-t border-border bg-white px-6"
     >
-      {step === "match" ? (
+      {review ? (
+        <ReviewTools />
+      ) : step === "match" ? (
         <span className="flex items-center gap-5">
-          <Skel className="h-4 w-[100px]" />
           <Skel className="h-4 w-[88px]" />
+          <Skel className="h-4 w-[72px]" />
         </span>
       ) : (
         <span />
       )}
       <div className="flex items-center gap-3">
-        {step !== "spreadsheet" && (
-          <Skel className="h-12 w-[124px] !rounded-[14px]" />
-        )}
-        <Skel
-          className="h-12 !rounded-[14px]"
-          style={{ width: PRIMARY_W[step] }}
-        />
+        {review && <Skel className="h-4 w-[92px]" />}
+        {step !== "spreadsheet" && <Skel className="h-12 w-[92px] !rounded-[14px]" />}
+        <Skel className="h-12 !rounded-[14px]" style={{ width: PRIMARY_W[step] }} />
       </div>
     </footer>
   );
 }
 
-/** Undo, redo and history (inactive until the project loads), then where "Saved" goes. */
+/** Undo, redo and history, inactive until the project loads. */
 function ReviewTools() {
   return (
-    <>
+    <span className="flex flex-1 items-center gap-1">
       {[Undo2, Redo2, History].map((Icon, i) => (
-        <span
-          key={i}
-          aria-hidden
-          className="inline-flex size-10 items-center justify-center text-text-disabled"
-        >
-          <Icon size={20} strokeWidth={1.8} />
+        <span key={i} aria-hidden className="inline-flex size-9 items-center justify-center text-text-disabled">
+          <Icon size={18} strokeWidth={1.8} />
         </span>
       ))}
-      <span aria-hidden className="mx-1 h-[22px] w-px bg-border" />
-      <Skel className="h-4 w-[74px]" />
-    </>
+    </span>
+  );
+}
+
+/** Same box as .df-head: a 30px title line, gap, a 20px lead line. */
+function HeadSkeleton({ title, lead }: { title: number; lead: number }) {
+  return (
+    <div className="flex w-full flex-col gap-1.5">
+      <span className="flex h-[30px] items-center">
+        <Skel className="h-6" style={{ width: title }} />
+      </span>
+      <span className="flex h-5 items-center">
+        <Skel className="h-3.5 max-w-full" style={{ width: lead }} />
+      </span>
+    </div>
   );
 }
 
 function UploadBody({ sample = false }: { sample?: boolean }) {
   return (
-    <div className="df-wrap max-w-[820px]">
-      {/* Same box as .df-head: 40px title line, gap, one 26px lead line. */}
-      <div className="flex w-full flex-col items-center gap-2.5">
-        <span className="flex h-10 items-center">
-          <Skel className="h-8 w-[360px]" />
+    <div className="df-wrap">
+      <HeadSkeleton title={170} lead={440} />
+      <div className="df-skel--card flex min-h-[320px] w-full flex-col items-center justify-center gap-[18px]">
+        <Skel className="h-[87px] w-[110px] !rounded-2xl" />
+        <span className="flex flex-col items-center gap-2">
+          <Skel className="h-5 w-64" />
+          <Skel className="h-3.5 w-44" />
         </span>
-        <span className="flex h-[26px] w-full items-center justify-center">
-          <Skel className="h-[18px] w-[540px] max-w-full" />
-        </span>
-      </div>
-      <div className="df-skel--card flex min-h-[374px] w-full flex-col items-center justify-center gap-4">
-        <Skel className="size-16 !rounded-2xl" />
-        <Skel className="h-6 w-72" />
-        <Skel className="h-4 w-48" />
-        <Skel className="mt-2 h-11 w-36 !rounded-[12px]" />
+        <Skel className="h-12 w-40 !rounded-[14px]" />
       </div>
       {sample && (
-        <div className="df-skel--card flex h-[86px] w-full items-center gap-4 px-6">
-          <Skel className="size-10 !rounded-xl" />
+        <div className="df-skel--card flex h-[66px] w-full items-center gap-4 px-4">
+          <Skel className="size-9 !rounded-xl" />
           <span className="flex flex-1 flex-col gap-2">
-            <Skel className="h-4 w-36" />
-            <Skel className="h-3.5 w-[380px] max-w-full" />
+            <Skel className="h-3.5 w-36" />
+            <Skel className="h-3 w-[300px] max-w-full" />
           </span>
-          <Skel className="h-12 w-[124px] !rounded-[12px]" />
+          <Skel className="h-10 w-[110px] !rounded-[12px]" />
         </div>
       )}
+      <span className="flex justify-center">
+        <Skel className="h-3.5 w-36" />
+      </span>
     </div>
   );
 }
 
-const MATCH_GRID =
-  "grid grid-cols-[minmax(0,1fr)_32px_minmax(0,1.4fr)_40px] gap-3";
+const MATCH_GRID = "grid grid-cols-[minmax(0,1fr)_24px_minmax(0,1.4fr)_32px] gap-3";
 
-/** Same box as the "Review what we found" table: heading, table header, rows of place ← column. */
+/** Same box as the match table: heading, table header, rows of place ← column. */
 function MatchBody() {
-  const labels = [128, 152, 176, 120, 96, 84, 116, 140];
+  const labels = [128, 112, 96, 64, 56, 84, 116, 120];
   return (
-    <div className="mx-auto box-border flex max-w-[1000px] flex-col gap-6 px-8 pt-12 pb-16">
-      <div className="flex flex-col items-center gap-2">
-        <span className="flex h-10 items-center">
-          <Skel className="h-8 w-[334px]" />
-        </span>
-        <span className="flex h-[26px] w-full items-center justify-center">
-          <Skel className="h-[18px] w-[640px] max-w-full" />
-        </span>
-      </div>
-      <div className="flex flex-col rounded-xl border border-border bg-white shadow-xs">
-        <div
-          className={`${MATCH_GRID} border-b border-border px-5 py-3 text-[13px] leading-[18px] font-semibold text-text-2`}
-        >
-          <span>From your template</span>
+    <div className="df-wrap !max-w-[880px]">
+      <HeadSkeleton title={150} lead={420} />
+      <div className="df-card flex flex-col overflow-hidden">
+        <div className={`${MATCH_GRID} border-b border-border px-5 py-3 text-[13px] leading-[18px] text-text-muted`}>
+          <span>In your template</span>
           <span />
           <span>From your spreadsheet</span>
           <span />
         </div>
         {labels.map((w, i) => (
-          <div
-            key={i}
-            className={`${MATCH_GRID} items-center border-b border-border px-5 py-3`}
-          >
-            <span className="flex min-w-0 items-center gap-3">
-              <Skel className="size-6 shrink-0 !rounded-full" />
-              <Skel className="h-3.5" style={{ width: w }} />
-            </span>
-            <ArrowLeft
-              size={18}
-              strokeWidth={1.8}
-              className="text-text-disabled"
-              aria-hidden
-            />
-            <span className="box-border flex h-10 items-center rounded-[10px] border border-border-input bg-white px-3">
-              <Skel className="h-3.5" style={{ width: w * 0.9 }} />
+          <div key={i} className={`${MATCH_GRID} min-h-12 items-center border-b border-border px-5 py-1.5 last:border-b-0`}>
+            <Skel className="h-3.5" style={{ width: w }} />
+            <ArrowLeft size={16} strokeWidth={1.8} className="text-text-disabled" aria-hidden />
+            <span className="box-border flex h-9 items-center rounded-[10px] border border-border-input bg-white px-3">
+              <Skel className="h-3" style={{ width: w * 0.9 }} />
             </span>
             <span className="flex justify-center">
-              <Skel className="size-5 !rounded-md" />
+              <Skel className="size-4 !rounded-md" />
             </span>
           </div>
         ))}
@@ -265,9 +213,9 @@ function ReviewBody() {
         </div>
       </div>
       <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex shrink-0 justify-center px-6 pt-5 pb-4">
-          <div className="box-border flex w-[540px] max-w-full items-center gap-3.5 rounded-xl border border-border bg-white px-3.5 py-3 shadow-xs">
-            <Skel className="size-8 shrink-0 !rounded-full" />
+        <div className="flex shrink-0 justify-center px-6 pt-3 pb-3">
+          <div className="box-border flex w-[520px] max-w-full items-center gap-3.5 rounded-xl border border-border bg-white px-3 py-2.5 shadow-xs">
+            <Skel className="size-6 shrink-0 !rounded-full" />
             <Skel className="h-4 w-[220px]" />
             <span className="flex-1" />
             <span className="flex items-center gap-3">
@@ -320,7 +268,7 @@ function ReviewBody() {
             <ZoomIn size={16} strokeWidth={2} />
           </span>
         </div>
-        <Skel className="absolute right-6 bottom-5 h-[52px] w-[118px] !rounded-full" />
+        <Skel className="absolute right-6 bottom-5 h-11 w-[104px] !rounded-full" />
       </div>
     </div>
   );

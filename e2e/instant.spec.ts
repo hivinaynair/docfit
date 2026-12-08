@@ -4,7 +4,7 @@ import { FAKE_COOKIE, addSpreadsheet, deleteProject, newProject, signIn } from "
 
 /*
  * Each test holds back request-time server content with instant() and checks
- * what is on screen immediately: the real frame (logo, breadcrumb, step bar)
+ * what is on screen immediately: the real frame (logo, step bar)
  * and a skeleton for the data, never a blank page. After the lock is released
  * the real content must replace the skeleton.
  */
@@ -43,10 +43,9 @@ test("project step: frame, step bar and skeleton on first load", async ({ page, 
     page,
     async () => {
       await page.goto(`/p/${projectId}/spreadsheet`);
-      await expect(page.getByRole("link", { name: "Docfit home" })).toBeVisible();
-      await expect(page.getByRole("link", { name: "All projects" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Docfit: all projects" })).toBeVisible();
       await expect(page.getByTestId("step-skeleton")).toBeVisible();
-      await expect(page.getByTestId("step-current")).toHaveText(/Upload spreadsheet/);
+      await expect(page.getByTestId("step-current")).toHaveText(/Add spreadsheet/);
     },
     { baseURL }
   );
@@ -80,7 +79,8 @@ test("no stale data: a change made elsewhere shows when you come back", async ({
   await page.getByRole("link", { name: "All projects" }).click();
   await expect(page.getByTestId("project-row").filter({ hasText: name })).toBeVisible();
   await page.getByTestId("project-row").filter({ hasText: name }).getByRole("link").first().click();
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByText(name)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/p/${projectId}/spreadsheet$`));
+  await expect(page.getByRole("heading", { name: "Add spreadsheet" })).toBeVisible();
 });
 
 test("steps can't be skipped: an unfinished project opens at its first step", async ({ page }) => {
@@ -94,7 +94,7 @@ test("a later step opened directly stays open (no bounce back to step 1 while th
   try {
     await addSpreadsheet(request, id, "samples/spreadsheets/class10_students.xlsx");
     await page.goto(`/p/${id}/template`);
-    await expect(page.getByRole("heading", { name: "Add your template" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Add template" })).toBeVisible();
     await page.waitForTimeout(1000); // a wrong redirect would happen right after hydration
     await expect(page).toHaveURL(new RegExp(`/p/${id}/template$`));
   } finally {

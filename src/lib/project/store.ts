@@ -216,6 +216,8 @@ export interface ProjectActions {
   sendAi(text: string): Promise<void>;
   undo(): void;
   redo(): void;
+  /** Send any grouped edits now and wait until every save has finished. False if one failed. */
+  saveDraft(): Promise<boolean>;
 
   // Step 5
   openExport(): void;
@@ -946,6 +948,12 @@ export function createProjectStore(
             ai: { ...after.ai, busy: false, messages: after.ai.messages.map((m) => (m.id === pending.id ? answer : m)) },
           },
         });
+      },
+      saveDraft: async () => {
+        flushPending();
+        const t0 = Date.now();
+        while (get().sync.saving > 0 && Date.now() - t0 < 30_000) await new Promise((r) => setTimeout(r, 150));
+        return get().sync.saving === 0 && !get().sync.failed;
       },
       undo: () => {
         flushPending();

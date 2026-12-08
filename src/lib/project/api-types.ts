@@ -72,6 +72,8 @@ export interface ProjectListItem {
   documentCount: number;
   hasSpreadsheet: boolean;
   hasTemplate: boolean;
+  /** True once any export of it has finished; documents without one are a draft. */
+  exported?: boolean;
   /** Date (ISO) after which the project is deleted if not used. */
   deleteAfter: string;
 }

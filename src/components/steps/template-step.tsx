@@ -22,10 +22,8 @@ import { PrivacyLine, UploadHead } from "./spreadsheet-step";
 
 const READING_STAGES = ["File opened", "Reading the layout", "Finding places to fill", "Saving fonts and spacing"];
 
-export const TEMPLATE_HEAD = {
-  title: "Add your template",
-  lead: "Upload the Word document you want filled in, like a certificate or a letter.",
-};
+const TITLE = "Add template";
+const LEAD = "Add the template your documents should follow.";
 
 export function TemplateStep() {
   const slot = useProject((s) => s.template);
@@ -37,53 +35,49 @@ export function TemplateStep() {
   const choose = () => fileInput.current?.click();
 
   let body: React.ReactNode;
-  let wrap = "max-w-[820px]";
+  let wrap = "";
   switch (slot.status) {
     case "empty":
       body = (
         <>
-          <UploadHead {...TEMPLATE_HEAD} />
+          <UploadHead title={TITLE} lead={LEAD} />
           <Dropzone
             illustration={<TemplateIllustration />}
             title="Drop your template here"
-            formats={["DOCX"]}
+            buttonLabel="Choose template"
+            formats={["DOCX", "DOC", "PDF"]}
             accept={TEMPLATE_ACCEPT}
             onFile={a.uploadTemplate}
           />
-          <PrivacyLine>Your layout, fonts and spacing stay exactly as they are</PrivacyLine>
+          <PrivacyLine>Your layout stays as it is</PrivacyLine>
         </>
       );
       break;
     case "reading":
       body = (
         <>
-          <UploadHead title="Reading your template" lead="This usually takes a few seconds." />
-          <div className="w-full">
-            <ReadingCard
-              file={slot.file}
-              stages={READING_STAGES}
-              stage={slot.stage}
-              fraction={slot.fraction}
-              onCancel={a.cancelTemplate}
-            />
-          </div>
+          <UploadHead title={TITLE} lead="Reading your file. This takes a few seconds." />
+          <ReadingCard
+            file={slot.file}
+            stages={READING_STAGES}
+            stage={slot.stage}
+            fraction={slot.fraction}
+            onCancel={a.cancelTemplate}
+          />
         </>
       );
       break;
     case "ready":
-      wrap = "max-w-[1000px]";
+      wrap = "!max-w-[880px]";
       body =
         slot.data.places.length > 0 ? (
           <>
-            <UploadHead
-              title="Your template is uploaded"
-              lead="Here's what we found. Next, we match your spreadsheet to it."
-            />
+            <UploadHead title={TITLE} lead="Next, we match your spreadsheet to it." />
             <TemplateSummary template={slot.data} onDelete={() => a.openDialog({ kind: "remove", target: "template" })} onReplace={() => a.openDialog({ kind: "replace", target: "template" })} />
           </>
         ) : (
           <>
-            <UploadHead title="We couldn't find places to fill" lead="Add a different template to continue." />
+            <UploadHead title={TITLE} lead="We couldn't find places to fill. Add a different template to continue." />
             <TemplateSummary template={slot.data} onDelete={() => a.openDialog({ kind: "remove", target: "template" })} onReplace={choose} />
           </>
         );
@@ -91,7 +85,7 @@ export function TemplateStep() {
     case "problem":
       body = (
         <>
-          <UploadHead {...TEMPLATE_HEAD} />
+          <UploadHead title={TITLE} lead={LEAD} />
           <FileProblem
             copy={templateProblemCopy(slot.problem, slot.file)}
             onDropFile={a.uploadTemplate}
@@ -163,12 +157,12 @@ function TemplateSummary({
 }) {
   const n = template.places.length;
   return (
-    <div className="flex w-full items-stretch gap-6">
-      <div className="df-glow box-border flex min-h-[560px] flex-[0_0_440px] flex-col items-center justify-center py-7">
+    <div className="flex w-full items-stretch gap-5">
+      <div className="df-glow box-border flex min-h-[460px] flex-[0_0_360px] flex-col items-center justify-center !rounded-2xl py-5">
         {template.previewUrl ? (
-          <TemplatePreview url={template.previewUrl} places={template.places} pageCount={template.pageCount} />
+          <TemplatePreview url={template.previewUrl} places={template.places} pageCount={template.pageCount} width={270} />
         ) : n > 0 ? (
-          <ScaledPage scale={306 / 540} className="shadow-[0_10px_30px_rgba(20,33,61,.12)]">
+          <ScaledPage scale={270 / 540} className="shadow-[0_10px_30px_rgba(20,33,61,.12)]">
             <HallTicket
               values={null}
               places={template.places.map((p) => p.id)}
@@ -180,38 +174,23 @@ function TemplateSummary({
           <NoPlacesPage />
         )}
       </div>
-      <div className="flex min-w-0 flex-[1_1_0] flex-col gap-5">
+      <div className="flex min-w-0 flex-[1_1_0] flex-col gap-4">
         <FileCard
           kind="template"
           name={template.file.name}
-          meta={`${formatSize(template.file.size)} · ${template.pageCount} page · ${template.pageSize}`}
+          meta={`${formatSize(template.file.size)} · ${template.pageCount} ${template.pageCount === 1 ? "page" : "pages"} · ${template.pageSize}`}
           onDelete={onDelete}
           onReplace={onReplace}
         />
-        <div className="df-card flex flex-1 flex-col gap-4 p-7">
-          <p className="df-label">What we found</p>
+        <div className="df-card flex flex-1 flex-col gap-4 p-6">
           {n > 0 ? (
-            <>
-              <ul className="df-checklist">
-                <FoundItem>File opened</FoundItem>
-                <FoundItem>Layout, fonts and spacing saved</FoundItem>
-                <FoundItem>
-                  <b>{n}</b> places to fill found
-                </FoundItem>
-              </ul>
-              <ul className="m-0 mt-1 flex list-none flex-wrap gap-2 p-0" aria-label="Places to fill">
-                {template.places.map((p) => (
-                  <li key={p.id} className="df-pill">
-                    {p.label}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <ul className="df-checklist">
+              <FoundItem>
+                <b>{n}</b> {n === 1 ? "place" : "places"} to fill found
+              </FoundItem>
+            </ul>
           ) : (
             <>
-              <ul className="df-checklist">
-                <FoundItem>File opened</FoundItem>
-              </ul>
               <div className="df-warnbar">
                 <span className="df-warnbar__dot" aria-hidden>
                   !
@@ -220,7 +199,7 @@ function TemplateSummary({
                   <b>0</b> places to fill found
                 </span>
               </div>
-              <p className="m-0 text-[16px] leading-6 text-text-2">
+              <p className="m-0 text-[14px] leading-5 text-text-2">
                 We couldn&apos;t find any fields or placeholders in this document where your spreadsheet can be added. Add a
                 different template to continue.
               </p>

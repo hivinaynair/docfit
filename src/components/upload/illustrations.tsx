@@ -2,7 +2,7 @@
 
 export function SpreadsheetIllustration() {
   return (
-    <svg width="132" height="104" viewBox="0 0 132 104" fill="none" aria-hidden>
+    <svg width="110" height="87" viewBox="0 0 132 104" fill="none" aria-hidden>
       <rect x="10" y="14" width="76" height="76" rx="10" transform="rotate(-8 48 52)" fill="#e9eef6" />
       <rect x="24" y="8" width="82" height="76" rx="10" fill="#fff" stroke="#e6ebf2" strokeWidth="1.5" />
       <rect x="34" y="20" width="18" height="6" rx="3" fill="#14213d" />
@@ -26,7 +26,7 @@ export function SpreadsheetIllustration() {
 
 export function TemplateIllustration() {
   return (
-    <svg width="132" height="104" viewBox="0 0 132 104" fill="none" aria-hidden>
+    <svg width="110" height="87" viewBox="0 0 132 104" fill="none" aria-hidden>
       <rect x="22" y="14" width="62" height="76" rx="10" transform="rotate(-8 53 52)" fill="#e9eef6" />
       <rect x="36" y="6" width="62" height="80" rx="10" fill="#fff" stroke="#e6ebf2" strokeWidth="1.5" />
       <rect x="48" y="18" width="38" height="5" rx="2.5" fill="#14213d" />

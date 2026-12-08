@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileText, Trash2 } from "lucide-react";
+import { Check, FileText, Trash2 } from "lucide-react";
 import { AccountMenu } from "@/components/shell/account-menu";
 import {
   AlertDialog,
@@ -22,7 +22,10 @@ import type { ProjectListItem } from "@/lib/project/api-types";
 const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 function status(p: ProjectListItem) {
-  if (p.documentCount > 0) return `${p.documentCount} ${p.documentCount === 1 ? "document" : "documents"}`;
+  if (p.documentCount > 0) {
+    const docs = `${p.documentCount} ${p.documentCount === 1 ? "document" : "documents"}`;
+    return p.exported ? docs : `Draft · ${docs}`;
+  }
   if (p.hasSpreadsheet && p.hasTemplate) return "Files added";
   if (p.hasSpreadsheet || p.hasTemplate) return "1 of 2 files added";
   return "Not started";
@@ -39,7 +42,7 @@ export function ProjectsScreen({
   preview?: boolean;
 }) {
   return (
-    <ProjectsFrame account={<AccountMenu user={user} />}>
+    <ProjectsFrame account={<AccountMenu user={user} size="sm" />}>
       <ProjectList projects={projects} preview={preview} />
     </ProjectsFrame>
   );
@@ -54,6 +57,7 @@ export function ProjectList({ projects, preview = false }: { projects: ProjectLi
   const [confirm, setConfirm] = useState<ProjectListItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const saved = useSavedNotice();
 
   const remove = async (p: ProjectListItem) => {
     setBusy(true);
@@ -116,6 +120,16 @@ export function ProjectList({ projects, preview = false }: { projects: ProjectLi
           ))}
         </ul>
       )}
+      {saved && (
+        <div role="status" className="pointer-events-none fixed bottom-10 left-1/2 z-40 -translate-x-1/2">
+          <span className="df-toast">
+            <span className="df-tile df-tile--success">
+              <Check size={14} strokeWidth={3} aria-hidden />
+            </span>
+            Saved as a draft. Pick up where you left off any time.
+          </span>
+        </div>
+      )}
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && !busy && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -140,4 +154,25 @@ export function ProjectList({ projects, preview = false }: { projects: ProjectLi
       </AlertDialog>
     </>
   );
+}
+
+/** After "Save as draft" the review step sends people here with ?saved=draft: confirm it once, then tidy the URL. */
+function useSavedNotice() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("saved") !== "draft") return;
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const show = setTimeout(() => {
+      url.searchParams.delete("saved");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      setShown(true);
+      hide = setTimeout(() => setShown(false), 5000);
+    }, 0);
+    return () => {
+      clearTimeout(show);
+      clearTimeout(hide);
+    };
+  }, []);
+  return shown;
 }

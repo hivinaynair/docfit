@@ -3,8 +3,8 @@ import type { FileMeta, SpreadsheetProblem, TemplateProblem } from "./types";
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export const SPREADSHEET_EXTS = ["xlsx", "xls", "csv"];
-export const TEMPLATE_EXTS = ["docx"];
-const OTHER_DOCUMENT_EXTS = ["doc", "dotx", "pdf", "pages", "odt", "rtf", "txt"];
+export const TEMPLATE_EXTS = ["docx", "doc", "pdf"];
+const OTHER_DOCUMENT_EXTS = ["dotx", "pages", "odt", "rtf", "txt"];
 const IMAGE_EXTS = ["jpg", "jpeg", "png", "heic", "heif", "webp", "gif", "tif", "tiff", "bmp"];
 
 export function extOf(name: string): string {
@@ -65,13 +65,14 @@ export function checkSpreadsheetFile(file: FileMeta): SpreadsheetProblem | null 
   if (SPREADSHEET_EXTS.includes(file.ext)) {
     return file.size > MAX_FILE_BYTES ? "tooLarge" : null;
   }
-  if (file.ext === "docx") return "looksLikeTemplate";
+  if (TEMPLATE_EXTS.includes(file.ext)) return "looksLikeTemplate";
   return "wrongType";
 }
 
 /**
- * Checks a file dropped on step 2. v1 accepts Word .docx only; PDFs, .doc,
- * Pages files and pictures are refused with how to save the file as .docx.
+ * Checks a file dropped on step 2. Word (.docx, .doc) and PDF are accepted
+ * (.doc and PDF are turned into .docx on the server); Pages files and
+ * pictures are refused with how to save the file as .docx.
  */
 export function checkTemplateFile(file: FileMeta): TemplateProblem | null {
   if (TEMPLATE_EXTS.includes(file.ext)) {
@@ -84,4 +85,4 @@ export function checkTemplateFile(file: FileMeta): TemplateProblem | null {
 }
 
 export const SPREADSHEET_ACCEPT = ".xlsx,.xls,.csv";
-export const TEMPLATE_ACCEPT = ".docx";
+export const TEMPLATE_ACCEPT = ".docx,.doc,.pdf";

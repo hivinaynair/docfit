@@ -22,12 +22,19 @@ export async function signOut() {
 }
 
 /** Avatar in the header: who's signed in, Projects and Sign out. */
-export function AccountMenu({ user }: { user: { name: string; initials: string; email?: string; image?: string | null } }) {
+export function AccountMenu({
+  user,
+  size = "md",
+}: {
+  user: { name: string; initials: string; email?: string; image?: string | null };
+  /** sm: the 32px avatar in the app header. */
+  size?: "sm" | "md";
+}) {
   const [busy, setBusy] = useState(false);
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className="df-avatar cursor-pointer overflow-hidden p-0" aria-label={`Your account: ${user.name}`}>
+        <button type="button" className={`df-avatar cursor-pointer overflow-hidden p-0 ${size === "sm" ? "!size-8 !text-[12px]" : ""}`} aria-label={`Your account: ${user.name}`}>
           {user.image ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={user.image} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />

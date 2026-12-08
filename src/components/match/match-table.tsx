@@ -20,23 +20,23 @@ import { useActions, useProject } from "@/lib/project/context";
 import { columnName, matchStatus, sourceLabel } from "@/lib/project/derive";
 import type { Column, Match, Place } from "@/lib/project/types";
 
-const GRID = "grid grid-cols-[minmax(0,1fr)_32px_minmax(0,1.4fr)_40px] gap-3";
+const GRID = "grid grid-cols-[minmax(0,1fr)_24px_minmax(0,1.4fr)_32px] gap-3";
 
 /** "Review what we found" table (MatchScreen state=review/picker/nofit/done). */
 export function MatchTable({ places, columns, matches }: { places: Place[]; columns: Column[]; matches: Match[] }) {
   const missing = places.filter((p) => !matches.some((m) => m.placeId === p.id));
   return (
-    <main className="mx-auto box-border flex max-w-[1000px] flex-col gap-6 px-8 pt-12 pb-16">
-      <div className="flex flex-col items-center gap-2 text-center">
-        <h1 className="df-title">Review what we found</h1>
-        <p className="df-lead">We matched your spreadsheet to your template. Check that each one looks right.</p>
+    <main className="df-wrap !max-w-[880px]">
+      <div className="df-head">
+        <h1>Match fields</h1>
+        <p>We matched your spreadsheet to your template. Check that each one looks right.</p>
       </div>
-      <section aria-label="Matches" className="flex flex-col rounded-xl border border-border bg-white shadow-xs">
+      <section aria-label="Matches" className="df-card flex flex-col overflow-hidden">
         <div
-          className={cn(GRID, "border-b border-border px-5 py-3 text-[13px] leading-[18px] font-semibold text-text-2")}
+          className={cn(GRID, "border-b border-border px-5 py-2.5 text-[13px] leading-[18px] font-semibold text-text-muted")}
           role="presentation"
         >
-          <span>From your template</span>
+          <span>In your template</span>
           <span />
           <span>From your spreadsheet</span>
           <span />
@@ -47,7 +47,7 @@ export function MatchTable({ places, columns, matches }: { places: Place[]; colu
             return place ? <MatchRow key={m.placeId} place={place} match={m} columns={columns} /> : null;
           })}
         </ul>
-        <div className="px-5 py-3.5">
+        <div className="px-5 py-2.5">
           <AddMatch missing={missing} />
         </div>
       </section>
@@ -74,17 +74,12 @@ function MatchRow({ place, match, columns }: { place: Place; match: Match; colum
   return (
     <li
       className={cn(
-        "relative flex flex-col gap-2 border-b border-border px-5 py-3",
+        "relative box-border flex min-h-12 flex-col justify-center gap-1.5 border-b border-border px-5 py-1.5",
         status === "unsure" && !focus ? "bg-check-subtle" : "bg-white"
       )}
     >
       <div className={cn(GRID, "items-center")}>
         <span className="flex min-w-0 items-center gap-3">
-          {status === "matched" && (
-            <Badge variant="ok" role="img" aria-label="Matched">
-              <Check size={13} strokeWidth={3} aria-hidden />
-            </Badge>
-          )}
           {status === "unsure" && (
             <Badge variant="warn" role="img" aria-label="To check">
               !
@@ -97,7 +92,7 @@ function MatchRow({ place, match, columns }: { place: Place; match: Match; colum
           )}
           <strong className="truncate text-[14px] font-semibold text-text">{place.label}</strong>
         </span>
-        <ArrowLeft size={18} strokeWidth={1.8} className="text-text-disabled" aria-hidden />
+        <ArrowLeft size={16} strokeWidth={1.8} className="text-text-disabled" aria-hidden />
         <span className="flex min-w-0 items-center gap-2">
           <Popover
             open={pickerOpen || sameTextOpen}
@@ -116,7 +111,7 @@ function MatchRow({ place, match, columns }: { place: Place; match: Match; colum
                     aria-label={`${place.label}: ${label}. Change`}
                     onClick={() => a.setPicker(pickerOpen ? null : place.id)}
                     className={cn(
-                      "box-border flex h-10 min-w-0 flex-1 items-center justify-between gap-2 rounded-md bg-white px-3 text-left text-[14px] leading-5",
+                      "box-border flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-[10px] bg-white px-3 text-left text-[14px] leading-5",
                       status === "empty" ? "text-text-2" : "text-text",
                       focus
                         ? "border border-cobalt outline-2 outline-offset-0 outline-cobalt"
@@ -152,18 +147,18 @@ function MatchRow({ place, match, columns }: { place: Place; match: Match; colum
           {status === "unsure" && (
             <IconButton
               aria-label={`Confirm match for ${place.label}`}
-              className="border border-border-strong bg-white text-navy"
+              className="size-9 border border-border-strong bg-white text-navy"
               onClick={() => a.confirmMatch(place.id)}
             >
               <Check size={18} strokeWidth={2.4} aria-hidden />
             </IconButton>
           )}
         </span>
-        <IconButton aria-label={`Delete match for ${place.label}`} onClick={() => a.deleteMatch(place.id)}>
-          <Trash size={18} strokeWidth={1.6} aria-hidden />
+        <IconButton aria-label={`Delete match for ${place.label}`} className="size-8 rounded-lg" onClick={() => a.deleteMatch(place.id)}>
+          <Trash size={16} strokeWidth={1.6} aria-hidden />
         </IconButton>
       </div>
-      {help && <span className="pl-9 text-[13px] leading-[18px] text-text-2">{help}</span>}
+      {help && <span className="pb-1.5 pl-9 text-[13px] leading-[18px] text-text-2">{help}</span>}
     </li>
   );
 }
@@ -266,7 +261,7 @@ function AddMatch({ missing }: { missing: Place[] }) {
   return (
     <Popover open={open} onOpenChange={a.setAddOpen}>
       <PopoverTrigger asChild>
-        <Button variant="dashed" size="sm">
+        <Button variant="dashed" className="border-border-input">
           <Plus size={16} strokeWidth={2} aria-hidden />
           Add a match
         </Button>
