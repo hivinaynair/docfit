@@ -127,7 +127,9 @@ function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): number
           const segW = segmentWidth(i + 1, segEnd);
           target = Math.max(x, kind === "center" ? stop - segW / 2 : stop - segW);
         }
-        if (i >= c.end && !followSeen && followTab === undefined) followTab = target;
+        // only a tab stop the template set bounds the place: a value simply pushes a default tab stop on
+        const customStop = pp.tabs.some((t) => t.pos === stop);
+        if (i >= c.end && !followSeen && followTab === undefined && customStop) followTab = target;
         x = target;
         continue;
       }
@@ -153,7 +155,8 @@ function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): number
   return own + Math.max(0, slack) / blanksOnLine;
 }
 
-/** Length of a value in "average characters" (width-based, so narrow and combining characters count less). */
-export function valueLength(value: string, font = "Times New Roman"): number {
-  return textWidthTw(value, 20, font) / avgValueCharTw(20, font);
+/** Length of a value in "average characters" of the place's font `placeFont` (width-based, so narrow and
+ *  combining characters count less). `font` is the font the value is written in, when another one was chosen. */
+export function valueLength(value: string, font = "Times New Roman", placeFont = font): number {
+  return textWidthTw(value, 20, font) / avgValueCharTw(20, placeFont);
 }

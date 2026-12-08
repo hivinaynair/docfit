@@ -175,7 +175,7 @@ class Walker {
       } else if (isW(c, "sdt")) {
         const content = childW(c, "sdtContent");
         if (content) blocks.push(...this.walkContainer(content, path, textbox, cell));
-      } else if (isW(c, "customXml")) {
+      } else if (isW(c, "customXml") || isW(c, "footnote") || isW(c, "endnote")) {
         blocks.push(...this.walkContainer(c, path, textbox, cell));
       }
     }
@@ -432,7 +432,9 @@ function inlineCandidates(para: Para): Internal[] {
   for (const [, [s, e]] of fields) add("placeholder", s, e, false);
 
   // rule 1: underscore leaders (date masks like __/__/____ merged) and dot leaders
-  for (const m of T.matchAll(/_{3,}(?:[ \t]*[\/\-.][ \t]*_{2,})*/g)) add("leader", m.index!, m.index! + m[0].length, true);
+  // date masks first (__/__/____, ..../..../........): one place, not one per segment
+  for (const m of T.matchAll(/_{2,}(?:[ \t]*[\/\-.][ \t]*_{2,})+|_{3,}/g)) add("leader", m.index!, m.index! + m[0].length, true);
+  for (const m of T.matchAll(/\.{2,}(?:[ \t]*[\/\-][ \t]*\.{2,})+/g)) add("leader", m.index!, m.index! + m[0].length, true);
   for (const m of T.matchAll(/[.…](?:[.… ]*[.…])?/g)) {
     let s = m.index!;
     let txt = m[0];
@@ -505,14 +507,16 @@ function findSeps(T: string): Sep[] {
   return seps;
 }
 
-/** start index of the label that ends at `end` (exclusive), searching back to `floor` */
-function labelStart(T: string, floor: number, end: number): number {
+/** start index of the label that ends at `end` (exclusive), searching back to `floor`.
+ *  `afterValue`: the region starts with the previous label's value ("Riya Patil Roll No"), so without a
+ *  hard boundary the label is found word by word instead of taking the whole region. */
+function labelStart(T: string, floor: number, end: number, afterValue = false): number {
   const region = T.slice(floor, end);
   // hard boundaries: tab, newline, 2+ spaces, leader chars
   const b = Math.max(region.lastIndexOf("\t"), region.lastIndexOf("\n"), region.search(/ {2,}(?!.* {2,})/) >= 0 ? lastMulti(region) : -1);
   let from = floor + (b >= 0 ? b + 1 : 0);
   while (from < end && /\s/.test(T[from])) from++;
-  if (from === floor) return floor; // whole region is the label (start of paragraph/after boundary)
+  if (from === floor && !afterValue) return floor; // whole region is the label (start of paragraph/after boundary)
   if (b >= 0) return from;
   // soft: value and next label on the same line separated by single spaces -> label = last word(s)
   const toks: { s: number; w: string }[] = [];
@@ -546,7 +550,7 @@ function labelColon(para: Para, T: string, out: Internal[]) {
     let regionEnd = T.length;
     const nl = T.slice(vs).search(/[\t\n]/);
     if (nl >= 0) regionEnd = vs + nl;
-    if (i + 1 < seps.length && seps[i + 1].s < regionEnd) regionEnd = labelStart(T, vs, seps[i + 1].s);
+    if (i + 1 < seps.length && seps[i + 1].s < regionEnd) regionEnd = labelStart(T, vs, seps[i + 1].s, true);
     if (regionEnd < vs) regionEnd = vs;
     floor = Math.max(regionEnd, sep.e);
     if (!labelLike(label)) continue;
@@ -580,6 +584,9 @@ const PRIORITY: Record<Rule, number> = {
 };
 
 function overlaps(a: Internal, b: Internal): boolean {
+  // an empty "Label:" whose insertion point touches another place ("Name: ______") is that place
+  const touches = (x: Internal, y: Internal) => x.rule === "label_colon" && x.start === x.end && y.start <= x.start && x.start <= y.end;
+  if (touches(a, b) || touches(b, a)) return true;
   const as = a.regionStart ?? a.start;
   const ae = a.regionEnd ?? a.end;
   const bs = b.regionStart ?? b.start;
@@ -658,12 +665,22 @@ function tableCandidates(table: Table) {
 }
 
 // ---------------------------------------------------------------- main analysis
-export function analyzeXml(xml: string): Analysis {
+/** Version of the candidate rules; stored analyses made by another version are re-checked candidate by candidate at fill time. */
+export const DETECTOR_VERSION = 2;
+
+/** Parts besides word/document.xml that can hold places (headers, footers, foot/endnotes). */
+export const EXTRA_PART_RE = /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/;
+
+/**
+ * `xml` is word/document.xml, or a header/footer/notes part (`part` set; its root holds the paragraphs).
+ * `idOffset` continues the candidate numbering after the main document's candidates.
+ */
+export function analyzeXml(xml: string, opts: { part?: string; idOffset?: number } = {}): Analysis {
   const doc = parseXml(xml);
-  const body = doc.getElementsByTagNameNS(W_NS, "body")[0];
+  const body = opts.part ? doc.documentElement : doc.getElementsByTagNameNS(W_NS, "body")[0];
   if (!body) throw new Error("word/document.xml has no w:body");
   const walker = new Walker();
-  const blocks = walker.walkContainer(body, "body");
+  const blocks = walker.walkContainer(body, opts.part ? `${opts.part}:body` : "body");
 
   // inline candidates per paragraph
   for (const p of walker.paras) {
@@ -709,7 +726,7 @@ export function analyzeXml(xml: string): Analysis {
   const all: Internal[] = [];
   const plainOut = render(blocks, "plain", all);
   all.sort((a, b) => a.plainStart! - b.plainStart!);
-  all.forEach((c, i) => (c.id = `B${i + 1}`));
+  all.forEach((c, i) => (c.id = `B${(opts.idOffset ?? 0) + i + 1}`));
   const rendered = render(blocks, "marked", []).text;
   const plain = plainOut.text;
 
@@ -789,8 +806,8 @@ function render(blocks: Block[], mode: "plain" | "marked", collect: Internal[]):
     }
     for (const c of p.cands) {
       emit(tidy(T.slice(pos, c.start)));
-      mark(c, tidy(T.slice(c.start, c.end)));
-      pos = c.end;
+      mark(c, tidy(T.slice(Math.max(pos, c.start), c.end)));
+      pos = Math.max(pos, c.end);
     }
     emit(tidy(T.slice(pos)));
   };

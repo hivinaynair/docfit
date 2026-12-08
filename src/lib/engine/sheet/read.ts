@@ -10,6 +10,8 @@ import { parseCsv } from "./csv";
 export const MAX_SHEET_BYTES = 20 * 1024 * 1024;
 export const MAX_DATA_ROWS = 10_000;
 const PREVIEW_ROWS = 10;
+/** rows × columns read at most (a stray value in column XFD must not stall the reader) */
+const MAX_GRID_CELLS = 5_000_000;
 const HEADER_SCAN_ROWS = 20;
 
 const SHEET_EXTS = new Set(["xlsx", "xlsm", "xls", "ods", "csv", "tsv", "txt"]);
@@ -26,7 +28,19 @@ interface RawSheet {
   id: string;
   name: string;
   cells: string[][];
+  /** 0-based rows hidden in the sheet (hidden by hand or filtered out) */
+  hiddenRows: Set<number>;
+  /** hidden or very hidden sheet */
+  hidden: boolean;
 }
+
+/** A sheet row that holds something but is not a student: hidden, or a total / signature line below the table. */
+export interface SkippedRow {
+  /** 1-based sheet row */
+  row: number;
+  reason: "hidden" | "total";
+}
+
 
 const ext = (f: FileMeta) => f.ext.toLowerCase().replace(/^\./, "");
 
@@ -38,13 +52,13 @@ function loadWorkbook(bytes: Uint8Array, file: FileMeta): RawSheet[] {
   if (isEncryptedOoxml(bytes)) throw new SheetProblemError("locked");
   if (e === "csv" || e === "tsv" || e === "txt") {
     if (isZip(bytes) || isCfb(bytes) || isPdf(bytes)) throw new SheetProblemError("wrongType");
-    return [{ id: "0", name: file.name.replace(/\.[^.]+$/, "") || "Sheet1", cells: parseCsv(bytes) }];
+    return [{ id: "0", name: file.name.replace(/\.[^.]+$/, "") || "Sheet1", cells: parseCsv(bytes), hiddenRows: new Set(), hidden: false }];
   }
   if (isPdf(bytes)) throw new SheetProblemError("wrongType");
   if (!isZip(bytes) && !isCfb(bytes)) throw new SheetProblemError(e === "xls" ? "readFailed" : "wrongType");
   let wb: XLSX.WorkBook;
   try {
-    wb = XLSX.read(bytes, { type: "array", cellDates: false, cellNF: true, cellText: true, cellFormula: false, cellHTML: false, sheetStubs: false, WTF: false });
+    wb = XLSX.read(bytes, { type: "array", cellDates: false, cellNF: true, cellText: true, cellFormula: false, cellHTML: false, sheetStubs: false, WTF: false, cellStyles: true });
   } catch (err) {
     const msg = String((err as Error)?.message ?? err).toLowerCase();
     if (msg.includes("password") || msg.includes("encrypt")) throw new SheetProblemError("locked");
@@ -52,13 +66,27 @@ function loadWorkbook(bytes: Uint8Array, file: FileMeta): RawSheet[] {
     throw new SheetProblemError(msg.includes("unsupported") ? "wrongType" : "readFailed");
   }
   if (!wb.SheetNames.length) throw new SheetProblemError("readFailed");
-  return wb.SheetNames.map((name, i) => ({ id: String(i), name, cells: sheetCells(wb.Sheets[name]) }));
+  const meta = wb.Workbook?.Sheets ?? [];
+  return wb.SheetNames.map((name, i) => {
+    const ws = wb.Sheets[name];
+    const hiddenRows = new Set<number>();
+    (ws?.["!rows"] ?? []).forEach((r, k) => r?.hidden && hiddenRows.add(k));
+    return { id: String(i), name, cells: sheetCells(ws), hiddenRows, hidden: !!meta[i]?.Hidden };
+  });
 }
 
 function sheetCells(ws: XLSX.WorkSheet | undefined): string[][] {
   if (!ws || !ws["!ref"]) return [];
-  const range = XLSX.utils.decode_range(ws["!ref"]);
-  if (range.e.r - range.s.r > MAX_DATA_ROWS + 50) throw new SheetProblemError("tooLarge");
+  // the stored dimension can be far larger than the cells really used (A1:XFD1048576): use the cells
+  const range = { e: { r: -1, c: -1 } };
+  for (const k of Object.keys(ws)) {
+    if (k[0] === "!") continue;
+    const at = XLSX.utils.decode_cell(k);
+    if (at.r > range.e.r) range.e.r = at.r;
+    if (at.c > range.e.c) range.e.c = at.c;
+  }
+  if (range.e.r < 0) return [];
+  if (range.e.r > MAX_DATA_ROWS + 50 || (range.e.r + 1) * (range.e.c + 1) > MAX_GRID_CELLS) throw new SheetProblemError("tooLarge");
   const out: string[][] = [];
   for (let r = 0; r <= range.e.r; r++) {
     const row: string[] = [];
@@ -68,12 +96,28 @@ function sheetCells(ws: XLSX.WorkSheet | undefined): string[][] {
     }
     out.push(row);
   }
+  // a vertically merged cell (one class over many rows) holds its value in the top row only: fill it down;
+  // a horizontal merge keeps the value in its first column
+  for (const m of ws["!merges"] ?? []) {
+    const v = out[m.s.r]?.[m.s.c];
+    if (!v) continue;
+    for (let r = m.s.r + 1; r <= Math.min(m.e.r, out.length - 1); r++) if (out[r][m.s.c] === "") out[r][m.s.c] = v;
+  }
   return trimGrid(out);
 }
 
+/** Excel's built-in short date (numFmtId 14) shows in the computer's date order; SheetJS prints it US-style
+ *  ("3/14/11"). Docfit's users write dates day first, so show it as dd/mm/yyyy. */
+const SHORT_DATE = XLSX.SSF.get_table()[14];
+const LOCALE_DATE_FMT = "dd/mm/yyyy";
+
 function displayText(cell: XLSX.CellObject): string {
   let s: string;
-  if (cell.w !== undefined && cell.w !== null) s = String(cell.w);
+  if (cell.t === "n" && typeof cell.v === "number" && cell.z === SHORT_DATE) s = XLSX.SSF.format(LOCALE_DATE_FMT, cell.v);
+  // General shows long whole numbers (Aadhaar, phone) in E-notation and drops digits: print every digit
+  else if (cell.t === "n" && typeof cell.v === "number" && Number.isSafeInteger(cell.v) && /E[+-]/i.test(String(cell.w ?? "")) && (!cell.z || cell.z === "General"))
+    s = String(cell.v);
+  else if (cell.w !== undefined && cell.w !== null) s = String(cell.w);
   else if (cell.v === undefined || cell.v === null) s = "";
   else if (cell.t === "b") s = cell.v ? "TRUE" : "FALSE";
   else s = String(cell.v);
@@ -111,7 +155,8 @@ export function detectHeaderRow(cells: string[][]): number {
     const vals = row.filter((v) => v !== "");
     const textual = vals.filter((v) => !looksNumeric(v) && v.length <= 60).length;
     if (textual / vals.length < 0.8) continue;
-    if (new Set(vals.map((v) => v.toLowerCase())).size < vals.length) continue;
+    // a header can repeat a name ("Name" … "Name"); mostly repeated values are not column names
+    if (new Set(vals.map((v) => v.toLowerCase())).size < vals.length / 2) continue;
     // the next non-empty row should be data in (roughly) the same columns
     const next = cells.slice(i + 1).find((r) => nonEmpty(r) > 0);
     if (next && nonEmpty(next) < Math.max(1, Math.floor(n * 0.4))) continue;
@@ -143,10 +188,20 @@ function buildSpreadsheet(raw: RawSheet, file: FileMeta, sheetCount: number, hea
   const idx = columns.map((col) => XLSX.utils.decode_col(col.id));
   const rows: Record<string, string>[] = [];
   const emptyRowNumbers: number[] = [];
+  const skippedRows: SkippedRow[] = [];
+  const footer = footerRows(dataRows, idx, (i) => raw.hiddenRows.has(headerRow + i));
   dataRows.forEach((r, i) => {
     const sheetRow = headerRow + 1 + i;
     if (idx.every((c) => (r[c] ?? "") === "")) {
       emptyRowNumbers.push(sheetRow);
+      return;
+    }
+    if (raw.hiddenRows.has(sheetRow - 1)) {
+      skippedRows.push({ row: sheetRow, reason: "hidden" });
+      return;
+    }
+    if (footer.has(i)) {
+      skippedRows.push({ row: sheetRow, reason: "total" });
       return;
     }
     const rec: Record<string, string> = {};
@@ -154,7 +209,7 @@ function buildSpreadsheet(raw: RawSheet, file: FileMeta, sheetCount: number, hea
     rows.push(rec);
   });
   if (rows.length > MAX_DATA_ROWS) throw new SheetProblemError("tooLarge");
-  return {
+  const sheet: Spreadsheet = {
     file,
     sheetName: raw.name,
     sheetCount,
@@ -164,7 +219,46 @@ function buildSpreadsheet(raw: RawSheet, file: FileMeta, sheetCount: number, hea
     columns,
     rows,
     emptyRowNumbers,
+    skippedRows,
   };
+  return sheet;
+}
+
+/** Words that start a total / signature line under a class list (never a student's first cell). */
+const FOOTER_RE =
+  /^(grand\s*total|sub\s*-?\s*total|total\b|signature|sign\b|sign\.|prepared\s+by|checked\s+by|verified\s+by|approved\s+by|class\s*teacher|principal|head\s*(master|mistress)|note\b|एकूण|स्वाक्षरी|कुल\b|हस्ताक्षर)/i;
+
+/**
+ * Indexes (into `rows`) of the total / signature lines at the bottom of the table. Conservative: only rows
+ * after the last student, and only (a) rows whose first filled cell starts with a total/signature word, or
+ * (b) rows with one or two filled cells that come after such a line or after an empty row, when students
+ * normally fill four cells or more.
+ */
+function footerRows(rows: string[][], idx: number[], hidden: (i: number) => boolean): Set<number> {
+  const filled = (r: string[]) => idx.filter((c) => (r[c] ?? "") !== "").length;
+  const counts = rows.map(filled).filter((n) => n > 0).sort((a, b) => a - b);
+  // upper quartile: the footer lines themselves must not pull the "normal" row down
+  const typical = counts.length ? counts[Math.floor(counts.length * 0.75)] : 0;
+  // walk down; a real student row clears what was taken for a footer above it, so only trailing lines stay
+  let out = new Set<number>();
+  let footer = false;
+  let gap = false;
+  for (let i = 0; i < rows.length; i++) {
+    const n = filled(rows[i]);
+    if (n === 0 || hidden(i)) {
+      gap = true;
+      continue;
+    }
+    const first = idx.map((c) => rows[i][c] ?? "").find((v) => v !== "") ?? "";
+    if (FOOTER_RE.test(first) || ((footer || gap) && n <= 2 && typical >= 4)) {
+      out.add(i);
+      footer = true;
+    } else {
+      out = new Set();
+      footer = gap = false;
+    }
+  }
+  return out;
 }
 
 /** Lots of prose and no table: probably a document pasted into a workbook. */
@@ -206,7 +300,9 @@ export async function readSpreadsheet(bytes: Uint8Array, file: FileMeta): Promis
     if (e instanceof SheetProblemError) return { kind: "problem", problem: e.problem };
     return { kind: "problem", problem: "readFailed" };
   }
-  const withData = sheets.filter((s) => s.cells.some((r) => nonEmpty(r) > 0));
+  // hidden sheets (lookup lists, old copies) are never offered, unless every sheet is hidden
+  const visible = sheets.some((s) => !s.hidden) ? sheets.filter((s) => !s.hidden) : sheets;
+  const withData = visible.filter((s) => s.cells.some((r) => nonEmpty(r) > 0));
   if (!withData.length) return { kind: "problem", problem: "empty" };
   if (withData.length > 1) {
     const infos: SheetInfo[] = withData.map((s) => ({
@@ -246,6 +342,7 @@ export async function readSheet(bytes: Uint8Array, file: FileMeta, sheetId: stri
 export async function setHeaderRow(bytes: Uint8Array, file: FileMeta, sheetId: string, row: number): Promise<Spreadsheet> {
   const { raw, count } = pickRaw(bytes, file, sheetId);
   const max = Math.max(1, raw.cells.length);
-  const r = Math.min(Math.max(1, Math.floor(row)), max);
-  return buildSpreadsheet(raw, file, count, r, detectHeaderRow(raw.cells));
+  const detected = detectHeaderRow(raw.cells);
+  const r = Number.isFinite(row) ? Math.min(Math.max(1, Math.floor(row)), max) : detected;
+  return buildSpreadsheet(raw, file, count, r, detected);
 }

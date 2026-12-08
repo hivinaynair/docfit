@@ -1,0 +1,3 @@
+-- Older prepares left active by the start race: keep only the newest one per project.
+UPDATE "jobs" SET "status" = 'cancelled' WHERE "type" = 'prepare' AND "status" IN ('queued', 'running') AND "id" NOT IN (SELECT DISTINCT ON ("project_id") "id" FROM "jobs" WHERE "type" = 'prepare' AND "status" IN ('queued', 'running') ORDER BY "project_id", "created_at" DESC);--> statement-breakpoint
+CREATE UNIQUE INDEX "jobs_one_active_prepare_idx" ON "jobs" USING btree ("project_id") WHERE "jobs"."type" = 'prepare' and "jobs"."status" in ('queued', 'running');

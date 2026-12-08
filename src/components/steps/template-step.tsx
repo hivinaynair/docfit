@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { useRouter } from "next/navigation";
 import { HallTicket, ScaledPage } from "@/components/document/hall-ticket";
 import { TemplatePreview } from "@/components/document/template-preview";
 import { AppFooter } from "@/components/shell/app-footer";
@@ -9,7 +10,7 @@ import { AppHeader } from "@/components/shell/app-header";
 import { ProjectToast } from "@/components/shell/toast";
 import { ReplaceDialog, RemoveDialog } from "@/components/upload/confirm-dialogs";
 import { Dropzone } from "@/components/upload/dropzone";
-import { FileCard } from "@/components/upload/file-card";
+import { FileRow } from "@/components/upload/file-card";
 import { HiddenFileInput } from "@/components/upload/file-input";
 import { FileProblem } from "@/components/upload/file-problem";
 import { TemplateIllustration } from "@/components/upload/illustrations";
@@ -31,6 +32,7 @@ export function TemplateStep() {
   const matchStarted = useProject((s) => s.match.status !== "idle");
   const a = useActions();
   const nav = useProjectNav();
+  const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const choose = () => fileInput.current?.click();
 
@@ -77,7 +79,7 @@ export function TemplateStep() {
           </>
         ) : (
           <>
-            <UploadHead title={TITLE} lead="We couldn't find places to fill. Add a different template to continue." />
+            <UploadHead title={TITLE} lead="Add a different template to continue." />
             <TemplateSummary template={slot.data} onDelete={() => a.openDialog({ kind: "remove", target: "template" })} onReplace={choose} />
           </>
         );
@@ -85,18 +87,18 @@ export function TemplateStep() {
     case "problem":
       body = (
         <>
-          <UploadHead title={TITLE} lead={LEAD} />
+          <UploadHead title={TITLE} />
           <FileProblem
             copy={templateProblemCopy(slot.problem, slot.file)}
             onDropFile={a.uploadTemplate}
             onPrimary={() => {
-              if (slot.problem === "readFailed") a.uploadTemplate(slot.file);
+              if (slot.problem === "readFailed" || slot.problem === "serverFailed") a.uploadTemplate(slot.file);
               else if (slot.problem === "looksLikeSpreadsheet") {
                 a.keepAsSpreadsheet();
                 nav.goTo("spreadsheet");
               } else choose();
             }}
-            onSecondary={choose}
+            onSecondary={slot.problem === "tooLarge" ? () => router.push("/plans") : choose}
           />
         </>
       );
@@ -114,6 +116,8 @@ export function TemplateStep() {
       </PageScroll>
       <AppFooter
         onPrevious={() => nav.goTo("spreadsheet")}
+        // Back alone while reading or on a problem: there is no file to continue with yet.
+        showPrimary={slot.status === "empty" || slot.status === "ready"}
         primaryEnabled={canContinue}
         onPrimary={() => nav.goTo("match")}
       />
@@ -157,32 +161,18 @@ function TemplateSummary({
 }) {
   const n = template.places.length;
   return (
-    <div className="flex w-full items-stretch gap-5">
-      <div className="df-glow box-border flex min-h-[460px] flex-[0_0_360px] flex-col items-center justify-center !rounded-2xl py-5">
-        {template.previewUrl ? (
-          <TemplatePreview url={template.previewUrl} places={template.places} pageCount={template.pageCount} width={270} />
-        ) : n > 0 ? (
-          <ScaledPage scale={270 / 540} className="shadow-[0_10px_30px_rgba(20,33,61,.12)]">
-            <HallTicket
-              values={null}
-              places={template.places.map((p) => p.id)}
-              ariaLabel="Template preview with the places to fill marked"
-              className="shadow-none"
-            />
-          </ScaledPage>
-        ) : (
-          <NoPlacesPage />
-        )}
-      </div>
-      <div className="flex min-w-0 flex-[1_1_0] flex-col gap-4">
-        <FileCard
+    <div className="flex w-full items-stretch gap-6">
+      <div className="df-card flex min-h-[460px] min-w-0 flex-[1_1_0] flex-col overflow-hidden">
+        <FileRow
           kind="template"
           name={template.file.name}
           meta={`${formatSize(template.file.size)} · ${template.pageCount} ${template.pageCount === 1 ? "page" : "pages"} · ${template.pageSize}`}
           onDelete={onDelete}
           onReplace={onReplace}
+          className="px-6 py-5"
         />
-        <div className="df-card flex flex-1 flex-col gap-4 p-6">
+        <div aria-hidden className="h-px shrink-0 bg-border" />
+        <div className="flex flex-col gap-4 p-6">
           {n > 0 ? (
             <ul className="df-checklist">
               <FoundItem>
@@ -191,6 +181,9 @@ function TemplateSummary({
             </ul>
           ) : (
             <>
+              <ul className="df-checklist">
+                <FoundItem>File opened</FoundItem>
+              </ul>
               <div className="df-warnbar">
                 <span className="df-warnbar__dot" aria-hidden>
                   !
@@ -200,10 +193,28 @@ function TemplateSummary({
                 </span>
               </div>
               <p className="m-0 text-[14px] leading-5 text-text-2">
-                We couldn&apos;t find any fields or placeholders in this document where your spreadsheet can be added. Add a
-                different template to continue.
+                We couldn&apos;t find any fields or placeholders in this document where your spreadsheet can be added.
               </p>
             </>
+          )}
+        </div>
+      </div>
+      <div className="df-glow box-border flex min-h-[460px] flex-[0_0_360px] flex-col items-center justify-center !rounded-2xl">
+        {/* The margin only matters for a page taller than the card: it keeps the page off the edges. */}
+        <div className="my-5">
+          {template.previewUrl ? (
+            <TemplatePreview url={template.previewUrl} places={template.places} pageCount={template.pageCount} width={270} />
+          ) : n > 0 ? (
+            <ScaledPage scale={270 / 540} className="[box-shadow:0_10px_30px_rgba(20,33,61,.12)]">
+              <HallTicket
+                values={null}
+                places={template.places.map((p) => p.id)}
+                ariaLabel="Template preview with the places to fill marked"
+                className="shadow-none"
+              />
+            </ScaledPage>
+          ) : (
+            <NoPlacesPage />
           )}
         </div>
       </div>
@@ -211,32 +222,33 @@ function TemplateSummary({
   );
 }
 
-/** Plain text page used when no places were found (TemplateNoPlaces board). */
+/** Stand-in page used when no places were found and there is no preview to show (TplNoPlaces board). */
 function NoPlacesPage() {
-  const line = (w?: string) => <span className="h-[5px] rounded-[3px] bg-[#eef1f6]" style={{ width: w }} />;
   return (
-    <div
-      aria-label="Template preview: no places to fill"
-      role="img"
-      className="box-border flex h-[410px] w-[306px] flex-col gap-3 rounded-[6px] bg-white px-6 py-[26px] shadow-[0_10px_30px_rgba(20,33,61,.12)]"
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="size-[26px] rounded-full bg-border" />
-        <span className="flex flex-1 flex-col items-center gap-1">
-          <span className="h-[5px] w-[120px] rounded-[3px] bg-navy" />
-          <span className="h-[3px] w-[70px] rounded-[2px] bg-border-strong" />
+    <div aria-label="Template preview: no places to fill" role="img" className="h-[370px] w-[270px]">
+      <div className="box-border flex h-[420px] w-[306px] origin-top-left scale-[.88] flex-col gap-1.5 rounded-[4px] bg-white px-6 py-[22px] leading-5 [box-shadow:0_10px_30px_rgba(20,33,61,.12)]">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex size-[30px] items-center justify-center rounded-full bg-navy text-[11px] font-bold text-white">
+            SP
+          </span>
+          <span className="flex flex-col">
+            <span className="text-[12px] font-bold text-navy">Sunrise Public School</span>
+            <span className="text-[8.5px] text-text-2">Hall Ticket · Term 2 Examination</span>
+          </span>
+        </div>
+        <div className="mt-2 mb-1.5 h-px bg-border" />
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="my-[9px] h-2 rounded bg-border" />
+        ))}
+        <span className="mt-2.5 text-[8.5px] leading-3 text-text-2">
+          Please bring this ticket and a photo ID to the exam hall. Mobile phones are not allowed.
         </span>
+        <div className="flex-1" />
+        <div className="flex justify-between gap-4">
+          <span className="flex-1 border-t border-border-input pt-[3px] text-[8px] text-text-2">Class teacher</span>
+          <span className="flex-1 border-t border-border-input pt-[3px] text-[8px] text-text-2">Principal</span>
+        </div>
       </div>
-      <span className="h-2.5 rounded bg-[#f1f4f9]" />
-      <span className="text-[11px] leading-4 text-text-2">
-        This is to confirm that the student has been enrolled for the annual examination this year.
-      </span>
-      {line()}
-      {line()}
-      {line("70%")}
-      <span className="mt-1.5 text-[11px] leading-4 text-text-2">Please bring this document with you on the day.</span>
-      {line()}
-      {line("55%")}
     </div>
   );
 }

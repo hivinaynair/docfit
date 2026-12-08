@@ -55,7 +55,7 @@ function HeaderRowBody({
   const [row, setRow] = useState(String(sheet.headerRow));
   return (
     <>
-      <div className="flex shrink-0 items-start justify-between gap-4 px-6 pt-6 pb-4">
+      <div className="flex shrink-0 items-start justify-between gap-4 px-6 pt-6 pb-[18px]">
         <div className="flex flex-col gap-1">
           <DialogTitle>Which row has your column names?</DialogTitle>
           <DialogDescription className="text-[13px] leading-5">
@@ -67,7 +67,7 @@ function HeaderRowBody({
         </DialogClose>
       </div>
       {/* Only the rows scroll; the title and the buttons stay in view. */}
-      <div className="df-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-4">
+      <div className="df-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-[18px]">
         <fieldset className="m-0 flex min-w-0 flex-col border-none p-0">
           <legend className="mb-2.5 block w-full p-0 text-[13px] leading-[18px] font-semibold text-text-muted">
             First rows of the sheet
@@ -94,7 +94,7 @@ function HeaderRowBody({
                     {filled.length > 5 ? " …" : ""}
                   </span>
                   {n === sheet.suggestedHeaderRow && (
-                    <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-white px-2.5 text-[12px] leading-4 font-semibold text-cobalt-deep shadow-[inset_0_0_0_1px_var(--border)]">
+                    <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-white px-2.5 text-[12px] leading-4 font-semibold text-cobalt-deep">
                       Suggested
                     </span>
                   )}
@@ -104,7 +104,7 @@ function HeaderRowBody({
           </RadioGroup>
         </fieldset>
       </div>
-      <div className="df-row shrink-0 justify-end bg-white px-6 pt-2 pb-6">
+      <div className="df-row shrink-0 justify-end bg-white px-6 pb-6">
         <Button variant="primary" onClick={() => onUse(Number(row))}>
           Use row {row}
         </Button>

@@ -4,6 +4,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { cn } from "cn";
 import { SCHOOL } from "@/lib/mock/students";
 import type { TextStyle } from "@/lib/project/types";
+import { EDIT_LEAVE, EDIT_TEXT, focusEditTools, inEditTools, isToolbarKey, textLook } from "@/components/review/edit-tools";
 
 /*
  * HTML/CSS mock of the rendered hall ticket (ReviewScreen board, A4 portrait).
@@ -207,12 +208,11 @@ function TemplatePlace({ label, className }: { label: string; className?: string
 
 const ISSUE_STYLE: CSSProperties = {
   display: "inline-block",
-  padding: "1px 4px",
-  margin: "-1px -4px",
-  borderRadius: 4,
-  background: "#FFF6D6",
-  outline: "1.5px dashed #E8B923",
-  outlineOffset: 1,
+  // Long text keeps running past the highlight, as it does past the page edge.
+  maxWidth: "100%",
+  background: "#FDF0D8",
+  outline: "1.5px dashed #F4B740",
+  outlineOffset: 2,
 };
 
 function Value({
@@ -250,6 +250,7 @@ function Value({
     // Names start regular (Ask AI can make them bold); other values are bold.
     fontWeight: (style?.bold ?? id !== "name") ? 700 : 400,
     fontStyle: style?.italic ? "italic" : undefined,
+    ...textLook(style),
     fontSize: fit ? 9.5 : sizeFor(style, 11),
     textAlign: style?.align,
     whiteSpace: fit ? "normal" : undefined,
@@ -325,15 +326,29 @@ function EditableValue({
     sel?.removeAllRanges();
     sel?.addRange(range);
   }, []);
+  // Focus left the formatting toolbar for somewhere else: same as leaving the text.
+  const latest = useRef({ value, onCommit });
+  useEffect(() => {
+    latest.current = { value, onCommit };
+  });
+  useEffect(() => {
+    const leave = () => {
+      const next = ref.current?.textContent ?? "";
+      if (next !== latest.current.value) latest.current.onCommit(next);
+    };
+    document.addEventListener(EDIT_LEAVE, leave);
+    return () => document.removeEventListener(EDIT_LEAVE, leave);
+  }, []);
   return (
     <b
       ref={ref}
       role="textbox"
       aria-label="Edit value"
+      {...{ [EDIT_TEXT]: "" }}
       contentEditable
       suppressContentEditableWarning
-      className="-mx-[9px] -my-1 block min-h-[22px] rounded-md bg-white px-2 py-[3px] whitespace-normal outline-2 outline-cobalt"
-      style={{ ...style, display: "block", whiteSpace: "normal" }}
+      className="-mx-[3px] max-w-[calc(100%+6px)] min-w-6 rounded-[3px] bg-cobalt-subtle px-[3px] align-top whitespace-normal shadow-[0_0_0_2px_var(--cobalt)] outline-none"
+      style={{ ...style, display: style.textAlign ? "block" : "inline-block", whiteSpace: "normal" }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -341,9 +356,14 @@ function EditableValue({
         } else if (e.key === "Enter") {
           e.preventDefault();
           onCommit(e.currentTarget.textContent ?? "");
+        } else if (isToolbarKey(e)) {
+          e.preventDefault();
+          focusEditTools();
         }
       }}
       onBlur={(e) => {
+        // On to the formatting toolbar: still editing.
+        if (inEditTools(e.relatedTarget)) return;
         const next = e.currentTarget.textContent ?? "";
         if (next !== value) onCommit(next);
       }}

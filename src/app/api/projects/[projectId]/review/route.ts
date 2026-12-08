@@ -3,6 +3,9 @@ import { HttpError, json, readJson, withProject } from "@/lib/server/http";
 import { saveReview } from "@/lib/server/projects/review";
 import { loadReview } from "@/lib/server/projects/state";
 
+/** Starting a job may first read an old template again (one AI call plus one render). */
+export const maxDuration = 120;
+
 type P = { projectId: string };
 
 export const GET = withProject<P>(async (_req, { project }) => {

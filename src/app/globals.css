@@ -248,11 +248,11 @@
   .df-fab:active { transform: scale(.96); transition-duration: .08s; transition-timing-function: var(--ease-press); }
   .df-ul:active { opacity: .6; }
   .df-btn:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
-  .df-btn--primary { background: var(--cobalt); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 6px 16px rgba(36, 87, 232, .28); padding: 0 22px; }
+  .df-btn--primary { background: var(--cobalt); color: #fff; box-shadow: 0 6px 16px rgba(36, 87, 232, .28); padding: 0 22px; }
   .df-btn--primary:hover { background: #1d4ad0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 9px 22px rgba(36, 87, 232, .34); }
   .df-btn--primary:active { background: #1a43bd; box-shadow: inset 0 2px 4px rgba(10, 25, 80, .28), 0 2px 6px rgba(36, 87, 232, .22); }
   .df-btn--primary:disabled, .df-btn--primary[disabled] { background: var(--border-strong); color: var(--text-disabled); box-shadow: none; cursor: not-allowed; }
-  .df-btn--secondary { background: var(--white); color: var(--navy); border-color: var(--border-strong); box-shadow: 0 1px 2px rgba(20, 33, 61, .06); }
+  .df-btn--secondary { background: var(--white); color: var(--navy); border-color: var(--border-strong); }
   .df-btn--secondary:hover { background: var(--cloud); box-shadow: 0 4px 10px rgba(20, 33, 61, .08); }
   .df-btn--secondary:active { background: #eef1f6; box-shadow: inset 0 1px 3px rgba(20, 33, 61, .12); }
   .df-btn--dark { background: var(--navy); color: #fff; }
@@ -400,9 +400,9 @@
   .df-option[data-state="checked"] { box-shadow: inset 0 0 0 1.5px var(--cobalt); background: var(--cobalt-subtle); }
   .df-option:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
   .df-option[data-disabled] { box-shadow: inset 0 0 0 1px var(--border); background: var(--cloud); cursor: not-allowed; }
-  .df-radio { width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--border-input); background: var(--white); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; color: var(--white); }
+  .df-radio { width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--border-input); background: transparent; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; color: var(--white); }
   [data-state="checked"] > .df-radio, [data-state="checked"] .df-radio { border: none; background: var(--cobalt); }
-  [data-disabled] .df-radio { border-color: var(--border-strong); }
+  [data-disabled] .df-radio { border-color: var(--border-strong); background: var(--white); }
 }
 
 @keyframes dfspin { to { transform: rotate(360deg); } }

@@ -51,3 +51,8 @@ next-env.d.ts
 # Playwright
 /test-results/
 /playwright-report/
+
+# python (render-service)
+__pycache__/
+*.pyc
+*.whl

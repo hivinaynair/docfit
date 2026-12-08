@@ -5,8 +5,8 @@
 import type { TextStyle } from "@/lib/project/types";
 import type { AnalysisCandidate, EngineAnalysis } from "../template/analysis";
 import { valueLength, valueRunSource } from "../template/capacity";
-import { analyzeXml, paragraphAtoms, type Atom, type Cell, type Internal } from "../template/detect";
-import { fingerprint, openDocx } from "../template/docx";
+import { paragraphAtoms, type Atom, type Cell, type Internal } from "../template/detect";
+import { analyzePackage, fingerprint, openDocx } from "../template/docx";
 import { runProps, textWidthTw, type DocStyles } from "../template/layout";
 import {
   PPR_ORDER,
@@ -14,6 +14,7 @@ import {
   W_NS,
   XML_NS,
   childW,
+  childrenW,
   ensureChildW,
   isW,
   parseXml,
@@ -50,7 +51,7 @@ export function valueSize(baseHalf: number, capacity: number | undefined, value:
   let sz = steppedSize(baseHalf, style?.sizeStep);
   if (style?.fit && capacity) {
     const min = Math.max(2, Math.ceil(baseHalf * MIN_FIT_RATIO));
-    const len = valueLength(value, font);
+    const len = valueLength(value, style?.font ?? font, font);
     while (sz > min && len > (capacity * baseHalf) / sz) sz--;
   }
   return sz;
@@ -70,6 +71,10 @@ interface RunMods {
   underline?: string | null;
   dropBold?: boolean;
   devanagari?: boolean;
+  /** chosen font family (replaces the template's) */
+  font?: string;
+  /** "#rrggbb" */
+  color?: string;
 }
 
 function setToggle(rPr: Element, name: string, on: boolean) {
@@ -100,21 +105,34 @@ function buildRPr(doc: Document, src: Element | null, m: RunMods): Element {
     setWAttr(ensureChildW(rPr, "sz", RPR_ORDER), "val", String(m.sz));
     setWAttr(ensureChildW(rPr, "szCs", RPR_ORDER), "val", String(m.sz));
   }
-  if (m.devanagari) {
+  if (m.font || m.devanagari) {
     const f = ensureChildW(rPr, "rFonts", RPR_ORDER);
     for (const a of ["asciiTheme", "hAnsiTheme", "cstheme", "eastAsiaTheme"]) f.removeAttributeNS(W_NS, a);
-    for (const a of ["ascii", "hAnsi", "cs"]) setWAttr(f, a, DEVANAGARI_FONT);
-    setWAttr(f, "hint", "cs");
-    ensureChildW(rPr, "cs", RPR_ORDER);
+    // Latin text takes the chosen font; Devanagari always keeps a font that has its glyphs
+    for (const a of ["ascii", "hAnsi", "eastAsia"]) if (m.font || a !== "eastAsia") setWAttr(f, a, m.font ?? DEVANAGARI_FONT);
+    setWAttr(f, "cs", m.devanagari ? DEVANAGARI_FONT : m.font!);
+    if (m.devanagari) {
+      setWAttr(f, "hint", "cs");
+      ensureChildW(rPr, "cs", RPR_ORDER);
+    }
+  }
+  if (m.color) {
+    const c = ensureChildW(rPr, "color", RPR_ORDER);
+    for (const a of ["themeColor", "themeTint", "themeShade"]) c.removeAttributeNS(W_NS, a);
+    setWAttr(c, "val", m.color.replace(/^#/, "").toUpperCase());
   }
   return rPr;
 }
+
+/** Characters XML 1.0 does not allow (pasted text can carry them); a vertical tab is Word's line break. */
+const XML_ILLEGAL = /[\u0000-\u0008\u000c\u000e-\u001f\ufffe\uffff]/g;
 
 function makeRun(doc: Document, text: string, rPr: Element | null, m: RunMods = {}): Element {
   const r = wEl(doc, "r");
   const props = buildRPr(doc, rPr, m);
   if (props.firstChild) r.appendChild(props);
-  for (const piece of text.split(/(\t|\r?\n)/)) {
+  const clean = text.replace(/\u000b/g, "\n").replace(XML_ILLEGAL, "");
+  for (const piece of clean.split(/(\t|\r?\n)/)) {
     if (piece === "") continue;
     if (piece === "\t") r.appendChild(wEl(doc, "tab"));
     else if (piece === "\n" || piece === "\r\n") r.appendChild(wEl(doc, "br"));
@@ -224,7 +242,6 @@ function setJc(p: Element, align: "left" | "center" | "right") {
 /* ---------------------------------------------------------------- values */
 
 interface Ctx {
-  doc: Document;
   styles: DocStyles;
   devanagariUsed: boolean;
 }
@@ -232,26 +249,32 @@ interface Ctx {
 function styleMods(value: string, style: TextStyle | undefined, sz: number, base: number, ctx: Ctx): RunMods {
   const dev = DEVANAGARI_RE.test(value);
   if (dev) ctx.devanagariUsed = true;
-  return { bold: style?.bold, italic: style?.italic, sz: sz !== base ? sz : undefined, devanagari: dev };
+  const mods: RunMods = { bold: style?.bold, italic: style?.italic, sz: sz !== base ? sz : undefined, devanagari: dev, font: style?.font, color: style?.color };
+  if (style?.underline !== undefined) mods.underline = style.underline ? "single" : null;
+  return mods;
 }
+
+/** The underline a place's own blank draws, unless the teacher chose underline on or off. */
+const underlineOr = (mods: RunMods, own: string | null | undefined) => ("underline" in mods ? mods.underline : own);
 
 /** Build the runs for an inline candidate (leader / underline / label_colon / placeholder). */
 function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: TextStyle | undefined, ctx: Ctx, src: RangeSource): Element[] {
   const p = c.para!.el;
-  const doc = ctx.doc;
+  const doc = p.ownerDocument!;
   const fromLabel = c.start === c.end;
   const rPr = fromLabel || !src.atoms.length ? src.before : src.inRange;
   const props = runProps(ctx.styles, rPr, p);
   const base = props.sz;
   const sz = valueSize(base, meta.capacity, value, style, props.font);
   const mods = styleMods(value, style, sz, base, ctx);
+  const valueFont = style?.font ?? props.font;
   if (value === "") return [];
 
   if (c.rule === "leader") {
     const lead = c.text.replace(/\s/g, "")[0] === "_" ? "_" : ".";
-    const runs: Element[] = [makeRun(doc, value, rPr, { ...mods, underline: lead === "_" ? "single" : "dotted" })];
+    const runs: Element[] = [makeRun(doc, value, rPr, { ...mods, underline: underlineOr(mods, lead === "_" ? "single" : "dotted") })];
     const leaderW = textWidthTw(c.text, base, props.font);
-    const valueW = textWidthTw(value, sz, props.font);
+    const valueW = textWidthTw(value, sz, valueFont);
     const charW = textWidthTw(lead, base, props.font);
     const n = Math.floor((leaderW - valueW) / charW) - 1;
     if (n >= 2) {
@@ -263,13 +286,13 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
     return runs;
   }
   if (c.rule === "underline") {
-    const runs = [makeRun(doc, value, rPr, { ...mods, underline: "single" })];
-    const len = valueLength(value, props.font) * (sz / base);
+    const runs = [makeRun(doc, value, rPr, { ...mods, underline: underlineOr(mods, "single") })];
+    const len = valueLength(value, valueFont, props.font) * (sz / base);
     if (meta.capacity && len < meta.capacity * 0.85) {
       if (c.text.includes("\t")) runs.push(makeRun(doc, "\t", rPr, { underline: "single" }));
       else {
         const spaceW = textWidthTw(" ", base, props.font);
-        const n = Math.floor((textWidthTw(c.text, base, props.font) - textWidthTw(value, sz, props.font)) / spaceW);
+        const n = Math.floor((textWidthTw(c.text, base, props.font) - textWidthTw(value, sz, valueFont)) / spaceW);
         if (n > 0) runs.push(makeRun(doc, " ".repeat(n), rPr, { underline: "single" }));
       }
     }
@@ -278,7 +301,7 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
   if (fromLabel) {
     const T = c.para!.text;
     const needSpace = c.start > 0 && !/\s/.test(T[c.start - 1]);
-    return [makeRun(doc, (needSpace ? " " : "") + value, rPr, { ...mods, dropBold: style?.bold === undefined, underline: null })];
+    return [makeRun(doc, (needSpace ? " " : "") + value, rPr, { ...mods, dropBold: style?.bold === undefined, underline: underlineOr(mods, null) })];
   }
   return [makeRun(doc, value, rPr, mods)];
 }
@@ -290,13 +313,20 @@ function fillCell(cell: Cell, c: Internal, meta: AnalysisCandidate, value: strin
   const props = runProps(ctx.styles, rPr, src.p);
   const sz = valueSize(props.sz, meta.capacity, value, style, props.font);
   const mods: RunMods = { ...styleMods(value, style, sz, props.sz, ctx), dropBold: src.fromLabel && style?.bold === undefined };
+  const doc = tc.ownerDocument!;
+  // block-level content controls hold the cell's paragraphs: unwrap them so their text is replaced too
+  for (const sdt of childrenW(tc, "sdt")) {
+    const content = childW(sdt, "sdtContent");
+    if (content) while (content.firstChild) tc.insertBefore(content.firstChild, sdt);
+    tc.removeChild(sdt);
+  }
   const paras: Element[] = [];
   for (let n = tc.firstChild; n; n = n.nextSibling) if (isW(n, "p")) paras.push(n as Element);
   let p = paras[0];
-  if (!p) p = tc.appendChild(wEl(ctx.doc, "p")) as Element;
+  if (!p) p = tc.appendChild(wEl(doc, "p")) as Element;
   for (const extra of paras.slice(1)) tc.removeChild(extra);
   for (const ch of Array.from(p.childNodes)) if (!isW(ch, "pPr")) p.removeChild(ch);
-  if (value !== "") p.appendChild(makeRun(ctx.doc, value, rPr, mods));
+  if (value !== "") p.appendChild(makeRun(doc, value, rPr, mods));
   if (style?.align) setJc(p, style.align);
 }
 
@@ -326,10 +356,19 @@ export async function fillDocument(input: FillInput): Promise<Uint8Array> {
   if (!opened.ok) throw new Error(`template cannot be opened: ${opened.detail}`);
   const { pkg } = opened;
   if (fingerprint(pkg.documentXml) !== input.analysis.fingerprint) throw new Error("template does not match its analysis");
-  const a = analyzeXml(pkg.documentXml);
-  const internals = new Map(a.internals.map((c) => [c.id!, c]));
+  const pa = analyzePackage(pkg);
+  const internals = new Map(pa.internals.map((c) => [c.id!, c]));
   const meta = new Map(input.analysis.candidates.map((c) => [c.id, c]));
-  const ctx: Ctx = { doc: a.doc, styles: pkg.styles, devanagariUsed: false };
+  // candidate ids are positional: an analysis made by other detector rules must not write into other places
+  for (const place of input.analysis.places)
+    for (const cid of place.candidateIds) {
+      const c = internals.get(cid);
+      const m = meta.get(cid);
+      if (!c || !m) throw new Error(`candidate ${cid} not found in template`);
+      if (!sameCandidate(c, m)) throw new Error(`template analysis is out of date (candidate ${cid} moved); read the template again`);
+    }
+  for (const { a } of pa.all) unwrapMergeFields(a.doc);
+  const ctx: Ctx = { styles: pkg.styles, devanagariUsed: false };
 
   type Edit = { start: number; end: number; build: (src: RangeSource) => Element[] };
   const paraEdits = new Map<Element, Edit[]>();
@@ -344,9 +383,8 @@ export async function fillDocument(input: FillInput): Promise<Uint8Array> {
     const value = (raw ?? "").replace(/\r\n?/g, "\n");
     const style = input.styles[place.id];
     for (const cid of place.candidateIds) {
-      const c = internals.get(cid);
-      const m = meta.get(cid);
-      if (!c || !m) throw new Error(`candidate ${cid} not found in template`);
+      const c = internals.get(cid)!;
+      const m = meta.get(cid)!;
       if (value === "" && c.blank) continue; // keep the blank line for handwriting
       if (c.scope === "cell") {
         fillCell(c.cell!, c, m, value, style, ctx);
@@ -367,11 +405,11 @@ export async function fillDocument(input: FillInput): Promise<Uint8Array> {
     if (!c) continue;
     const dev = DEVANAGARI_RE.test(label);
     if (dev) ctx.devanagariUsed = true;
-    const build = (src: RangeSource) => [makeRun(ctx.doc, label, src.inRange, { devanagari: dev })];
+    const buildIn = (p: Element) => (src: RangeSource) => [makeRun(p.ownerDocument!, label, src.inRange, { devanagari: dev })];
     if (c.scope === "inline" && c.para) {
       const r = labelRange(c.para.text, place.printedLabel, c.start);
       if (r) {
-        addEdit(c.para.el, { start: r[0], end: r[1], build });
+        addEdit(c.para.el, { start: r[0], end: r[1], build: buildIn(c.para.el) });
         continue;
       }
     }
@@ -389,7 +427,7 @@ export async function fillDocument(input: FillInput): Promise<Uint8Array> {
         const { text } = paragraphAtoms(n as Element);
         const r = labelRange(text, place.printedLabel, text.length);
         if (r) {
-          addEdit(n as Element, { start: r[0], end: r[1], build });
+          addEdit(n as Element, { start: r[0], end: r[1], build: buildIn(n as Element) });
           done = true;
         }
       }
@@ -406,13 +444,72 @@ export async function fillDocument(input: FillInput): Promise<Uint8Array> {
     }
   }
 
-  pkg.zip.file("word/document.xml", serializeXml(a.doc));
+  for (const { name, a } of pa.all) pkg.zip.file(name, serializeXml(a.doc));
+  await dropMailMerge(pkg.zip);
   if (ctx.devanagariUsed) await declareDevanagariFont(pkg.zip);
   return pkg.zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
 
+/** Same place as when the analysis was made (rule, position and current text). */
+function sameCandidate(c: Internal, m: AnalysisCandidate): boolean {
+  if (c.rule !== m.rule || c.scope !== m.scope || c.text !== m.text) return false;
+  return c.scope === "cell" || (c.start === m.start && c.end === m.end);
+}
+
+/**
+ * Turn MERGEFIELD fields into their plain result text. Otherwise the value written over the result is
+ * thrown away when Word or LibreOffice updates the field, and the field name («Name») is printed instead.
+ */
+function unwrapMergeFields(doc: Document): void {
+  const isMerge = (instr: string) => /^\s*MERGEFIELD\b/i.test(instr);
+  const dropFrom = (el: Element) => {
+    const run = el.parentNode as Element | null;
+    run?.removeChild(el);
+    if (run && isW(run, "r") && !hasContent(run)) run.parentNode?.removeChild(run);
+  };
+  for (const fs of Array.from(doc.getElementsByTagNameNS(W_NS, "fldSimple") as unknown as ArrayLike<Element>)) {
+    if (!isMerge(wAttr(fs, "instr") ?? "")) continue;
+    const parent = fs.parentNode!;
+    while (fs.firstChild) parent.insertBefore(fs.firstChild, fs);
+    parent.removeChild(fs);
+  }
+  // complex fields: begin, instrText…, separate, result runs, end
+  const stack: { parts: Element[]; instr: string }[] = [];
+  for (const el of Array.from(doc.getElementsByTagNameNS(W_NS, "*") as unknown as ArrayLike<Element>)) {
+    if (el.localName === "instrText") {
+      const f = stack[stack.length - 1];
+      if (f) {
+        f.instr += el.textContent ?? "";
+        f.parts.push(el);
+      }
+    } else if (el.localName === "fldChar") {
+      const t = wAttr(el, "fldCharType");
+      if (t === "begin") stack.push({ parts: [el], instr: "" });
+      else if (stack.length) {
+        const f = stack[stack.length - 1];
+        f.parts.push(el);
+        if (t === "end") {
+          stack.pop();
+          if (isMerge(f.instr)) f.parts.forEach(dropFrom);
+        }
+      }
+    }
+  }
+}
+
+/** A mail-merge main document would make Word ask for its data source and merge again on open. */
+async function dropMailMerge(zip: import("jszip")): Promise<void> {
+  const f = zip.file("word/settings.xml");
+  if (!f) return;
+  const xml = await f.async("string");
+  if (!xml.includes("mailMerge")) return;
+  const doc = parseXml(xml);
+  for (const el of Array.from(doc.getElementsByTagNameNS(W_NS, "mailMerge") as unknown as ArrayLike<Element>)) el.parentNode?.removeChild(el);
+  zip.file("word/settings.xml", serializeXml(doc));
+}
+
 /** Declare the Devanagari font in word/fontTable.xml with Mangal as Word's substitute. */
-async function declareDevanagariFont(zip: import("jszip")): Promise<void> {
+export async function declareDevanagariFont(zip: import("jszip")): Promise<void> {
   const f = zip.file("word/fontTable.xml");
   if (!f) return;
   const doc = parseXml(await f.async("string"));

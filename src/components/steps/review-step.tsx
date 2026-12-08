@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, CloudAlert, History, LoaderCircle, Redo2, Sparkles, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, CloudAlert, History, LoaderCircle, Redo2, Undo2 } from "lucide-react";
 import { HallTicket, PAGE_H, PAGE_W, ScaledPage } from "@/components/document/hall-ticket";
 import { A4_ASPECT } from "@/components/document/pdf-page";
 import { FailureCard } from "@/components/match/match-failed";
 import { AiPanel } from "@/components/review/ai-panel";
 import { EditToolbar } from "@/components/review/edit-toolbar";
 import { ExportDialog } from "@/components/review/export-dialog";
+import { AlertMark, CheckMark, MinusMark, PlusMark, Spark } from "@/components/review/icons";
 import { IssueCard } from "@/components/review/issue-card";
 import { PagesSidebar } from "@/components/review/pages-sidebar";
 import { PdfReviewPage, type PageIssue } from "@/components/review/pdf-review-page";
@@ -23,6 +24,15 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useActions, useProject, useProjectNav } from "@/lib/project/context";
 import { buildPages, docStyles, firstPageOf, openIssuesOf } from "@/lib/project/derive";
 import type { ReviewData } from "@/lib/project/store";
+
+/** Value size on the mock page, and where its two value columns start (page px at 540 wide). */
+const MOCK_FONT = 11;
+const MOCK_FONT_NAME = "Plus Jakarta Sans";
+const PLACE_X: Record<string, number> = { roll: 414, seat: 414, dob: 414 };
+const PLACE_X_DEFAULT = 124;
+/** Height of the text toolbar, and the space between it and the value. */
+const TOOLBAR_H = 42;
+const TOOLBAR_GAP = 26;
 
 /** Vertical centre of each value row on the page (page px at 540 wide). */
 const PLACE_Y: Record<string, number> = {
@@ -50,7 +60,7 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
 
   return (
     <AppFrame>
-      <AppHeader step="review" steps={!ready} />
+      <AppHeader step="review" steps={!ready} tools={ready ? <HeaderTools /> : undefined} />
       {review.status === "ready" ? (
         <ReviewWorkspace review={review} />
       ) : (
@@ -82,20 +92,19 @@ export function ReviewStep({ autoStart = true }: { autoStart?: boolean }) {
       )}
       {ready && (
         <AppFooter
-          start={<HistoryTools />}
-          extra={<SaveDraftButton />}
           onPrevious={() => nav.goTo("match")}
           primaryLabel="Export"
           onPrimary={a.openExport}
         />
       )}
       <ExportFlow />
-      <ProjectToast className={ready ? "bottom-[176px]" : undefined} />
+      <ProjectToast className={ready ? "bottom-[166px]" : undefined} />
     </AppFrame>
   );
 }
 
-function HistoryTools() {
+/** In the header, before the account: undo, redo, history, then "Save as draft". */
+function HeaderTools() {
   const a = useActions();
   const canUndo = useProject((s) => s.history.past.length > 0);
   const canRedo = useProject((s) => s.history.future.length > 0);
@@ -116,7 +125,8 @@ function HistoryTools() {
   }, [a]);
 
   return (
-    <div className="flex flex-1 items-center gap-1">
+    <div className="mr-1 flex items-center gap-1">
+      <SaveStatus />
       <IconButton aria-label="Undo" className="size-9" disabled={!canUndo} onClick={a.undo}>
         <Undo2 size={18} strokeWidth={1.8} aria-hidden />
       </IconButton>
@@ -129,14 +139,15 @@ function HistoryTools() {
             <History size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         </PopoverTrigger>
-        <PopoverContent align="start" side="top" className="w-[260px] p-4 text-[14px] leading-5 text-text-2">
+        <PopoverContent align="end" side="bottom" className="w-[260px] p-4 text-[14px] leading-5 text-text-2">
           <strong className="text-text">Your changes</strong>
           {changes === 0
             ? "No changes yet."
             : `${changes} ${changes === 1 ? "change" : "changes"} since your documents were made. Use Undo to take one back.`}
         </PopoverContent>
       </Popover>
-      <SaveStatus />
+      <span aria-hidden className="mx-2 h-6 w-px bg-border" />
+      <SaveDraftButton />
     </div>
   );
 }
@@ -148,7 +159,7 @@ function SaveDraftButton() {
   const [busy, setBusy] = useState(false);
   return (
     <Button
-      variant="ghost"
+      variant="secondary"
       disabled={busy}
       onClick={async () => {
         setBusy(true);
@@ -161,13 +172,13 @@ function SaveDraftButton() {
   );
 }
 
-/** Replaces "Save as draft": every change is saved as you go. */
+/** Every change is saved as you go; this says so only while it's under way or when it failed. */
 function SaveStatus() {
   const { saving, failed } = useProject((s) => s.sync);
   // Saving happens on its own; say so only while it's under way or when it failed.
   const state = failed ? ([CloudAlert, "Couldn't save", "text-issue"] as const) : saving > 0 ? ([LoaderCircle, "Saving…", "text-text-2"] as const) : null;
   return (
-    <span role="status" aria-live="polite" className={`ml-2 flex items-center gap-1.5 text-[13px] leading-5 font-medium ${state?.[2] ?? ""}`}>
+    <span role="status" aria-live="polite" className={`flex items-center gap-1.5 text-[13px] leading-5 font-medium whitespace-nowrap ${state ? "mr-2" : ""} ${state?.[2] ?? ""}`}>
       {state && (
         <>
           {(() => {
@@ -183,7 +194,16 @@ function SaveStatus() {
 
 function ExportFlow() {
   const a = useActions();
+  const router = useRouter();
   const slot = useProject((s) => s.exportFlow);
+  const making = slot.status === "making";
+  // Closing or reloading the tab while the file is being made: the browser asks first.
+  useEffect(() => {
+    if (!making) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [making]);
   const count = useProject((s) => (s.review.status === "ready" ? s.review.documents.length : 0));
   const sheet = useProject((s) => s.spreadsheet);
   return (
@@ -195,6 +215,12 @@ function ExportFlow() {
       onChange={a.setExport}
       onStart={a.startExport}
       onAgain={a.exportAgain}
+      onRetry={a.retryExport}
+      onAskLeave={a.askLeaveExport}
+      onLeave={async () => {
+        a.closeExport();
+        if (await a.saveDraft()) router.push("/projects?saved=draft");
+      }}
       onClose={a.closeExport}
     />
   );
@@ -202,12 +228,13 @@ function ExportFlow() {
 
 function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  // `outer` is the whole box (padding and scrollbar included), so it doesn't move when a scrollbar comes or goes.
+  const [size, setSize] = useState({ width: 0, height: 0, outer: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver(([entry]) =>
-      setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height, outer: (entry.target as HTMLElement).offsetWidth })
     );
     ro.observe(el);
     return () => ro.disconnect();
@@ -215,9 +242,16 @@ function useSize<T extends HTMLElement>() {
   return [ref, size] as const;
 }
 
+/** Page width at 80% zoom (the design's page is 520 wide). */
+const BASE_W = 520;
 /** Height of the tallest issue card ("Fix all N with AI"), to keep it on screen. */
 const CARD_H = 330;
 const CARD_W = 280;
+/** Space between the page and the issue card. */
+const CARD_GAP = 12;
+/** The card's pointer: its top edge, and from there to its tip (it is a 12px square, turned). */
+const ARROW_TOP = 34;
+const ARROW_HALF = 6;
 /** Space between pages. */
 const GAP = 24;
 /** Pages this far outside the view are drawn ahead of time; the rest are blank until near. */
@@ -225,12 +259,16 @@ const NEAR = "1400px 0px";
 /** Pointing at a highlight this long opens its card (so passing over one doesn't). */
 const HOVER_MS = 150;
 
+/** The bar above the page: what needs a look, or that all is good. */
+const BAR = "df-issuebar box-border w-[520px] max-w-full gap-2.5 px-3 py-2.5";
+const BAR_BTN = "size-8 bg-white hover:bg-cloud";
+const BAR_BTN_RING = { boxShadow: "inset 0 0 0 1px var(--border-strong)" };
+
 function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData }) {
   const { saving, failed } = useProject((s) => s.sync);
   const a = useActions();
   const ui = useProject((s) => s.reviewUi);
   const template = useProject((s) => s.template);
-  const hasPast = useProject((s) => s.history.past.length > 0);
   const places = template.status === "ready" ? template.data.places : [];
 
   const pages = useMemo(() => buildPages(review.documents), [review.documents]);
@@ -248,10 +286,17 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const issuePage = issue ? firstPageOf(pages, issue.documentId) : -1;
   const issueDoc = issue ? review.documents.find((d) => d.id === issue.documentId) : undefined;
   const editing = ui.editing;
+  /** Ask AI's button: away while its panel is open, and while a value is being edited. */
+  const fab = ui.panel !== "ai" && !editing;
+  const fabRef = useRef<HTMLButtonElement>(null);
 
-  const scale = ui.zoom / 80;
-  const pageW = PAGE_W * scale;
-  const [scrollRef, { width: viewW, height: viewH }] = useSize<HTMLDivElement>();
+  const [scrollRef, { width: viewW, height: viewH, outer }] = useSize<HTMLDivElement>();
+  // A narrow window (or Ask AI open on one) can't hold the 520px page: 80% is then the widest page that fits
+  // (the view less its 24px sides and room for a scrollbar), and zooming in scrolls sideways.
+  const baseW = outer ? Math.max(240, Math.min(BASE_W, outer - 56)) : BASE_W;
+  const pageW = (baseW * ui.zoom) / 80;
+  // The mock page is drawn 540 wide and scaled.
+  const scale = pageW / PAGE_W;
   // Page shape, from the first page that loads (every document comes from the same template).
   const [aspect, setAspect] = useState(A4_ASPECT);
   const slotH = (pageIndex: number) => {
@@ -265,18 +310,18 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   // Issue card: next to the issue's row, right of the page (over the page when there's no room, below the row).
   const anchorY = anchor && issue && anchor.issueId === issue.id ? anchor.y : null;
   const rowY = issue ? (issueDoc && review.pdfUrls?.[issueDoc.id] ? (anchorY ?? 60 * scale) : (PLACE_Y[issue.placeId] ?? 200) * scale) : 0;
-  const idealLeft = pageW + 16;
-  const maxLeft = viewW ? viewW - 12 - CARD_W - Math.max(0, (viewW - pageW) / 2) : idealLeft;
+  const idealLeft = pageW + CARD_GAP;
+  const maxLeft = viewW ? viewW - 8 - CARD_W - Math.max(0, (viewW - pageW) / 2) : idealLeft;
   const cardLeft = Math.min(idealLeft, maxLeft);
   const beside = cardLeft >= idealLeft;
-  const placedTop = beside ? Math.max(0, rowY - 28) : rowY + 22;
+  const placedTop = beside ? Math.max(0, Math.round(rowY - ARROW_TOP - ARROW_HALF)) : rowY + 22;
   const showCard = !!issue && ui.issueCard && !editing;
   // A card opened by pointing moves up when it would run under the bottom of the view.
   const cardRef = useRef<HTMLDivElement>(null);
   const pointed = useRef(false);
   const [lifted, setLifted] = useState<{ issueId: string; top: number } | null>(null);
   const cardTop = lifted && issue && lifted.issueId === issue.id ? lifted.top : placedTop;
-  const arrowTop = Math.max(14, Math.min(CARD_H - 40, rowY - cardTop - 6));
+  const arrowTop = Math.max(14, Math.min(CARD_H - 40, rowY - cardTop - ARROW_HALF));
   useLayoutEffect(() => {
     if (!showCard || !issue || !pointed.current) return;
     if (anchorY === null && issueDoc && review.pdfUrls?.[issueDoc.id]) return; // still finding it on the page
@@ -418,52 +463,37 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
         pdfUrls={review.pdfUrls}
         onGo={a.goToPage}
       />
-      <main className="df-dots relative flex min-w-0 flex-1 flex-col overflow-hidden" aria-label="Document preview">
-        <div className="flex shrink-0 justify-center px-6 pt-3 pb-3">
+      <main
+        className="df-dots relative flex min-w-0 flex-1 flex-col overflow-hidden border-t border-border"
+        aria-label="Document preview"
+      >
+        <div className="flex shrink-0 justify-center px-6 pt-4 pb-3">
           {open.length === 0 ? (
-            <div
-              role="status"
-              className="df-issuebar box-border w-[520px] max-w-full px-3 py-2.5"
-              style={{ background: "linear-gradient(90deg, var(--cobalt-subtle), var(--lime-tint))" }}
-            >
+            <div role="status" className={BAR} style={{ boxShadow: "inset 0 0 0 1px var(--lime), var(--shadow-m)" }}>
               <span aria-hidden className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-leaf text-white">
-                <Check size={14} strokeWidth={3} />
+                <CheckMark />
               </span>
-              <strong className="flex-1 text-[14px] leading-5 font-semibold">
+              <strong className="min-w-0 flex-1 text-[14px] leading-5 font-semibold">
                 All {review.documents.length} documents look good. Ready to export.
               </strong>
             </div>
           ) : (
-            <div
-              role="status"
-              className="box-border flex w-[540px] max-w-full items-center gap-3.5 rounded-xl border border-[#FBEBB5] bg-white px-3.5 py-3 shadow-xs"
-            >
-              <span
-                aria-hidden
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-attention text-[16px] font-bold text-navy"
-              >
-                !
+            <div role="status" className={BAR} style={{ boxShadow: "inset 0 0 0 1px #F3D9A2, var(--shadow-m)" }}>
+              <span aria-hidden className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#F4B740] text-navy">
+                <AlertMark size={14} />
               </span>
-              <strong className="min-w-0 flex-1 truncate text-[16px] leading-6 font-bold text-navy">
+              <strong className="min-w-0 flex-1 truncate text-[14px] leading-5 font-semibold">
                 {open.length} {open.length === 1 ? "thing needs" : "things need"} your attention
               </strong>
-              <span className="flex items-center gap-3 text-[14px] text-text">
-                <IconButton
-                  aria-label="Previous issue"
-                  className="border border-border-strong bg-white"
-                  onClick={() => a.goToIssue(-1)}
-                >
-                  <ChevronLeft size={18} strokeWidth={2} aria-hidden />
+              <span className="flex shrink-0 items-center gap-3">
+                <IconButton aria-label="Previous issue" className={BAR_BTN} style={BAR_BTN_RING} onClick={() => a.goToIssue(-1)}>
+                  <ChevronLeft size={16} strokeWidth={2} aria-hidden />
                 </IconButton>
-                <span className="min-w-[44px] text-center tabular-nums">
-                  {issueIndex >= 0 ? issueIndex + 1 : "–"} of {open.length}
+                <span className="text-[14px] leading-5 font-medium text-navy">
+                  {`${issueIndex >= 0 ? issueIndex + 1 : "–"} of ${open.length}`}
                 </span>
-                <IconButton
-                  aria-label="Next issue"
-                  className="border border-border-strong bg-white"
-                  onClick={() => a.goToIssue(1)}
-                >
-                  <ChevronRight size={18} strokeWidth={2} aria-hidden />
+                <IconButton aria-label="Next issue" className={BAR_BTN} style={BAR_BTN_RING} onClick={() => a.goToIssue(1)}>
+                  <ChevronRight size={16} strokeWidth={2} aria-hidden />
                 </IconButton>
               </span>
             </div>
@@ -483,9 +513,11 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
               const edit = {
                 editing: editHere,
                 onPlaceClick: (placeId: string) => a.startEdit(doc.id, placeId),
-                editToolbar: editHere ? (
-                  <EditToolbar style={styles[editHere]} onChange={(patch) => a.styleValue(doc.id, editHere, patch)} />
-                ) : null,
+                // On the mock page the toolbar goes beside it instead (below): the page clips what is inside.
+                editToolbar:
+                  editHere && pdfUrl ? (
+                    <EditToolbar textStyle={styles[editHere]} onChange={(patch) => a.styleValue(doc.id, editHere, patch)} />
+                  ) : null,
                 onEditCommit: (placeId: string, value: string) => {
                   if (value.trim() !== (doc.values[placeId] ?? "")) a.editValue(doc.id, placeId, value.trim());
                   a.stopEdit();
@@ -503,7 +535,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                   style={{ minHeight: slotH(i) }}
                 >
                   {!near.has(i) && !editHere && i !== issuePage ? (
-                    <div aria-label={label} role="img" className="bg-white shadow-m" style={{ height: slotH(i) }} />
+                    <div aria-label={label} role="img" className="rounded-xs bg-white shadow-page" style={{ height: slotH(i) }} />
                   ) : pdfUrl ? (
                     <PdfReviewPage
                       url={pdfUrl}
@@ -544,13 +576,23 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                       Updating page…
                     </span>
                   )}
+                  {editHere && !pdfUrl && first && (
+                    <EditToolbar
+                      textStyle={styles[editHere]}
+                      size={styles[editHere]?.fit ? 9.5 : MOCK_FONT + (styles[editHere]?.sizeStep ?? 0) * 2}
+                      fontName={MOCK_FONT_NAME}
+                      style={{
+                        // 4px left of the value's box (which reaches 3px past the text), 26px above its 16px row.
+                        left: Math.round((PLACE_X[editHere] ?? PLACE_X_DEFAULT) * scale - 7),
+                        top: Math.round(((PLACE_Y[editHere] ?? 200) - 8) * scale - TOOLBAR_GAP - TOOLBAR_H),
+                      }}
+                      onChange={(patch) => a.styleValue(doc.id, editHere, patch)}
+                    />
+                  )}
                   {showCard && issue && i === issuePage && (
                     <IssueCard
                       ref={cardRef}
                       issue={issue}
-                      index={issueIndex}
-                      total={open.length}
-                      page={issuePage + 1}
                       place={places.find((p) => p.id === issue.placeId)}
                       value={issueDoc?.values[issue.placeId] ?? ""}
                       sameType={sameType}
@@ -570,17 +612,23 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
             })}
           </div>
         </div>
+        {/* The boards draw the fade only where Ask AI's button is away (editing, or the panel open). */}
+        {!fab && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute right-0 bottom-0 left-0 h-[110px]"
+            style={{ background: "linear-gradient(var(--fade), var(--canvas) 80%)" }}
+          />
+        )}
         <div
-          aria-hidden
-          className="pointer-events-none absolute right-0 bottom-0 left-0 h-[150px]"
-          style={{ background: "linear-gradient(var(--fade), var(--canvas) 80%)" }}
-        />
-        <div className="absolute bottom-[26px] left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-border bg-white p-1 text-[13px] font-semibold whitespace-nowrap shadow-m">
+          className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-border bg-white p-1 text-[13px] font-semibold whitespace-nowrap"
+          style={{ boxShadow: "var(--shadow-m)" }}
+        >
           <IconButton aria-label="Previous page" className="size-8" disabled={ui.page === 0} onClick={() => a.goToPage(ui.page - 1)}>
             <ChevronLeft size={16} strokeWidth={2} aria-hidden />
           </IconButton>
-          <span className="px-0.5 tabular-nums" aria-live="polite">
-            Page {ui.page + 1} of {pages.length}
+          <span className="px-0.5" aria-live="polite">
+            {`Page ${ui.page + 1} of ${pages.length}`}
           </span>
           <IconButton
             aria-label="Next page"
@@ -592,17 +640,22 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
           </IconButton>
           <span aria-hidden className="mx-1 h-[18px] w-px bg-border" />
           <IconButton aria-label="Zoom out" className="size-8" disabled={ui.zoom <= 40} onClick={() => a.setZoom(ui.zoom - 10)}>
-            <ZoomOut size={16} strokeWidth={2} aria-hidden />
+            <MinusMark />
           </IconButton>
-          <span className="w-9 text-center tabular-nums">{ui.zoom}%</span>
+          <span>{`${ui.zoom}%`}</span>
           <IconButton aria-label="Zoom in" className="size-8" disabled={ui.zoom >= 160} onClick={() => a.setZoom(ui.zoom + 10)}>
-            <ZoomIn size={16} strokeWidth={2} aria-hidden />
+            <PlusMark />
           </IconButton>
         </div>
-        {ui.panel !== "ai" && (
-          <button type="button" className="df-fab absolute right-6 bottom-5" onClick={a.openAi}>
-            <span className="df-spark">
-              <Sparkles size={16} strokeWidth={1.8} aria-hidden />
+        {fab && (
+          <button
+            type="button"
+            ref={fabRef}
+            className="df-fab absolute right-6 bottom-4 h-11 pr-4 pl-[5px] text-[14px] font-bold"
+            onClick={a.openAi}
+          >
+            <span className="df-spark size-[34px]">
+              <Spark />
             </span>
             Ask AI
           </button>
@@ -615,12 +668,14 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
           chosenPages={ui.ai.chosenPages}
           busy={ui.ai.busy}
           pageCount={pages.length}
-          canUndo={hasPast}
           onSend={a.sendAi}
           onApplyTo={a.setApplyTo}
           onChosenPages={a.setChosenPages}
-          onUndo={a.undo}
-          onClose={a.closeAi}
+          onClose={() => {
+            a.closeAi();
+            // Back to the button that opened it, once it is drawn again.
+            requestAnimationFrame(() => fabRef.current?.focus());
+          }}
         />
       )}
     </div>

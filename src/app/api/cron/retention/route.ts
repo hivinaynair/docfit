@@ -4,12 +4,14 @@
  * Vercel sends `Authorization: Bearer $CRON_SECRET`.
  */
 import { timingSafeEqual } from "node:crypto";
-import { and, lt, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { config } from "@/lib/server/config";
 import { getDb } from "@/lib/server/db";
-import { jobs, projects } from "@/lib/server/db/schema";
+import { files, jobs, projects } from "@/lib/server/db/schema";
+import { keys } from "@/lib/server/projects/keys";
 import { deleteProject } from "@/lib/server/projects/state";
+import { getStorage } from "@/lib/server/storage";
 
 export const maxDuration = 300;
 
@@ -38,7 +40,26 @@ export async function GET(req: Request) {
       failed.push(p.id);
     }
   }
-  // Old finished jobs of live projects are not needed either.
-  await db.delete(jobs).where(and(lt(jobs.updatedAt, cutoff), sql`${jobs.status} in ('done','failed','cancelled')`));
-  return Response.json({ deleted, failed: failed.length, more: stale.length === 500 });
+  const storage = getStorage();
+  // Old finished jobs of live projects are not needed either, nor their export files.
+  const oldJobs = await db
+    .delete(jobs)
+    .where(and(lt(jobs.updatedAt, cutoff), sql`${jobs.status} in ('done','failed','cancelled')`))
+    .returning({ result: jobs.result });
+  const exportKeys = oldJobs.map((j) => (j.result as { key?: unknown } | null)?.key).filter((k): k is string => typeof k === "string");
+  await storage.delete(exportKeys).catch((e) => console.error("[retention] could not delete old exports", e));
+  // Uploads that were signed but never finished or read (the browser gave up).
+  const abandoned = await db
+    .delete(files)
+    .where(and(eq(files.uploaded, false), lt(files.createdAt, sql`now() - interval '1 day'`)))
+    .returning();
+  const uploadKeys = abandoned.flatMap((f) => [f.storageKey, keys.upload(f.userId, f.projectId, f.id, f.ext)]);
+  await storage.delete([...new Set(uploadKeys)]).catch((e) => console.error("[retention] could not delete abandoned uploads", e));
+  return Response.json({
+    deleted,
+    failed: failed.length,
+    more: stale.length === 500,
+    oldExports: exportKeys.length,
+    abandonedUploads: abandoned.length,
+  });
 }

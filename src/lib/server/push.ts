@@ -21,13 +21,28 @@ export function pushPublicKey(): string | null {
   return vapid()?.publicKey ?? null;
 }
 
+/** Browsers' push services. The server POSTs to the endpoint, so it must be one of these. */
+const PUSH_HOSTS = ["fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com", "notify.windows.com", "push.apple.com"];
+
+export function isPushEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.port || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.some((h) => host === h || host.endsWith("." + h));
+}
+
 export function isSubscription(v: unknown): v is PushSubscriptionInput {
   const s = v as PushSubscriptionInput | null;
   return (
     !!s &&
     typeof s.endpoint === "string" &&
-    /^https:\/\//.test(s.endpoint) &&
     s.endpoint.length < 2048 &&
+    isPushEndpoint(s.endpoint) &&
     typeof s.keys?.p256dh === "string" &&
     typeof s.keys?.auth === "string" &&
     s.keys.p256dh.length < 256 &&
@@ -81,7 +96,7 @@ export async function notifyReady(projectId: string, documentCount: number) {
           tag: `docfit-${project.code}`,
         });
         await Promise.allSettled(
-          subs.map((s) =>
+          subs.filter((s) => isPushEndpoint(s.endpoint)).map((s) =>
             webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
               vapidDetails: details,
               TTL: 60 * 60 * 24,

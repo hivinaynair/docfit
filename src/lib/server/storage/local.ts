@@ -11,7 +11,11 @@ import type { Storage } from "./types";
 const ROOT = path.resolve(/*turbopackIgnore: true*/ process.env.LOCAL_STORAGE_DIR || ".data/storage");
 
 function secret() {
-  return process.env.LOCAL_STORAGE_SECRET || "docfit-local-storage-dev-only";
+  const s = process.env.LOCAL_STORAGE_SECRET;
+  if (s) return s;
+  // A known default would let anyone sign links: only acceptable on a developer's machine.
+  if (process.env.NODE_ENV === "production") throw new Error("LOCAL_STORAGE_SECRET is not set");
+  return "docfit-local-storage-dev-only";
 }
 
 function fileFor(key: string) {
@@ -63,6 +67,7 @@ export function verifyGrant(q: URLSearchParams): LocalGrant | null {
 }
 
 export function createLocalStorage(): Storage {
+  if (process.env.NODE_ENV === "production") throw new Error("The local storage driver is for development only");
   const s: Storage = {
     driver: "local",
     async put(key, body) {

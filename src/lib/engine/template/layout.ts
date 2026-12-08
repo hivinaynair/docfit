@@ -244,7 +244,8 @@ export function ancestorW(el: Element, name: string): Element | null {
 /** Relative width of a font family against Times New Roman. */
 export function fontScale(font: string): number {
   const f = font.toLowerCase();
-  if (/arial|helvetica|liberation sans|arimo|verdana|tahoma|segoe|nirmala|mangal|noto sans|open sans|roboto/.test(f)) return 1.1;
+  if (/courier|mono|cousine/.test(f)) return 1.25;
+  if (/arial|helvetica|liberation sans|arimo|verdana|tahoma|segoe|nirmala|mangal|noto sans|noto serif|open sans|roboto/.test(f)) return 1.1;
   if (/calibri|carlito/.test(f)) return 1.0;
   if (/times|liberation serif|tinos|cambria|caladea|georgia|garamond|book antiqua|palatino/.test(f)) return 1.0;
   return 1.05;

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { FailureCard } from "@/components/match/match-failed";
-import { ContinueMatchDialog, JoinDialog } from "@/components/match/match-dialogs";
+import { ContinueMatchDialog, JoinDialog, SameTextDialog } from "@/components/match/match-dialogs";
 import { MatchTable } from "@/components/match/match-table";
 import { MatchingProgress } from "@/components/match/matching-progress";
 import { AppFooter } from "@/components/shell/app-footer";
@@ -16,6 +16,7 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
   const sheet = useProject((s) => s.spreadsheet);
   const template = useProject((s) => s.template);
   const dialog = useProject((s) => s.dialog);
+  const sameTextFor = useProject((s) => s.matchUi.sameTextFor);
   const a = useActions();
   const nav = useProjectNav();
 
@@ -54,8 +55,9 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
   } else if (slot.status === "failed") {
     body = (
       <FailureCard
+        heading="Match fields"
         title="We couldn't match your spreadsheet to your template"
-        body="This can happen if the connection dropped. Try again, or start over with new files."
+        body="Check your connection and try again."
         primary="Try again"
         secondary="Start again with new files"
         onPrimary={a.startMatching}
@@ -66,7 +68,8 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
         }}
       />
     );
-    footer = null;
+    // Back only: there is nothing to continue to until matching works.
+    footer = <AppFooter showPrimary={false} onPrevious={() => nav.goTo("template")} />;
   } else {
     const { matched, unsure, empty } = countMatches(slot.matches);
     const unmatched = places.filter((p) => !slot.matches.some((m) => m.placeId === p.id));
@@ -90,6 +93,13 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
           onOpenChange={(o) => !o && a.closeDialog()}
           onJoin={(ids, sep) => joinPlaceId && a.joinColumns(joinPlaceId, ids, sep)}
         />
+        <SameTextDialog
+          open={!!sameTextFor}
+          place={places.find((p) => p.id === sameTextFor)}
+          match={slot.matches.find((m) => m.placeId === sameTextFor)}
+          onOpenChange={(o) => !o && a.setSameText(null)}
+          onUse={(text) => sameTextFor && a.setMatchSource(sameTextFor, { kind: "text", text })}
+        />
         <ContinueMatchDialog
           open={dialog?.kind === "continueMatch"}
           emptyPlaces={emptyPlaces.map(label)}
@@ -102,9 +112,9 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
     footer = (
       <AppFooter
         status={
-          <div role="status" className="flex flex-1 flex-wrap items-center gap-5 text-[14px] text-text">
+          <div role="status" className="flex flex-1 flex-wrap items-center gap-4 text-[14px] leading-5 text-text">
             <StatusDot color="var(--leaf)" n={matched} label="matched" />
-            {unsure > 0 && <StatusDot color="#b26a00" n={unsure} label="to check" />}
+            {unsure > 0 && <StatusDot color="#f4b740" n={unsure} label="to check" />}
             {emptyCount > 0 && <StatusDot color="var(--issue)" n={emptyCount} label="empty" />}
           </div>
         }
@@ -129,7 +139,7 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
 function StatusDot({ color, n, label }: { color: string; n: number; label: string }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <span aria-hidden className="size-2.5 rounded-full" style={{ background: color }} />
+      <span aria-hidden className="size-2.5 rounded-[50%]" style={{ background: color }} />
       <strong>{n}</strong> {label}
     </span>
   );

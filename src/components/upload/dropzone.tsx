@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Folder } from "lucide-react";
 import { cn } from "cn";
+import { FolderIcon } from "./illustrations";
 
 /**
  * Dashed drop card from the Main / TemplateEmpty boards. Any file can be
@@ -60,7 +60,7 @@ export function Dropzone({
         <p>or choose it from your computer</p>
       </span>
       <label className="df-btn df-btn--primary relative mt-1 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cobalt">
-        <Folder size={16} strokeWidth={1.8} aria-hidden />
+        <FolderIcon />
         <span>{buttonLabel}</span>
         <input
           type="file"

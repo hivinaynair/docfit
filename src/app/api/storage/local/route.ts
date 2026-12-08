@@ -8,7 +8,13 @@ import { contentDisposition } from "@/lib/server/storage/types";
 import { verifyGrant } from "@/lib/server/storage/local";
 
 function grantFor(req: Request, op: "put" | "get") {
-  if (getStorage().driver !== "local") return null;
+  let driver: string;
+  try {
+    driver = getStorage().driver;
+  } catch {
+    return null;
+  }
+  if (driver !== "local") return null;
   const g = verifyGrant(new URL(req.url).searchParams);
   return g && g.op === op ? g : null;
 }

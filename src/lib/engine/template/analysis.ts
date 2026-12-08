@@ -3,7 +3,7 @@
  */
 import type { Place } from "@/lib/project/types";
 import type { TemplateAnalysis } from "../contract";
-import type { Candidate, Rule } from "./detect";
+import { DETECTOR_VERSION, type Candidate, type Rule } from "./detect";
 import type { CandidateMetrics } from "./capacity";
 import type { CandidateLabel, Kind } from "./label";
 
@@ -46,6 +46,8 @@ export interface EngineAnalysis extends TemplateAnalysis {
   engine: "docfit";
   /** hash of word/document.xml the analysis was made from */
   fingerprint: string;
+  /** candidate rules version the analysis was made with (absent: version 1); fill re-checks every candidate */
+  detector?: number;
   pageSize: string;
   pageCount: number;
   candidates: AnalysisCandidate[];
@@ -127,6 +129,7 @@ export function buildAnalysis(input: {
     version: 1,
     engine: "docfit",
     fingerprint: input.fingerprint,
+    detector: DETECTOR_VERSION,
     pageSize: input.pageSize,
     pageCount: input.pageCount,
     candidates: cands,

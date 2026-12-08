@@ -97,10 +97,18 @@ export function withProject<P extends { projectId: string }>(
   });
 }
 
-export async function readJson<T>(req: Request): Promise<T> {
+/** The request's JSON body, which must be an object (400 otherwise). Fields still need checking. */
+export async function readJson<T extends object = Record<string, unknown>>(req: Request): Promise<Partial<T>> {
+  let body: unknown;
   try {
-    return (await req.json()) as T;
+    body = await req.json();
   } catch {
     throw new HttpError(400, "bad_request", "Expected a JSON body.");
   }
+  if (!isObject(body)) throw new HttpError(400, "bad_request", "Expected a JSON object.");
+  return body as Partial<T>;
+}
+
+export function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
 }

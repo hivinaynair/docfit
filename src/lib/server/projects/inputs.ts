@@ -9,7 +9,7 @@ import type { FileMeta, Match, Spreadsheet, SpreadsheetReadResult, TemplateReadR
 import { config } from "../config";
 import { getDb } from "../db";
 import { files, matches, projects, spreadsheets, templates, type FileKind } from "../db/schema";
-import { engine } from "../engine";
+import { DETECTOR_VERSION, engine } from "../engine";
 import { HttpError, type Project } from "../http";
 import { convertToDocx, renderDocx } from "../render";
 import type { SessionUser } from "../session";
@@ -67,7 +67,16 @@ async function receiveUpload(project: Project, fileId: string, kind: FileKind) {
     throw new HttpError(413, "size_mismatch", "The uploaded file isn't the size we expected.");
   }
   const bytes = await storage.get(file.storageKey);
-  if (!file.uploaded) await db.update(files).set({ uploaded: true }).where(eq(files.id, file.id));
+  if (!file.uploaded) {
+    // The signed upload link stays valid for a while and could replace the bytes we
+    // just checked: from now on use a copy at a key no link points to.
+    const kept = keys.file(project.id, file.id, file.ext);
+    await storage.put(kept, bytes, file.contentType);
+    await db.update(files).set({ uploaded: true, storageKey: kept }).where(eq(files.id, file.id));
+    await storage.delete([file.storageKey]).catch(() => {});
+    file.storageKey = kept;
+    file.uploaded = true;
+  }
   const meta: FileMeta = { name: file.name, size: file.size, ext: file.ext };
   return { file, bytes, meta };
 }
@@ -77,7 +86,8 @@ async function dropFile(fileId: string | null | undefined) {
   const db = getDb();
   const [f] = await db.select().from(files).where(eq(files.id, fileId));
   if (!f) return;
-  await getStorage().delete([f.storageKey, previewKey(f.storageKey)]).catch(() => {});
+  const upload = keys.upload(f.userId, f.projectId, f.id, f.ext);
+  await getStorage().delete([...new Set([f.storageKey, previewKey(f.storageKey), upload])]).catch(() => {});
   await db.delete(files).where(eq(files.id, fileId));
 }
 
@@ -128,7 +138,7 @@ async function currentSheetFile(project: Project) {
 
 export async function pickSheet(project: Project, sheetId: string) {
   const { row, bytes, meta } = await currentSheetFile(project);
-  if (row.sheets && !row.sheets.some((s) => s.id === sheetId)) throw new HttpError(400, "bad_sheet");
+  if (!row.sheets?.some((s) => s.id === sheetId)) throw new HttpError(400, "bad_sheet");
   const data = await engine.readSheet(bytes, meta, sheetId);
   checkRows(data);
   await resetDownstream(project, "files");
@@ -221,6 +231,47 @@ export async function templatePreview(project: Project): Promise<string | null> 
   return key;
 }
 
+type StoredPlaces = { places?: { id: string; candidateIds?: string[] }[] };
+
+/** Place id → its candidates, to compare two analyses for matching purposes. */
+function placeShape(analysis: unknown) {
+  const places = (analysis as StoredPlaces | null)?.places ?? [];
+  return JSON.stringify(places.map((p) => [p.id, [...(p.candidateIds ?? [])].sort()]).sort());
+}
+
+/**
+ * Templates read before the current detector rules carry an analysis the filler
+ * may refuse. Reads the stored template again and keeps the new analysis. When
+ * the places changed, matches and everything after them are reset (as when the
+ * template is replaced) and "reset" is returned; the caller tells the user to
+ * match again. A failed re-read keeps the old analysis (the fill still checks it).
+ */
+export async function refreshStaleTemplate(project: Project, user: SessionUser): Promise<"fresh" | "updated" | "reset"> {
+  const db = getDb();
+  const [tpl] = await db.select().from(templates).where(eq(templates.projectId, project.id));
+  if (!tpl || ((tpl.analysis as { detector?: number }).detector ?? 1) >= DETECTOR_VERSION) return "fresh";
+  try {
+    const [file] = await db.select().from(files).where(eq(files.id, tpl.fileId));
+    if (!file) return "fresh";
+    const bytes = await getStorage().get(file.storageKey);
+    // Stored templates are always .docx (older formats were converted on upload).
+    const { value, usage } = await engine.readTemplate(bytes, { name: file.name, size: bytes.length, ext: "docx" }, renderDocx);
+    await recordAiUsage(user.id, project.id, "rereadTemplate", usage);
+    if (value.result.kind !== "ok" || !value.analysis) return "fresh";
+    const same = placeShape(value.analysis) === placeShape(tpl.analysis);
+    if (!same) await resetDownstream(project, "files");
+    // Only if nobody replaced the template meanwhile.
+    await db
+      .update(templates)
+      .set({ data: value.result.template, analysis: value.analysis })
+      .where(and(eq(templates.projectId, project.id), eq(templates.fileId, tpl.fileId)));
+    return same ? "updated" : "reset";
+  } catch (e) {
+    console.error("[template] re-reading a stale analysis failed", project.id, e);
+    return "fresh";
+  }
+}
+
 export async function removeTemplate(project: Project) {
   const db = getDb();
   const [row] = await db.select({ fileId: templates.fileId }).from(templates).where(eq(templates.projectId, project.id));
@@ -264,7 +315,7 @@ function validMatch(m: unknown, placeIds: Set<string>, columnIds: Set<string>): 
     case "column":
       return columnIds.has(s.columnId);
     case "join":
-      return Array.isArray(s.columnIds) && s.columnIds.every((c) => columnIds.has(c)) && (s.separator === "space" || s.separator === "comma");
+      return Array.isArray(s.columnIds) && s.columnIds.every((c) => columnIds.has(c)) && (s.separator === "space" || s.separator === "comma" || s.separator === "none");
     case "text":
       return typeof s.text === "string" && s.text.length <= 2000;
     case "none":
@@ -281,6 +332,7 @@ export async function saveMatches(project: Project, list: unknown) {
   const placeIds = new Set(template.places.map((p) => p.id));
   const columnIds = new Set(spreadsheet.columns.map((c) => c.id));
   if (!list.every((m) => validMatch(m, placeIds, columnIds))) throw new HttpError(400, "bad_matches");
+  if (new Set(list.map((m: Match) => m.placeId)).size !== list.length) throw new HttpError(400, "bad_matches");
   const before = await loadMatches(project.id);
   const sourcesChanged =
     JSON.stringify((before ?? []).map((m) => [m.placeId, m.source])) !== JSON.stringify(list.map((m: Match) => [m.placeId, m.source]));

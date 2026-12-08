@@ -4,6 +4,9 @@ import { DOCUMENT_VIEWS, PAGE_VIEWS, STATE_FIXTURES } from "@/lib/mock/states";
 
 const ALL = [...STATE_FIXTURES, ...DOCUMENT_VIEWS, ...PAGE_VIEWS];
 
+// A design-review gallery: each state is its own page, so reading the id may block.
+export const instant = false;
+
 export function generateStaticParams() {
   return ALL.map((s) => ({ id: s.id }));
 }

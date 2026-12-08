@@ -40,8 +40,48 @@ export async function canExport(userId: string) {
   return { allowed: used < config.freeExportsPerMonth, used, limit: config.freeExportsPerMonth };
 }
 
-export async function countExport(userId: string, documents: number) {
-  await getDb()
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+/**
+ * Takes one export from this month's allowance, atomically, when the export
+ * starts (so parallel exports can't all pass the check). Returns the period it
+ * was taken from, or null when the allowance is used up.
+ */
+export async function reserveExport(tx: Tx, userId: string): Promise<string | null> {
+  const limit = config.freeExportsPerMonth;
+  if (limit <= 0) return null;
+  const period = currentPeriod();
+  const rows = await tx
+    .insert(exportCounts)
+    .values({ userId, period, exports: 1, documents: 0 })
+    .onConflictDoUpdate({
+      target: [exportCounts.userId, exportCounts.period],
+      set: { exports: sql`${exportCounts.exports} + 1` },
+      setWhere: sql`${exportCounts.exports} < ${limit}`,
+    })
+    .returning({ exports: exportCounts.exports });
+  return rows.length ? period : null;
+}
+
+/** Gives a reserved export back (it failed or was cancelled). Call once per job, on its status change. */
+export async function refundExport(tx: Tx, userId: string, period: string) {
+  await tx
+    .update(exportCounts)
+    .set({ exports: sql`greatest(${exportCounts.exports} - 1, 0)` })
+    .where(and(eq(exportCounts.userId, userId), eq(exportCounts.period, period)));
+}
+
+/** A reserved export finished: record how many documents it had. */
+export async function recordExportDocuments(tx: Tx, userId: string, period: string, documents: number) {
+  await tx
+    .update(exportCounts)
+    .set({ documents: sql`${exportCounts.documents} + ${documents}` })
+    .where(and(eq(exportCounts.userId, userId), eq(exportCounts.period, period)));
+}
+
+/** Counts an export that was started before exports were reserved up front. */
+export async function countExport(tx: Tx, userId: string, documents: number) {
+  await tx
     .insert(exportCounts)
     .values({ userId, period: currentPeriod(), exports: 1, documents })
     .onConflictDoUpdate({

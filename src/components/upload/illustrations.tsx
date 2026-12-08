@@ -1,4 +1,122 @@
-/* Upload illustrations, copied from the Main / TemplateEmpty boards. */
+/* Upload illustrations and line icons, copied from the Add spreadsheet / Add template boards. */
+
+import type { ReactNode } from "react";
+
+/** A line icon on the boards' 24px grid: round caps and joins, coloured by the text colour. */
+export function LineIcon({
+  size,
+  strokeWidth,
+  className,
+  children,
+}: {
+  size: number;
+  strokeWidth: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      {children}
+    </svg>
+  );
+}
+
+const PAGE = "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z";
+
+/** The page in the file tile. */
+export function FileIcon() {
+  return (
+    <LineIcon size={20} strokeWidth={1.7}>
+      <path d={PAGE} />
+      <path d="M14 3v5h5M9 13h6M9 17h6" />
+    </LineIcon>
+  );
+}
+
+/** "Replace file". */
+export function ReplaceIcon() {
+  return (
+    <LineIcon size={15} strokeWidth={1.8}>
+      <path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4" />
+    </LineIcon>
+  );
+}
+
+/** "Choose spreadsheet" / "Choose template". */
+export function FolderIcon() {
+  return (
+    <LineIcon size={16} strokeWidth={1.8}>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </LineIcon>
+  );
+}
+
+/** "No file handy?" */
+export function FlaskIcon() {
+  return (
+    <LineIcon size={18} strokeWidth={1.7}>
+      <path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3" />
+    </LineIcon>
+  );
+}
+
+/** The privacy line under the drop card. */
+export function ShieldIcon({ className }: { className?: string }) {
+  return (
+    <LineIcon size={14} strokeWidth={1.8} className={className}>
+      <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+      <path d="M8.5 12l2.5 2.5 4.5-5" />
+    </LineIcon>
+  );
+}
+
+/** The 32px icons in the circle on the "file can't be used" boards. */
+export const PROBLEM_ICONS = {
+  /** A page with a cross: the file could not be read. */
+  file: (
+    <LineIcon size={32} strokeWidth={1.6}>
+      <path d={PAGE} />
+      <path d="M14 3v5h5M10 12.5l4 4M14 12.5l-4 4" />
+    </LineIcon>
+  ),
+  /** A page of text: a document where a spreadsheet was expected, or the other way round. */
+  doc: (
+    <LineIcon size={32} strokeWidth={1.6}>
+      <path d={PAGE} />
+      <path d="M14 3v5h5M9 13h6M9 17h4" />
+    </LineIcon>
+  ),
+  /** A scanned page: a picture with no real text in it. */
+  scan: (
+    <LineIcon size={32} strokeWidth={1.6}>
+      <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+      <path d="M8 10h8M8 14h5" />
+    </LineIcon>
+  ),
+  lock: (
+    <LineIcon size={32} strokeWidth={1.6}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </LineIcon>
+  ),
+  info: (
+    <LineIcon size={32} strokeWidth={1.6}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v6M12 7.5v.5" />
+    </LineIcon>
+  ),
+};
 
 export function SpreadsheetIllustration() {
   return (
