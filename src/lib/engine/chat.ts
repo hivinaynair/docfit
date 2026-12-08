@@ -4,12 +4,14 @@
  * spikes/model-eval/src/chat.ts (planEdits), narrowed to what the platform can apply.
  */
 import { z } from "zod";
-import type { AiReply, FilledDocument, TextStyle } from "@/lib/project/types";
+import { FONT_FAMILIES, TEXT_COLORS, type AiReply, type FilledDocument, type TextStyle } from "@/lib/project/types";
 import { AiCallError, callAi } from "./ai/call";
 import type { ChatContext, ChatResult, EditOp, WithUsage } from "./contract";
 import { asEngineAnalysis } from "./template/analysis";
 
 const N = <T extends z.ZodType>(t: T) => t.nullable();
+const COLOR_VALUES = TEXT_COLORS.map((c) => c.value) as [(typeof TEXT_COLORS)[number]["value"], ...(typeof TEXT_COLORS)[number]["value"][]];
+const COLOR_LIST = TEXT_COLORS.map((c) => `${c.label} ${c.value}`).join(", ");
 const Scope = z.enum(["selection", "all", "pages"]).describe("selection = the pages the teacher selected; all = every page; pages = the page numbers in `pages`");
 const Pages = N(z.array(z.number().int())).describe("page numbers when scope is pages, else null");
 
@@ -21,6 +23,9 @@ export const OpSchema = z.discriminatedUnion("type", [
     pages: Pages,
     bold: N(z.boolean()),
     italic: N(z.boolean()),
+    underline: N(z.boolean()),
+    font: N(z.enum(FONT_FAMILIES)).describe("font family, only from the list"),
+    color: N(z.enum(COLOR_VALUES)).describe("text colour, only from the list (#rrggbb)"),
     size_step: N(z.number().int()).describe("font size steps: +1 bigger, -1 smaller, +2 much bigger"),
     align: N(z.enum(["left", "center", "right"])),
     fit: N(z.boolean()).describe("true = shrink the text so it fits its space"),
@@ -50,12 +55,12 @@ type WireOp = Wire["ops"][number];
 export const CHAT_INSTRUCTIONS = `You are the "Ask AI" helper on the review screen of Docfit, a tool that fills one copy of a school document template (hall ticket, admit card…) per student from a spreadsheet; each copy is one page. A teacher types an instruction about the generated pages. You never edit documents yourself: you return edit operations that the app applies.
 
 Operations:
-- set_style: style the value of one or more places (place_ids): bold, italic, size_step (+1 = one size bigger, -1 = one size smaller, +2 = much bigger; for "N points bigger" use about one step per 1–2 points), align (left/center/right), fit (true = shrink to fit its space). Leave unused fields null.
+- set_style: style the value of one or more places (place_ids): bold, italic, underline, font (only one of: ${FONT_FAMILIES.join(", ")}), color (only one of: ${COLOR_LIST}; give the #rrggbb value), size_step (+1 = one size bigger, -1 = one size smaller, +2 = much bigger; for "N points bigger" use about one step per 1–2 points), align (left/center/right), fit (true = shrink to fit its space). Leave unused fields null. A font or colour not in these lists is unsupported.
 - fit_text: make long values fit their space by shrinking them (place_ids).
 - set_value: change the value of one place for specific students: where.page for one page number, or where.place_id + where.equals to pick students by the value of another place (e.g. the division place equals "B", the student name place equals "Isha Agarwal"). Students that are not on the current page still exist. Both null = the selected pages.
 - set_label: rename the printed label of a place in the template (e.g. "Std" -> "Class", "Admit Card No." -> "Hall Ticket No."). Applies to every copy.
 - clarify: ask ONE short question with 2–4 options, only when several places could be meant (e.g. "the date" when there is a date of birth and a date of issue) or the request is too vague to act on (e.g. "make it nicer").
-- unsupported: anything else — colours, letter case, date or number formats, fixed template text that is not a place label (headings, school name, instructions), layout changes (removing or adding lines, boxes, signatures, images), translating or generating content, exporting or listing student data, questions unrelated to these documents. Say briefly in reply what you can do instead.
+- unsupported: anything else — other fonts or colours, letter case, date or number formats, fixed template text that is not a place label (headings, school name, instructions), layout changes (removing or adding lines, boxes, signatures, images), translating or generating content, exporting or listing student data, questions unrelated to these documents. Say briefly in reply what you can do instead.
 
 Act, don't ask, when the page and the intent are clear. "Make this page's text smaller so it fits", "fit everything on this page", "this page is too long" -> fit_text with every place id and scope selection (fit only shrinks values that are too long). "Make the names bold" -> set_style on the student name place. Do not ask which place when the instruction names it or means all of them.
 
@@ -101,7 +106,7 @@ function validateWire(w: Wire, placeIds: Set<string>): Wire | string {
         if (!o.place_ids.length) return "set_style without place_ids";
         const b = bad(o.place_ids);
         if (b) return `unknown place ${b}`;
-        if (o.bold === null && o.italic === null && o.size_step === null && o.align === null && o.fit === null) return "set_style without any style";
+        if ([o.bold, o.italic, o.underline, o.font, o.color, o.size_step, o.align, o.fit].every((v) => v === null)) return "set_style without any style";
         if (o.size_step !== null && Math.abs(o.size_step) > 6) return "size_step out of range";
         if (o.scope === "pages" && !o.pages?.length) return "scope pages without pages";
         break;
@@ -163,6 +168,9 @@ export function mapOps(w: Wire, context: ChatContext): Mapped {
         const style: TextStyle = {};
         if (o.bold !== null) style.bold = o.bold;
         if (o.italic !== null) style.italic = o.italic;
+        if (o.underline !== null) style.underline = o.underline;
+        if (o.font !== null) style.font = o.font;
+        if (o.color !== null) style.color = o.color;
         if (o.size_step !== null && o.size_step !== 0) style.sizeStep = o.size_step;
         if (o.align !== null) style.align = o.align;
         if (o.fit !== null) style.fit = o.fit;
@@ -191,6 +199,9 @@ export function mapOps(w: Wire, context: ChatContext): Mapped {
         break;
       }
       case "set_label":
+        // only a label printed in the template can be renamed; otherwise the rename would silently do nothing
+        if (!asEngineAnalysis(context.analysis).places.find((p) => p.id === o.place_id)?.printedLabel)
+          return { ops: [], problem: "That place has no printed label in the template that I can rename." };
         ops.push({ op: "set_label", placeId: o.place_id, label: o.label.replace(/\s+/g, " ").trim() });
         break;
       default:

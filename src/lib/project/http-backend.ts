@@ -236,10 +236,11 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
       try {
         const fileId = await upload("spreadsheet", file, t.upload, opts?.signal);
         t.startServer();
+        // Not abortable: the server finishes reading either way, and the store needs the
+        // outcome to know which file the project holds after a cancel.
         const { result } = await api<{ result: SpreadsheetReadResult }>(`${need()}/spreadsheet`, {
           method: "POST",
           json: { fileId },
-          signal: opts?.signal,
         });
         t.done();
         return result;
@@ -278,7 +279,8 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
       try {
         const fileId = await upload("template", file, t.upload, opts?.signal);
         t.startServer();
-        const result = await api<TemplateReadResult>(`${need()}/template`, { method: "POST", json: { fileId }, signal: opts?.signal });
+        // Not abortable, as for the spreadsheet above.
+        const result = await api<TemplateReadResult>(`${need()}/template`, { method: "POST", json: { fileId } });
         t.done();
         return result;
       } catch (e) {

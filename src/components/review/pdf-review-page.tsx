@@ -4,10 +4,12 @@ import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { PdfCanvas, usePdfPage } from "@/components/document/pdf-page";
 import type { PageRect } from "@/lib/pdf/pdf";
 import type { Place, TextStyle } from "@/lib/project/types";
+import { EDIT_LEAVE, EDIT_TEXT, focusEditTools, inEditTools, isToolbarKey, textLook } from "./edit-tools";
 
-const ISSUE_BOX = "pointer-events-none absolute rounded-[4px] bg-[#FFF6D6]/45 outline-[1.5px] outline-offset-1 outline-dashed outline-[#E8B923]";
+/** Amber dashes around the flagged text; the fill is multiplied so the text under it stays sharp. */
+const ISSUE_BOX = "pointer-events-none absolute bg-[#FDF0D8]/50 mix-blend-multiply outline-[1.5px] outline-offset-2 outline-dashed outline-[#F4B740]";
 /** The issue whose card is open. */
-const ISSUE_BOX_ACTIVE = "pointer-events-none absolute rounded-[4px] bg-[#FFE9A3]/55 outline-2 outline-offset-1 outline-solid outline-[#E8B923]";
+const ISSUE_BOX_ACTIVE = "pointer-events-none absolute bg-[#FDF0D8] mix-blend-multiply outline-[1.5px] outline-offset-2 outline-dashed outline-[#F4B740]";
 
 /** An open issue on this page. */
 export interface PageIssue {
@@ -123,7 +125,7 @@ export function PdfReviewPage({
   }
 
   return (
-    <div className="relative shrink-0 bg-white shadow-m" style={{ width, height }}>
+    <div className="relative shrink-0 rounded-xs bg-white shadow-page" style={{ width, height }}>
       {page ? (
         <PdfCanvas page={page} width={width} label={ariaLabel} />
       ) : failed ? (
@@ -139,7 +141,7 @@ export function PdfReviewPage({
             key={issue.id}
             aria-hidden
             className={issue.placeId === highlight ? ISSUE_BOX_ACTIVE : ISSUE_BOX}
-            style={box(rect)}
+            style={box(rect, 2)}
           />
         )
       )}
@@ -225,17 +227,30 @@ function EditBox({
     if (commit) onCommit(ref.current?.value ?? value);
     else onCancel();
   };
+  // Focus left the formatting toolbar for somewhere else: same as leaving the box.
+  const finishRef = useRef(finish);
+  useEffect(() => {
+    finishRef.current = finish;
+  });
+  useEffect(() => {
+    const leave = () => finishRef.current(true);
+    document.addEventListener(EDIT_LEAVE, leave);
+    return () => document.removeEventListener(EDIT_LEAVE, leave);
+  }, []);
   return (
     <input
       ref={ref}
       aria-label={`Edit ${label}`}
+      {...{ [EDIT_TEXT]: "" }}
       defaultValue={value}
-      className="box-border h-9 w-full rounded-md border-2 border-cobalt bg-white px-2 text-text shadow-m outline-none transition-[font-size] duration-150"
+      className="box-border h-9 w-full rounded-[3px] border-none bg-cobalt-subtle px-2.5 text-text outline-none transition-[font-size] duration-150"
       style={{
+        boxShadow: "0 0 0 2px var(--cobalt)",
         // Same steps the filled document uses (about 1pt each), so the box shows what the page will.
         fontSize: 14 + (textStyle?.sizeStep ?? 0) * 1.5,
         fontWeight: textStyle?.bold ? 700 : 400,
         fontStyle: textStyle?.italic ? "italic" : "normal",
+        ...textLook(textStyle),
         textAlign: textStyle?.align ?? "left",
       }}
       onKeyDown={(e) => {
@@ -245,9 +260,15 @@ function EditBox({
         } else if (e.key === "Escape") {
           e.preventDefault();
           finish(false);
+        } else if (isToolbarKey(e)) {
+          e.preventDefault();
+          focusEditTools();
         }
       }}
-      onBlur={() => finish(true)}
+      onBlur={(e) => {
+        // On to the formatting toolbar: still editing.
+        if (!inEditTools(e.relatedTarget)) finish(true);
+      }}
     />
   );
 }

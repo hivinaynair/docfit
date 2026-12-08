@@ -26,7 +26,7 @@ export function MatchingProgress({
       <div className="flex items-center gap-10">
       <div
         aria-hidden
-        className="relative h-[440px] w-[340px] shrink-0 overflow-hidden rounded-2xl border border-border bg-[#eef1f6]"
+        className="relative box-content h-[440px] w-[340px] shrink-0 overflow-hidden rounded-2xl border border-border bg-[#eef1f6]"
       >
         <div
           className="mf-glow absolute -inset-[40%] blur-[18px]"
@@ -65,7 +65,7 @@ export function MatchingProgress({
           className="h-2"
           fillClassName="mf-bar"
         />
-        <div className="box-border flex w-full items-start gap-3 rounded-xl bg-cloud px-4 py-3.5 text-[14px] leading-5 text-text-2">
+        <div className="box-border flex w-full items-start gap-3 rounded-lg bg-cloud px-4 py-3.5 text-[14px] leading-5 text-text-2">
           <Info size={18} strokeWidth={1.6} className="mt-px shrink-0" aria-hidden />
           <span>Next, you&apos;ll check each match. Anything we&apos;re not sure about will be highlighted for you.</span>
         </div>

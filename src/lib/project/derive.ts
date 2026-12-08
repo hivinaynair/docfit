@@ -44,7 +44,7 @@ export function resolveValue(source: MatchSource, row: Record<string, string>): 
       return source.columnIds
         .map((id) => (row[id] ?? "").trim())
         .filter(Boolean)
-        .join(source.separator === "comma" ? ", " : " ");
+        .join(source.separator === "comma" ? ", " : source.separator === "none" ? "" : " ");
     case "text":
       return source.text;
     case "none":
@@ -108,7 +108,7 @@ export function issueBody(
       : "";
   switch (issue.type) {
     case "overflow":
-      return `This ${placeName} is longer than its space and runs past the edge.${same}`;
+      return `The ${placeName} is cut off at the edge of the page.${same}`;
     case "extraPage":
       return `This ${placeName} is so long that the document spills onto a second page.${same}`;
     case "missing":

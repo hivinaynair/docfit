@@ -15,7 +15,7 @@ export function valuesForRow(row: Record<string, string>, matches: Match[], spre
         out[m.placeId] = s.columnIds
           .map(cell)
           .filter((v) => v !== "")
-          .join(s.separator === "comma" ? ", " : " ");
+          .join(s.separator === "comma" ? ", " : s.separator === "none" ? "" : " ");
         break;
       case "text":
         out[m.placeId] = s.text;

@@ -13,6 +13,7 @@ export function AppFooter({
   primaryEnabled = true,
   onPrimary,
   primaryArrow = true,
+  showPrimary = true,
 }: {
   note?: ReactNode;
   /** Status on the left (Match: "8 matched"). */
@@ -26,6 +27,8 @@ export function AppFooter({
   primaryEnabled?: boolean;
   onPrimary?: () => void;
   primaryArrow?: boolean;
+  /** False when there is nothing to continue to (Match failed: Back only). */
+  showPrimary?: boolean;
 }) {
   return (
     <footer className="box-border flex h-16 shrink-0 items-center justify-between gap-4 border-t border-border bg-white px-6">
@@ -38,10 +41,12 @@ export function AppFooter({
             Back
           </Button>
         )}
-        <Button variant="primary" disabled={!primaryEnabled} onClick={onPrimary}>
-          {primaryLabel}
-          {primaryArrow && <ArrowRight size={16} strokeWidth={2} aria-hidden />}
-        </Button>
+        {showPrimary && (
+          <Button variant="primary" disabled={!primaryEnabled} onClick={onPrimary}>
+            {primaryLabel}
+            {primaryArrow && <ArrowRight size={16} strokeWidth={2} aria-hidden />}
+          </Button>
+        )}
       </div>
     </footer>
   );

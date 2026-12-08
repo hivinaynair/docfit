@@ -8,6 +8,20 @@ import { valueLength } from "../template/capacity";
 const UNIQUE_RE =
   /\broll\b|\bseat\b|hall\s*ticket|admit\s*card|registration|\breg(n|d)?\.?\s*no|enrol|index\s*no|\bexam(ination)?\s*no|candidate\s*(no|number|id)|\bprn\b|admission\s*no|application\s*no|\bsr\.?\s*no|serial|\buid\b|आसन|अनुक्रमांक|बैठक/i;
 
+/** Roll numbers restart in every class and division: they are unique only within one. */
+const ROLL_RE = /\broll\b|अनुक्रमांक/i;
+const DIVISION_COL_RE = /^\s*(div(ision)?|section|sec)\b|\bdiv(ision)?\b|\bsection\b|तुकडी/i;
+const CLASS_COL_RE = /^\s*(class|std|standard|grade)\b|\bclass\b|\bstd\b|इयत्ता|वर्ग/i;
+
+/** Column ids holding the class and the division, by their names (division required). */
+function divisionColumns(sheet: Spreadsheet): string[] | null {
+  const cols = sheet.columns ?? [];
+  const div = cols.find((c) => DIVISION_COL_RE.test(c.name) && !/teacher/i.test(c.name));
+  if (!div) return null;
+  const cls = cols.find((c) => c !== div && CLASS_COL_RE.test(c.name) && !/teacher/i.test(c.name));
+  return cls ? [cls.id, div.id] : [div.id];
+}
+
 export function isUniquePlace(p: Pick<AnalysisPlace, "label" | "printedLabel" | "kind">): boolean {
   if (p.kind === "constant" || p.kind === "date") return false;
   return UNIQUE_RE.test(p.label) || UNIQUE_RE.test(p.printedLabel ?? "");
@@ -23,7 +37,7 @@ export function fillRatio(a: EngineAnalysis, p: AnalysisPlace, value: string, st
   const font = placeFont(a, p);
   const base = p.sz ?? 22;
   const sz = valueSize(base, p.capacity, value, style, font);
-  return valueLength(value, font) / ((p.capacity * base) / sz);
+  return valueLength(value, style?.font ?? font, font) / ((p.capacity * base) / sz);
 }
 
 export const issueId = (type: IssueType, documentId: string, placeId: string) => `${type}:${documentId}:${placeId}`;
@@ -60,15 +74,21 @@ export function findIssues(input: {
     }
   });
 
+  const norm = (v: string) => v.replace(/\s+/g, " ").trim().toLowerCase();
+  const divCols = divisionColumns(input.spreadsheet);
   for (const m of matched) {
     if (m.source.kind === "text") continue;
     const p = places.get(m.placeId)!;
     if (!isUniquePlace(p)) continue;
+    // roll numbers: duplicates only count within the same class and division (when the sheet has a division)
+    const scope = divCols && (ROLL_RE.test(p.label) || ROLL_RE.test(p.printedLabel ?? "")) ? divCols : null;
     const groups = new Map<string, string[]>();
     for (const d of documents) {
-      const v = (d.values[p.id] ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+      const v = norm(d.values[p.id] ?? "");
       if (!v) continue;
-      groups.set(v, [...(groups.get(v) ?? []), d.id]);
+      const row = input.spreadsheet.rows?.[d.rowIndex] ?? {};
+      const key = scope ? `${scope.map((c) => norm(row[c] ?? "")).join("\u0000")}\u0000${v}` : v;
+      groups.set(key, [...(groups.get(key) ?? []), d.id]);
     }
     for (const ids of groups.values()) if (ids.length > 1) for (const id of ids) add("duplicate", id, p.id);
   }

@@ -5,8 +5,8 @@ import { AiCallError } from "../ai/call";
 import { descendantsW } from "../xml";
 import { buildAnalysis, placesForTemplate, type EngineAnalysis } from "./analysis";
 import { measureCandidates } from "./capacity";
-import { analyzeXml, type Analysis, type Table } from "./detect";
-import { fingerprint, openDocx } from "./docx";
+import { type Analysis, type Table } from "./detect";
+import { analyzePackage, fingerprint, openDocx, type PackageAnalysis } from "./docx";
 import { heuristicLabels, labelCandidates, type CandidateLabel } from "./label";
 import { pageGeometry } from "./layout";
 
@@ -56,17 +56,17 @@ export async function readTemplate(
   const opened = await openDocx(bytes, file.ext);
   if (!opened.ok) return problem(opened.problem);
   const { pkg } = opened;
-  let a: Analysis;
+  let pa: PackageAnalysis;
   try {
-    a = analyzeXml(pkg.documentXml);
+    pa = analyzePackage(pkg);
   } catch {
     return problem("readFailed");
   }
-  const cp = contentProblem(a);
+  const cp = contentProblem(pa.main);
   if (cp) return problem(cp);
 
-  const page = pageGeometry(a.body);
-  const metrics = measureCandidates(a, pkg.styles, page);
+  const page = pageGeometry(pa.main.body);
+  const metrics = new Map(pa.all.flatMap(({ a }) => [...measureCandidates(a, pkg.styles, page)]));
 
   const renderP = render(bytes).then(
     (r) => r.pageCount,
@@ -75,14 +75,14 @@ export async function readTemplate(
   let labels: CandidateLabel[];
   let usage: AiUsage[] = [];
   try {
-    const r = await labelCandidates(a.rendered, a.candidates);
+    const r = await labelCandidates(pa.rendered, pa.candidates);
     labels = r.value;
     usage = r.usage;
   } catch (e) {
     if (!(e instanceof AiCallError)) throw e;
     // both models failed: fall back to the detector's own hints so the teacher can still continue
     usage = e.usage;
-    labels = heuristicLabels(a.candidates);
+    labels = heuristicLabels(pa.candidates);
   }
   const pageCount = await renderP;
   if (pageCount === null) return { value: { result: { kind: "problem", problem: "readFailed" } }, usage };
@@ -91,10 +91,10 @@ export async function readTemplate(
     fingerprint: fingerprint(pkg.documentXml),
     pageSize: page.size,
     pageCount,
-    candidates: a.candidates,
+    candidates: pa.candidates,
     labels,
     metrics,
-    rendered: a.rendered,
+    rendered: pa.rendered,
   });
   return {
     value: {

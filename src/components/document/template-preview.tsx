@@ -37,7 +37,7 @@ export function TemplatePreview({
   return (
     <div className="flex flex-col items-center gap-3">
       <div
-        className="relative overflow-hidden rounded-[4px] bg-white shadow-[0_10px_30px_rgba(20,33,61,.12)]"
+        className="relative overflow-hidden rounded-[4px] bg-white [box-shadow:0_10px_30px_rgba(20,33,61,.12)]"
         style={{ width: WIDTH, height }}
       >
         {page ? (

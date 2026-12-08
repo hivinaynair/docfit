@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
-import { Check } from "lucide-react";
 import { TextButton } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { CheckMark } from "./icons";
 
 const ROW = "flex gap-1.5";
 const BAR = "mt-[7px] h-2.5 flex-1 rounded-[3px]";
 const DOTS = ["#8fa8ee", "#f2a47c", "#b7d65a"];
+/** A white sheet in the illustration. */
+const SHEET = "absolute box-border h-[196px] rounded-lg bg-white p-3.5 shadow-[0_8px_24px_rgba(20,33,61,.12)]";
 
 /** "Preparing your documents" (ReviewPreparing board). */
 export function ReviewPreparing({
@@ -58,43 +60,46 @@ export function ReviewPreparing({
 
 function PreparingIllustration() {
   return (
-    <div className="df-glow h-[200px] w-full !rounded-2xl" aria-hidden>
-      <div className="absolute top-1/2 left-1/2 h-[348px] w-[808px] -translate-x-1/2 -translate-y-1/2 scale-[.6]">
-        <div className="absolute top-[62px] left-[58px] box-border h-[196px] w-[168px] rounded-xl bg-white p-3.5 shadow-[0_8px_24px_rgba(20,33,61,.12)]">
-          {Array.from({ length: 6 }, (_, r) => (
-            <span key={r} className={ROW}>
-              {[0, 1, 2].map((c) => (
-                <span key={c} className={BAR} style={{ background: r === 0 ? "#14213d" : "#e9edf4" }} />
-              ))}
-            </span>
-          ))}
+    // The design's box is 200px inside its 1px border.
+    <div className="df-glow box-content h-[200px] w-full !rounded-2xl" aria-hidden>
+      <div className="absolute top-1/2 left-1/2 h-[240px] w-[716px] -translate-x-1/2 -translate-y-1/2 scale-[.6]">
+        <div className="absolute -top-[50px] -left-[58px] h-[348px] w-[872px]">
+          <div className={`${SHEET} top-[62px] left-[58px] w-[168px]`}>
+            {Array.from({ length: 6 }, (_, r) => (
+              <span key={r} className={ROW}>
+                {[0, 1, 2].map((c) => (
+                  <span key={c} className={BAR} style={{ background: r === 0 ? "#14213d" : "#e9edf4" }} />
+                ))}
+              </span>
+            ))}
+          </div>
+          <Caption left={58} width={168}>
+            Your spreadsheet
+          </Caption>
+          <Dots left={246} top={155} />
+          <div className={`${SHEET} top-14 left-[318px] w-[154px]`}>
+            <PageHead />
+            {["100%", "100%", "100%", "60%"].map((w, i) => (
+              <span key={i} className="mt-2 box-content block h-[18px] rounded-[5px] border border-dashed border-[#b9c2d3]" style={{ width: w }} />
+            ))}
+          </div>
+          <Caption left={318} width={154}>
+            Your template
+          </Caption>
+          <Dots left={502} top={153} />
+          <div className={`${SHEET} top-[58px] left-[612px] w-[150px]`}>
+            <PageHead />
+            {["100%", "100%", "100%", "60%"].map((w, i) => (
+              <span key={i} className="mt-2 block h-4 rounded-[5px] bg-[#eef1f6]" style={{ width: w }} />
+            ))}
+          </div>
+          <Caption left={588} width={198}>
+            Your documents
+          </Caption>
+          <span className="absolute top-[214px] left-[730px] box-border flex size-11 items-center justify-center rounded-full border-[3px] border-white bg-[#e3f0b4] text-[#3f6b12]">
+            <CheckMark size={16} strokeWidth={2.6} />
+          </span>
         </div>
-        <Caption left={58} width={168}>
-          Your spreadsheet
-        </Caption>
-        <Dots left={246} top={155} />
-        <div className="absolute top-14 left-[318px] box-border h-[196px] w-[154px] rounded-xl bg-white p-3.5 shadow-[0_8px_24px_rgba(20,33,61,.12)]">
-          <PageHead />
-          {["100%", "100%", "100%", "60%"].map((w, i) => (
-            <span key={i} className="mt-2 block h-[18px] rounded-[5px] border border-dashed border-[#b9c2d3]" style={{ width: w }} />
-          ))}
-        </div>
-        <Caption left={318} width={154}>
-          Your template
-        </Caption>
-        <Dots left={502} top={153} />
-        <div className="absolute top-[58px] left-[612px] box-border h-[196px] w-[150px] rounded-xl bg-white p-3.5 shadow-[0_8px_24px_rgba(20,33,61,.12)]">
-          <PageHead />
-          {["100%", "100%", "100%", "60%"].map((w, i) => (
-            <span key={i} className="mt-2 block h-4 rounded-[5px] bg-[#eef1f6]" style={{ width: w }} />
-          ))}
-        </div>
-        <Caption left={588} width={198}>
-          Your documents
-        </Caption>
-        <span className="absolute top-[214px] left-[730px] box-border flex size-11 items-center justify-center rounded-full border-[3px] border-white bg-[#e3f0b4] text-leaf">
-          <Check size={20} strokeWidth={3} />
-        </span>
       </div>
     </div>
   );

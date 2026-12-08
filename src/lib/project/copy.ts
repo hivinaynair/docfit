@@ -8,8 +8,8 @@ const TOO_LARGE = (f: FileMeta): ProblemCopy => ({
   title: "This file is too large",
   body:
     f.size > MAX_FILE_BYTES
-      ? `"${f.name}" is ${formatSize(f.size)}. The free plan works with up to ${formatSize(MAX_FILE_BYTES)}.\nChoose a smaller file, or upgrade.`
-      : `"${f.name}" has more rows than the free plan allows.\nChoose a smaller file, or upgrade.`,
+      ? `"${f.name}" is ${formatSize(f.size)}. The free plan works with up to ${formatSize(MAX_FILE_BYTES)}.`
+      : `"${f.name}" has more rows than the free plan allows.`,
   primary: "Choose another file",
   secondary: "See plans",
 });
@@ -21,6 +21,11 @@ const READ_FAILED: ProblemCopy = {
   body: "Check your connection and try again.",
   primary: "Try again",
   secondary: "Choose another file",
+};
+
+const SERVER_FAILED: ProblemCopy = {
+  ...READ_FAILED,
+  body: "Something went wrong on our side. Try again.",
 };
 
 export function spreadsheetProblemCopy(problem: SpreadsheetProblem, f: FileMeta): ProblemCopy {
@@ -37,6 +42,8 @@ export function spreadsheetProblemCopy(problem: SpreadsheetProblem, f: FileMeta)
       };
     case "readFailed":
       return READ_FAILED;
+    case "serverFailed":
+      return SERVER_FAILED;
     case "empty":
       return {
         tone: "info",
@@ -52,17 +59,21 @@ export function spreadsheetProblemCopy(problem: SpreadsheetProblem, f: FileMeta)
         title: "This looks like your template, not your spreadsheet",
         body: `"${f.name}" is a document. Your spreadsheet needs to be an Excel or CSV file. We can keep this file for the next step.`,
         primary: "Keep it as my template",
-        secondary: "Choose a spreadsheet",
+        secondary: "Choose another file",
       };
     case "wrongType": {
       const spreadsheetLike = ["numbers", "ods", "tsv", "xlsm", "xlsb", "gsheet"].includes(f.ext);
+      // The right kind of file by its name, but it didn't open as one.
+      const damaged = ["xlsx", "xls", "csv"].includes(f.ext);
       return {
         tone: "error",
-        icon: "doc",
+        icon: "file",
         title: "We can't read this file",
-        body: spreadsheetLike
-          ? `"${f.name}" is ${kindOfFile(f.ext)}. Export it as Excel (.xlsx) or CSV, then add it again.`
-          : `"${f.name}" is ${kindOfFile(f.ext)}. Docfit reads Excel (.xlsx, .xls) and CSV files.`,
+        body: damaged
+          ? `"${f.name}" didn't open as a spreadsheet. Open it in Excel, save it again, then add it here.`
+          : spreadsheetLike
+            ? `"${f.name}" is ${kindOfFile(f.ext)}. Export it as Excel (.xlsx) or CSV, then add it again.`
+            : `"${f.name}" is ${kindOfFile(f.ext)}. Docfit reads Excel (.xlsx, .xls) and CSV files.`,
         primary: "Choose another file",
       };
     }
@@ -70,12 +81,6 @@ export function spreadsheetProblemCopy(problem: SpreadsheetProblem, f: FileMeta)
 }
 
 export function templateProblemCopy(problem: TemplateProblem, f: FileMeta): ProblemCopy {
-  const saveAsDocx = {
-    title: "How to save it as .docx",
-    body:
-      (f.ext === "pages" ? "In Pages, choose File › Export To › Word. " : "") +
-      "In Word, choose File › Save As › Word Document (.docx). In Google Docs, choose File › Download › Microsoft Word (.docx).",
-  };
   switch (problem) {
     case "tooLarge":
       return TOO_LARGE(f);
@@ -89,35 +94,35 @@ export function templateProblemCopy(problem: TemplateProblem, f: FileMeta): Prob
       };
     case "readFailed":
       return READ_FAILED;
+    case "serverFailed":
+      return SERVER_FAILED;
     case "looksLikeSpreadsheet":
       return {
         tone: "amber",
         icon: "doc",
         title: "This looks like your spreadsheet, not your template",
-        body: `"${f.name}" is a spreadsheet. Your template needs to be a Word document or a PDF. We can keep this file as your spreadsheet for the first step.`,
+        body: `"${f.name}" is a spreadsheet. Your template needs to be a Word or PDF file.`,
         primary: "Use it as my spreadsheet",
-        secondary: "Choose a template",
+        secondary: "Choose another file",
       };
     case "scan":
       return {
         tone: "error",
-        icon: "image",
+        icon: "scan",
         title: "We can't read the text in this file",
-        body: `"${f.name}" is a picture. Docfit needs a Word document or a PDF with real text in it, so the layout can be kept exactly.`,
+        body: `"${f.name}" is a picture. Add a Word or PDF file with real text in it.`,
         primary: "Choose another file",
-        note: {
-          title: "Only have a photo or a scan?",
-          body: "Open the original in Word or Google Docs and save it as .docx. If you don't have it, retype the page in Word once and reuse it every time.",
-        },
       };
     case "wrongType":
       return {
         tone: "error",
         icon: "file",
         title: "We can't read this file",
-        body: `"${f.name}" is ${kindOfFile(f.ext)}. Save it as a Word document or a PDF, then add it again.`,
+        // docx, doc and pdf are the right kind by name: those didn't open as one.
+        body: ["docx", "doc", "pdf"].includes(f.ext)
+          ? `"${f.name}" didn't open as a document. Open it in Word, save it again, then add it here.`
+          : `"${f.name}" is ${kindOfFile(f.ext)}. Export it as Word (.docx) or PDF, then add it again.`,
         primary: "Choose another file",
-        note: saveAsDocx,
       };
   }
 }

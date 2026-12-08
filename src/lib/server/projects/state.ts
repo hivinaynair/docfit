@@ -1,4 +1,6 @@
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { lockProject, stopJobs } from "./job-state";
+import { cancelRuns } from "./runs";
 import type { JobInfo, ProjectListItem, ProjectSnapshot, ReviewPayload } from "@/lib/project/api-types";
 import type { AiMessage, Match } from "@/lib/project/types";
 import { config } from "../config";
@@ -113,17 +115,18 @@ export async function projectSnapshot(project: Project, user: SessionUser): Prom
  */
 export async function resetDownstream(project: Project, from: "files" | "matches") {
   const db = getDb();
-  const docs = await db.select({ docx: documents.docxKey, pdf: documents.pdfKey }).from(documents).where(eq(documents.projectId, project.id));
-  await db.transaction(async (tx) => {
+  const { docs, runs } = await db.transaction(async (tx) => {
+    await lockProject(tx, project.id);
+    // Every job works on the documents removed here: stop them (an export gets its allowance back).
+    const runs = await stopJobs(tx, { projectId: project.id });
+    const docs = await tx.select({ docx: documents.docxKey, pdf: documents.pdfKey }).from(documents).where(eq(documents.projectId, project.id));
     if (from === "files") await tx.delete(matches).where(eq(matches.projectId, project.id));
     await tx.delete(documents).where(eq(documents.projectId, project.id));
     await tx.delete(reviewStates).where(eq(reviewStates.projectId, project.id));
     await tx.delete(chatMessages).where(eq(chatMessages.projectId, project.id));
-    await tx
-      .update(jobs)
-      .set({ status: "cancelled" })
-      .where(and(eq(jobs.projectId, project.id), inArray(jobs.status, ["queued", "running"]), inArray(jobs.type, ["prepare", "refill"])));
+    return { docs, runs };
   });
+  await cancelRuns(runs);
   const stale = docs.flatMap((d) => [d.docx, d.pdf]).filter((k): k is string => !!k);
   if (stale.length) await getStorage().delete(stale).catch(() => {});
 }
@@ -163,6 +166,13 @@ export async function listProjects(userId: string): Promise<ProjectListItem[]> {
 
 /** Delete a project's stored files and every row (cascades). */
 export async function deleteProject(project: Pick<Project, "id" | "userId">) {
+  // Stop its jobs first: a step that is still running then sees its job stopped
+  // and removes anything it writes instead of keeping it.
+  const runs = await getDb().transaction(async (tx) => {
+    await lockProject(tx, project.id);
+    return stopJobs(tx, { projectId: project.id });
+  });
+  await cancelRuns(runs);
   const storage = getStorage();
   await storage.deletePrefix(projectPrefix(project.id));
   await storage.deletePrefix(legacyProjectPrefix(project.userId, project.id));

@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
     if (!endpoint || process.env.STORAGE_VIA_APP === "false") return [];
     return { beforeFiles: [{ source: "/_storage/:path*", destination: `${endpoint}/:path*` }], afterFiles: [], fallback: [] };
   },
+  // The landing page's screenshots ask for 85.
+  images: { qualities: [75, 85] },
   // Native / heavy server packages stay out of the bundle.
   serverExternalPackages: ["exceljs", "pg"],
 };

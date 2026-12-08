@@ -3,6 +3,7 @@ import type { ProjectSnapshot, ReviewChange, ReviewPayload } from "./api-types";
 import { ExportLimitError, type DocfitBackend } from "./backend";
 import { buildPages, firstPageOf } from "./derive";
 import { checkSpreadsheetFile, checkTemplateFile, toFileMeta } from "./files";
+import { namingOptions } from "./naming";
 import type {
   AiMessage,
   AiReply,
@@ -85,10 +86,13 @@ export interface ReviewUi {
 export type ExportSlot =
   | { status: "closed" }
   | { status: "pick"; format: ExportFormat; fileName: string; nameBy: string[] }
-  | { status: "making"; format: ExportFormat; fileName: string; progress: number }
+  /** `askLeave`: the "Leave this page?" question is up while the file is still being made. */
+  | { status: "making"; format: ExportFormat; fileName: string; progress: number; askLeave?: boolean }
   | { status: "done"; format: ExportFormat; fileName: string }
   /** The free export limit is used up for this month. */
-  | { status: "limit"; format: ExportFormat; limit: number };
+  | { status: "limit"; format: ExportFormat; limit: number }
+  /** Making the file failed; "Try again" runs the same export. */
+  | { status: "failed"; format: ExportFormat; fileName: string; nameBy: string[] };
 
 export type DialogState =
   | { kind: "replace"; target: "spreadsheet" | "template" }
@@ -225,6 +229,10 @@ export interface ProjectActions {
   startExport(): Promise<void>;
   /** "Download again" after an export finished. */
   exportAgain(): Promise<void>;
+  /** After a failed export: run the same one again. */
+  retryExport(): Promise<void>;
+  /** While the file is being made: ask (or stop asking) whether to leave the page. */
+  askLeaveExport(on: boolean): void;
   closeExport(): void;
 }
 
@@ -277,6 +285,10 @@ export function createProjectStore(
   let lastExport: { format: ExportFormat; fileName: string; nameBy: string[] } | null = null;
   let lastResult: ExportResult | null = null;
   const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
+  /** Why a read threw: the server answered with an error, or the request never got there. */
+  const readFailure = (e: unknown) => (typeof (e as { status?: unknown } | null)?.status === "number" ? "serverFailed" : "readFailed");
+  /** The server's "readFailed" means the file arrived and reading it failed there. */
+  const serverSide = <P extends string>(problem: P) => (problem === "readFailed" ? "serverFailed" : problem);
   const sync = backend.sync;
 
   return createStore<ProjectState & ProjectActions>()((set, get) => {
@@ -294,7 +306,7 @@ export function createProjectStore(
         },
         (e) => {
           bump(-1, true);
-          if (!isAbort(e)) set({ toast: "We couldn't save your last change. Check your connection and try again." });
+          if (!isAbort(e) && !steppedBack(e)) set({ toast: "We couldn't save your last change. Check your connection and try again." });
           return undefined;
         }
       );
@@ -359,7 +371,7 @@ export function createProjectStore(
           showIssue(issues[0]);
         })
         .catch((e) => {
-          if (!isAbort(e)) set({ review: { status: "failed" } });
+          if (!isAbort(e) && !steppedBack(e)) set({ review: { status: "failed" } });
         });
       return c;
     };
@@ -367,6 +379,8 @@ export function createProjectStore(
     /** The snapshot's prepare job, for `resume` to follow. */
     let pendingJob: ProjectSnapshot["prepareJob"] = null;
     const hydrate = (snap: ProjectSnapshot) => {
+      kept.sheet = null;
+      kept.template = null;
       const review: ReviewSlot = snap.review
         ? readyReview(snap.review)
         : snap.prepareJob?.status === "failed"
@@ -404,6 +418,25 @@ export function createProjectStore(
       return () => abort("prepare");
     };
 
+    /**
+     * The server moved the project back a step (it read the template again and the places
+     * changed, or the documents are being prepared again): show what it has now.
+     */
+    const steppedBack = (e: unknown): boolean => {
+      const err = e as { status?: number; body?: { error?: string } | null } | null;
+      const code = err?.body?.error;
+      if (!sync || err?.status !== 409 || (code !== "no_matches" && code !== "not_prepared")) return false;
+      void sync
+        .load()
+        .then((snap) => {
+          hydrate(snap);
+          resume();
+          if (get().match.status === "idle") set({ toast: "We read your template again and its places changed. Match your columns again." });
+        })
+        .catch(() => {});
+      return true;
+    };
+
     /** Anything downstream of the files is invalid once a file changes. */
     const resetDownstream = () => {
       abort("match");
@@ -417,45 +450,119 @@ export function createProjectStore(
       });
     };
 
+    /**
+     * What steps 1 and 2 showed before a new file started reading. The old file and everything
+     * built on it stay (here and on the server) until the new one is accepted, so cancelling or
+     * a file we can't read goes back to it.
+     */
+    const kept: { sheet: SpreadsheetSlot | null; template: TemplateSlot | null } = { sheet: null, template: null };
+    const backToSheet = (): SpreadsheetSlot => {
+      const slot = kept.sheet ?? { status: "empty" };
+      kept.sheet = null;
+      return slot;
+    };
+    const backToTemplate = (): TemplateSlot => {
+      const slot = kept.template ?? { status: "empty" };
+      kept.template = null;
+      return slot;
+    };
+
+    /** The server accepted a file after the user cancelled it, so the screen is behind. */
+    let behind = false;
+    const catchUp = async () => {
+      if (!sync || !behind || get().spreadsheet.status === "reading" || get().template.status === "reading") return;
+      behind = false;
+      try {
+        hydrate(await sync.load());
+        resume();
+        set({ toast: "That file was already added before you cancelled, so we kept it." });
+      } catch {
+        /* the next load shows what the server has */
+      }
+    };
+    /** A cancelled file still reached the server: take it back if nothing was there, else show it. */
+    const settleCancelled = async (kind: "spreadsheet" | "template", hadFile: boolean) => {
+      if (!sync) return;
+      if (!hadFile && get()[kind].status === "empty") {
+        await track(kind === "spreadsheet" ? sync.removeSpreadsheet() : sync.removeTemplate());
+        return;
+      }
+      behind = true;
+      await catchUp();
+    };
+
     const readSpreadsheetFile = async (input: File | FileMeta) => {
       const file = toFileMeta(input);
-      resetDownstream();
+      const before = get().spreadsheet;
+      if (before.status === "ready") kept.sheet = before;
+      else if (before.status === "empty") kept.sheet = null;
+      const hadFile = !!kept.sheet;
       const c = controller("sheet");
       set({ spreadsheet: { status: "reading", file, stage: 0, fraction: 0 } });
       try {
         const res = await backend.readSpreadsheet(input, {
           signal: c.signal,
-          onProgress: ({ stage, fraction }) => set({ spreadsheet: { status: "reading", file, stage, fraction } }),
+          onProgress: ({ stage, fraction }) => {
+            if (!c.signal.aborted) set({ spreadsheet: { status: "reading", file, stage, fraction } });
+          },
         });
+        if (c.signal.aborted) {
+          if (res.kind !== "problem") void settleCancelled("spreadsheet", hadFile);
+          return;
+        }
+        if (res.kind === "problem") {
+          set({ spreadsheet: { status: "problem", problem: serverSide(res.problem), file } });
+          return;
+        }
+        // Accepted: the new file replaces the old one and everything built on it.
+        kept.sheet = null;
+        resetDownstream();
         if (res.kind === "ok") {
           set({ spreadsheet: { status: "ready", data: res.spreadsheet } });
           if (get().project.name === "Untitled project") {
             set({ project: { ...get().project, name: humanizeFileName(file.name) } });
           }
-        } else if (res.kind === "pickSheet") {
-          set({ spreadsheet: { status: "pickSheet", file, sheets: res.sheets, selectedId: res.suggestedSheetId } });
         } else {
-          set({ spreadsheet: { status: "problem", problem: res.problem, file } });
+          set({ spreadsheet: { status: "pickSheet", file, sheets: res.sheets, selectedId: res.suggestedSheetId } });
         }
       } catch (e) {
-        if (!isAbort(e)) set({ spreadsheet: { status: "problem", problem: "readFailed", file } });
+        if (!isAbort(e) && !c.signal.aborted) set({ spreadsheet: { status: "problem", problem: readFailure(e), file } });
+      } finally {
+        void catchUp();
       }
     };
 
     const readTemplateFile = async (input: File | FileMeta) => {
       const file = toFileMeta(input);
-      resetDownstream();
+      const before = get().template;
+      if (before.status === "ready") kept.template = before;
+      else if (before.status === "empty") kept.template = null;
+      const hadFile = !!kept.template;
       const c = controller("template");
       set({ template: { status: "reading", file, stage: 0, fraction: 0 } });
       try {
         const res = await backend.readTemplate(input, {
           signal: c.signal,
-          onProgress: ({ stage, fraction }) => set({ template: { status: "reading", file, stage, fraction } }),
+          onProgress: ({ stage, fraction }) => {
+            if (!c.signal.aborted) set({ template: { status: "reading", file, stage, fraction } });
+          },
         });
-        if (res.kind === "ok") set({ template: { status: "ready", data: res.template } });
-        else set({ template: { status: "problem", problem: res.problem, file } });
+        if (c.signal.aborted) {
+          if (res.kind === "ok") void settleCancelled("template", hadFile);
+          return;
+        }
+        if (res.kind !== "ok") {
+          set({ template: { status: "problem", problem: serverSide(res.problem), file } });
+          return;
+        }
+        // Accepted: the new file replaces the old one and everything built on it.
+        kept.template = null;
+        resetDownstream();
+        set({ template: { status: "ready", data: res.template } });
       } catch (e) {
-        if (!isAbort(e)) set({ template: { status: "problem", problem: "readFailed", file } });
+        if (!isAbort(e) && !c.signal.aborted) set({ template: { status: "problem", problem: readFailure(e), file } });
+      } finally {
+        void catchUp();
       }
     };
 
@@ -570,11 +677,13 @@ export function createProjectStore(
       },
       cancelSpreadsheet: () => {
         abort("sheet");
-        set({ spreadsheet: { status: "empty" } });
+        set({ spreadsheet: backToSheet() });
+        void catchUp();
       },
       resetSpreadsheet: () => {
         abort("sheet");
-        set({ spreadsheet: { status: "empty" } });
+        set({ spreadsheet: backToSheet() });
+        void catchUp();
       },
       selectSheet: (id) => {
         const s = get().spreadsheet;
@@ -587,15 +696,22 @@ export function createProjectStore(
         if (!sheet) return;
         const file = s.file;
         const c = controller("sheet");
+        kept.sheet = s; // cancelling goes back to the sheet picker
         set({ spreadsheet: { status: "reading", file, stage: 0, fraction: 0 } });
         backend
           .readSheet(file, sheet, {
             signal: c.signal,
-            onProgress: ({ stage, fraction }) => set({ spreadsheet: { status: "reading", file, stage, fraction } }),
+            onProgress: ({ stage, fraction }) => {
+              if (!c.signal.aborted) set({ spreadsheet: { status: "reading", file, stage, fraction } });
+            },
           })
-          .then((data) => set({ spreadsheet: { status: "ready", data } }))
+          .then((data) => {
+            if (c.signal.aborted) return;
+            kept.sheet = null;
+            set({ spreadsheet: { status: "ready", data } });
+          })
           .catch((e) => {
-            if (!isAbort(e)) set({ spreadsheet: { status: "problem", problem: "readFailed", file } });
+            if (!isAbort(e) && !c.signal.aborted) set({ spreadsheet: { status: "problem", problem: readFailure(e), file } });
           });
       },
       setHeaderRow: async (row) => {
@@ -613,6 +729,7 @@ export function createProjectStore(
       },
       removeSpreadsheet: () => {
         abort("sheet");
+        kept.sheet = null;
         resetDownstream();
         set({ spreadsheet: { status: "empty" }, dialog: null });
         if (sync) void track(sync.removeSpreadsheet());
@@ -621,7 +738,7 @@ export function createProjectStore(
         const s = get().spreadsheet;
         if (s.status !== "problem") return;
         const file = s.file;
-        set({ spreadsheet: { status: "empty" }, toast: `We'll use ${file.name} as your template in step 2.` });
+        set({ spreadsheet: backToSheet(), toast: `We'll use ${file.name} as your template in step 2.` });
         void readTemplateFile(file);
       },
       trySample: () => {
@@ -654,14 +771,17 @@ export function createProjectStore(
       },
       cancelTemplate: () => {
         abort("template");
-        set({ template: { status: "empty" } });
+        set({ template: backToTemplate() });
+        void catchUp();
       },
       resetTemplate: () => {
         abort("template");
-        set({ template: { status: "empty" } });
+        set({ template: backToTemplate() });
+        void catchUp();
       },
       removeTemplate: () => {
         abort("template");
+        kept.template = null;
         resetDownstream();
         set({ template: { status: "empty" }, dialog: null });
         if (sync) void track(sync.removeTemplate());
@@ -670,7 +790,7 @@ export function createProjectStore(
         const t = get().template;
         if (t.status !== "problem") return;
         const file = t.file;
-        set({ template: { status: "empty" } });
+        set({ template: backToTemplate() });
         void readSpreadsheetFile(file);
       },
 
@@ -875,10 +995,16 @@ export function createProjectStore(
         const t = get().template;
         if (!text.trim() || t.status !== "ready") return;
         const ui = get().reviewUi;
+        const pageIdx = pagesFor(ui.ai.applyTo);
+        if (ui.ai.applyTo === "choose" && !pageIdx.length) {
+          // No pages chosen: nothing to change (the server would take that as every page).
+          const ask: AiMessage = { id: nextId("m"), role: "ai", kind: "done", text: "Tell me which pages first, for example 1-3, 7.", undoable: false };
+          set({ reviewUi: { ...ui, ai: { ...ui.ai, messages: [...ui.ai.messages, { id: nextId("m"), role: "user", text }, ask] } } });
+          return;
+        }
         const pending: AiMessage = { id: nextId("m"), role: "ai", kind: "thinking" };
         const messages = [...ui.ai.messages, { id: nextId("m"), role: "user", text } as AiMessage, pending];
         set({ reviewUi: { ...ui, ai: { ...ui.ai, messages, busy: true } } });
-        const pageIdx = pagesFor(ui.ai.applyTo);
         const r0 = get().review;
         const pages0 = r0.status === "ready" ? buildPages(r0.documents) : [];
         const documentIds = [...new Set(pageIdx.map((i) => pages0[i]?.documentId).filter((x): x is string => !!x))];
@@ -983,7 +1109,8 @@ export function createProjectStore(
       /* ---------------------------- Step 5 ---------------------------- */
       openExport: () => {
         const s = get().spreadsheet;
-        const nameBy = s.status === "ready" ? ["roll", "first", "last"].filter((id) => s.data.columns.some((c) => c.id === id)) : [];
+        // Start on the option the dialog shows first, so what's sent is what's shown.
+        const nameBy = s.status === "ready" ? (namingOptions(s.data.columns)[0]?.ids ?? []) : [];
         set({ exportFlow: { status: "pick", format: "pdf", fileName: exportBaseName(get()), nameBy } });
       },
       setExport: (patch) => {
@@ -1016,7 +1143,8 @@ export function createProjectStore(
           set({ exportFlow: { status: "done", format: e.format, fileName: res.fileName } });
         } catch (err) {
           if (err instanceof ExportLimitError) set({ exportFlow: { status: "limit", format: e.format, limit: err.limit } });
-          else if (!isAbort(err)) set({ exportFlow: { status: "closed" }, toast: "We couldn't make your download. Try again." });
+          else if (steppedBack(err)) set({ exportFlow: { status: "closed" } });
+          else if (!isAbort(err)) set({ exportFlow: { status: "failed", format: e.format, fileName: e.fileName, nameBy: e.nameBy } });
         }
       },
       exportAgain: async () => {
@@ -1027,6 +1155,16 @@ export function createProjectStore(
         if (!lastExport) return;
         set({ exportFlow: { status: "pick", ...lastExport } });
         await get().startExport();
+      },
+      retryExport: async () => {
+        const e = get().exportFlow;
+        if (e.status !== "failed") return;
+        set({ exportFlow: { status: "pick", format: e.format, fileName: e.fileName, nameBy: e.nameBy } });
+        await get().startExport();
+      },
+      askLeaveExport: (on) => {
+        const e = get().exportFlow;
+        if (e.status === "making") set({ exportFlow: { ...e, askLeave: on } });
       },
       closeExport: () => {
         abort("export");

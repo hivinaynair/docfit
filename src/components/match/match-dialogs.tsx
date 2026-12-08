@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Fragment, useState } from "react";
+import { X } from "lucide-react";
+import { cn } from "cn";
+import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,14 +13,24 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, IconButton, TextButton } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { resolveValue } from "@/lib/project/derive";
 import type { Column, JoinSeparator, Match, Place } from "@/lib/project/types";
 
-/** "Join columns for Full name" (MatchScreen state=join). */
+/** Title row shares its line with the 40px close button (top-right), as in the design. */
+const TITLE = "min-h-8 pr-[42px]";
+
+/** "Put between columns" chips. */
+const SEPARATORS: { value: JoinSeparator; label: string }[] = [
+  { value: "space", label: "Space" },
+  { value: "comma", label: "Comma" },
+  { value: "none", label: "Nothing" },
+];
+
+/** "Join columns for Full name" (MapJoin board). */
 export function JoinDialog({
   open,
   place,
@@ -38,7 +50,7 @@ export function JoinDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby="join-desc">
+      <DialogContent aria-describedby="join-desc" className="max-w-[560px]" showCloseButton>
         {place && (
           <JoinForm
             key={place.id}
@@ -83,66 +95,72 @@ function JoinForm({
 
   return (
     <>
-      <DialogTitle>Combine columns for {place.label}</DialogTitle>
+      <DialogTitle className={TITLE}>Join columns for {place.label}</DialogTitle>
       <DialogDescription id="join-desc" className="sr-only">
         Pick the columns to put together, in order.
       </DialogDescription>
-      <div className="flex flex-wrap items-center gap-2.5">
-        {ids.map((id, i) => (
-          <span key={i} className="flex items-center gap-2.5">
-            {i > 0 && (
-              <span aria-hidden className="font-semibold text-text-2">
-                +
-              </span>
-            )}
-            <span className="flex items-center gap-1">
-              <Select value={id || undefined} onValueChange={(v) => setIds(ids.map((x, j) => (j === i ? v : x)))}>
-                <SelectTrigger aria-label={`Column ${i + 1}`} className="h-10 w-auto min-w-[150px]">
-                  <SelectValue placeholder="Choose a column" />
-                </SelectTrigger>
-                <SelectContent>
-                  {columns.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {ids.length > 2 && (
-                <IconButton
-                  aria-label={`Remove column ${i + 1}`}
-                  className="size-8"
-                  onClick={() => setIds(ids.filter((_, j) => j !== i))}
-                >
-                  <X size={14} strokeWidth={2} aria-hidden />
-                </IconButton>
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {ids.map((id, i) => (
+            <Fragment key={i}>
+              {i > 0 && (
+                <span aria-hidden className="text-text-2">
+                  +
+                </span>
               )}
-            </span>
-          </span>
-        ))}
+              <span className="flex min-w-[190px] flex-1 items-center gap-1">
+                <Select value={id || undefined} onValueChange={(v) => setIds(ids.map((x, j) => (j === i ? v : x)))}>
+                  <SelectTrigger aria-label={`Column ${i + 1}`} className="h-9 w-full min-w-0 flex-1">
+                    <SelectValue placeholder="Choose a column" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {columns.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {ids.length > 2 && (
+                  <IconButton
+                    aria-label={`Remove column ${i + 1}`}
+                    className="size-8 rounded-sm"
+                    onClick={() => setIds(ids.filter((_, j) => j !== i))}
+                  >
+                    <X size={14} strokeWidth={2} aria-hidden />
+                  </IconButton>
+                )}
+              </span>
+            </Fragment>
+          ))}
+        </div>
         {ids.length < 4 && (
-          <Button variant="dashed" size="sm" className="h-10" onClick={() => setIds([...ids, ""])}>
-            <Plus size={14} strokeWidth={2} aria-hidden />
-            Add column
-          </Button>
+          <TextButton className="self-start" onClick={() => setIds([...ids, ""])}>
+            + Add column
+          </TextButton>
         )}
       </div>
-      <fieldset className="m-0 flex flex-col gap-2.5 border-none p-0">
-        <legend className="mb-2.5 p-0 text-[13px] font-semibold text-text-2">Put between them</legend>
-        <RadioGroup
+      <div className="flex flex-col gap-2">
+        <span id="join-sep" className="text-[13px] leading-[18px] font-semibold text-text-muted">
+          Put between columns
+        </span>
+        <RadioGroupPrimitive.Root
           value={sep}
           onValueChange={(v) => setSep(v as JoinSeparator)}
-          className="flex-row gap-6"
-          aria-label="Put between them"
+          className="df-row justify-start"
+          aria-labelledby="join-sep"
         >
-          {(["space", "comma"] as const).map((v) => (
-            <label key={v} className="flex cursor-pointer items-center gap-2 text-[14px] text-text">
-              <RadioGroupItem value={v} />
-              {v === "space" ? "Space" : "Comma"}
-            </label>
+          {SEPARATORS.map((o) => (
+            <RadioGroupPrimitive.Item
+              key={o.label}
+              value={o.value}
+              className={cn("df-chip", sep === o.value && "df-chip--selected")}
+            >
+              {o.label}
+            </RadioGroupPrimitive.Item>
           ))}
-        </RadioGroup>
-      </fieldset>
+        </RadioGroupPrimitive.Root>
+      </div>
       {chosen.length >= 2 && preview && (
         <p className="m-0 rounded-md bg-cloud px-3 py-2.5 text-[13px] leading-[18px] text-text-2">
           First copy will show: <strong className="font-semibold text-text">{preview}</strong>
@@ -153,10 +171,83 @@ function JoinForm({
           Cancel
         </Button>
         <Button variant="primary" disabled={chosen.length < 2} onClick={() => onJoin(chosen, sep)}>
-          Combine columns
+          Join columns
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/** "Use the same text on every copy" (MapSameText board). */
+export function SameTextDialog({
+  open,
+  place,
+  match,
+  onOpenChange,
+  onUse,
+}: {
+  open: boolean;
+  place: Place | undefined;
+  match: Match | undefined;
+  onOpenChange: (open: boolean) => void;
+  onUse: (text: string) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent aria-describedby={undefined} showCloseButton>
+        {place && (
+          <SameTextForm
+            key={place.id}
+            place={place}
+            match={match}
+            onCancel={() => onOpenChange(false)}
+            onUse={onUse}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SameTextForm({
+  place,
+  match,
+  onCancel,
+  onUse,
+}: {
+  place: Place;
+  match: Match | undefined;
+  onCancel: () => void;
+  onUse: (text: string) => void;
+}) {
+  const [text, setText] = useState(match?.source.kind === "text" ? match.source.text : "");
+  return (
+    <form
+      className="flex flex-col gap-[18px]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim()) onUse(text.trim());
+      }}
+    >
+      <DialogTitle className={TITLE}>Use the same text on every copy</DialogTitle>
+      <label className="df-field">
+        <span>Text for {place.label}</span>
+        <Input
+          autoFocus
+          value={text}
+          placeholder={`For example: ${place.id === "teacher" ? "Mrs. S. Deshpande" : "Grand Hall"}`}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <DialogFooter>
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="primary" type="submit" disabled={!text.trim()}>
+          Use this text
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -177,44 +268,46 @@ export function ContinueMatchDialog({
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
-        <AlertDialogTitle>
-          {emptyPlaces.length ? "Continue with empty places?" : "Continue without checking?"}
-        </AlertDialogTitle>
-        <AlertDialogDescription asChild>
-          <div className="flex flex-col gap-3">
-            {emptyPlaces.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span>
-                  {emptyPlaces.length === 1 ? "This place" : `These ${emptyPlaces.length} places`} will stay empty on
-                  every copy:
-                </span>
-                <ul className="m-0 flex flex-wrap gap-2 p-0">
-                  {emptyPlaces.map((p) => (
-                    <li key={p} className="df-tag list-none">
-                      {p}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {unsurePlaces.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span>
-                  {unsurePlaces.length === 1 ? "This match hasn't" : `These ${unsurePlaces.length} matches haven't`} been
-                  checked yet:
-                </span>
-                <ul className="m-0 flex flex-wrap gap-2 p-0">
-                  {unsurePlaces.map((p) => (
-                    <li key={p} className="df-tag list-none">
-                      {p}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <span>You can come back and change them later.</span>
-          </div>
-        </AlertDialogDescription>
+        <div className="flex flex-col gap-2">
+          <AlertDialogTitle>
+            {emptyPlaces.length ? "Continue with empty places?" : "Continue without checking?"}
+          </AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="flex flex-col gap-3">
+              {emptyPlaces.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span>
+                    {emptyPlaces.length === 1 ? "This place" : `These ${emptyPlaces.length} places`} will stay empty on
+                    every copy:
+                  </span>
+                  <ul className="m-0 flex flex-wrap gap-2 p-0">
+                    {emptyPlaces.map((p) => (
+                      <li key={p} className="df-tag list-none">
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {unsurePlaces.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span>
+                    {unsurePlaces.length === 1 ? "This match hasn't" : `These ${unsurePlaces.length} matches haven't`} been
+                    checked yet:
+                  </span>
+                  <ul className="m-0 flex flex-wrap gap-2 p-0">
+                    {unsurePlaces.map((p) => (
+                      <li key={p} className="df-tag list-none">
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <span>You can come back and change them later.</span>
+            </div>
+          </AlertDialogDescription>
+        </div>
         <AlertDialogFooter>
           <AlertDialogCancel>Go back and check</AlertDialogCancel>
           <AlertDialogAction onClick={onContinue}>Continue anyway</AlertDialogAction>

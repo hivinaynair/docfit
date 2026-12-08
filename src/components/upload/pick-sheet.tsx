@@ -35,8 +35,10 @@ export function PickSheet({
             const empty = s.rowCount === 0;
             const short = !empty && s.rowCount < most && s.rowCount <= SHORT_ROWS && most >= s.rowCount * 4;
             const cols = s.columns ?? [];
+            // One line: centred, as drawn. With details under the name, the mark sits by the name.
+            const oneLine = cols.length === 0 && !short;
             return (
-              <RadioOption key={s.id} value={s.id} disabled={empty} className="items-start">
+              <RadioOption key={s.id} value={s.id} disabled={empty} className={oneLine ? undefined : "items-start"}>
                 <span className="flex h-5 shrink-0 items-center">
                   <RadioMark />
                 </span>
@@ -59,7 +61,7 @@ export function PickSheet({
                 {empty ? (
                   <span className="df-pill">Empty</span>
                 ) : (
-                  <span className="shrink-0 text-[13px] leading-5 text-text-2">
+                  <span className="shrink-0 text-[13px] leading-[18px] text-text-2">
                     {s.rowCount} {s.rowCount === 1 ? "row" : "rows"}
                   </span>
                 )}

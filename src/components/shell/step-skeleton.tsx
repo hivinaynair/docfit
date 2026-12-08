@@ -4,11 +4,11 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  Minus,
+  Plus,
   Redo2,
   Search,
   Undo2,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import type { StepId } from "@/lib/project/types";
 import { AppBar } from "./app-bar";
@@ -32,6 +32,7 @@ export function Skel({
  * goes. Same layout as the step, so nothing jumps when it arrives.
  */
 export function StepSkeleton({ step }: { step: StepId }) {
+  const review = step === "review" || step === "export";
   return (
     <div
       aria-busy="true"
@@ -41,8 +42,10 @@ export function StepSkeleton({ step }: { step: StepId }) {
     >
       <AppFrame>
         <div className="flex shrink-0 flex-col">
-          <AppBar account={<Skel className="size-8 !rounded-full" />} />
-          {step !== "review" && step !== "export" && <StepBar current={step} />}
+          <AppBar account={<Skel className="size-8 !rounded-full" />}>
+            {review && <ReviewTools />}
+          </AppBar>
+          {!review && <StepBar current={step} />}
         </div>
         <div className="df-dots relative min-h-0 flex-1 overflow-hidden">
           {BODIES[step]}
@@ -62,17 +65,14 @@ const PRIMARY_W: Record<StepId, number> = {
   export: 110,
 };
 
-/** Footer as the step has it: undo/redo on Review, the counts on Match, then Back and the main button. */
+/** Footer as the step has it: the counts on Match, then Back and the main button. */
 function FooterSkeleton({ step }: { step: StepId }) {
-  const review = step === "review" || step === "export";
   return (
     <footer
       aria-hidden
       className="box-border flex h-16 shrink-0 items-center justify-between gap-4 border-t border-border bg-white px-6"
     >
-      {review ? (
-        <ReviewTools />
-      ) : step === "match" ? (
+      {step === "match" ? (
         <span className="flex items-center gap-5">
           <Skel className="h-4 w-[88px]" />
           <Skel className="h-4 w-[72px]" />
@@ -81,7 +81,6 @@ function FooterSkeleton({ step }: { step: StepId }) {
         <span />
       )}
       <div className="flex items-center gap-3">
-        {review && <Skel className="h-4 w-[92px]" />}
         {step !== "spreadsheet" && <Skel className="h-12 w-[92px] !rounded-[14px]" />}
         <Skel className="h-12 !rounded-[14px]" style={{ width: PRIMARY_W[step] }} />
       </div>
@@ -89,15 +88,17 @@ function FooterSkeleton({ step }: { step: StepId }) {
   );
 }
 
-/** Undo, redo and history, inactive until the project loads. */
+/** Review's header: undo, redo and history (inactive until the project loads), then "Save as draft". */
 function ReviewTools() {
   return (
-    <span className="flex flex-1 items-center gap-1">
+    <span aria-hidden className="mr-1 flex items-center gap-1">
       {[Undo2, Redo2, History].map((Icon, i) => (
-        <span key={i} aria-hidden className="inline-flex size-9 items-center justify-center text-text-disabled">
+        <span key={i} className="inline-flex size-9 items-center justify-center text-text-disabled">
           <Icon size={18} strokeWidth={1.8} />
         </span>
       ))}
+      <span className="mx-2 h-6 w-px bg-border" />
+      <Skel className="h-12 w-[129px] !rounded-[14px]" />
     </span>
   );
 }
@@ -181,56 +182,57 @@ function MatchBody() {
 function ReviewBody() {
   return (
     <div className="absolute inset-0 flex">
-      <div className="box-border flex min-h-0 w-[264px] shrink-0 flex-col gap-3 border-r border-border bg-white px-[18px] pt-[18px]">
+      <div className="box-border flex min-h-0 w-[234px] shrink-0 flex-col gap-3 border-t border-r border-border bg-white px-4 pt-4">
         <div className="flex items-baseline justify-between">
-          <strong className="text-[14px] leading-5 font-bold">Pages</strong>
+          <strong className="text-[14px] leading-5 font-semibold">Pages</strong>
           <Skel className="h-3 w-12" />
         </div>
-        <span className="box-border flex h-10 items-center gap-2 rounded-md border border-border-input bg-white px-3 text-[14px] text-text-muted">
-          <Search size={16} strokeWidth={2} aria-hidden />
+        <span className="box-border flex h-[38px] items-center gap-2 rounded-md border border-border-input bg-white px-3 text-[14px] text-text-muted">
+          <Search size={15} strokeWidth={2} aria-hidden />
           Go to page
         </span>
-        <div className="-mx-[18px] flex min-h-0 flex-1 flex-col gap-1 overflow-hidden pr-2 pl-3">
-          {[0, 1].map((i) => (
-            <div key={i} className="shrink-0 pt-2.5 pr-2.5 pb-1">
-              <div className="flex items-start gap-2">
-                <span className="w-6 shrink-0 text-center text-[12px] leading-4 font-medium text-text-2">
-                  {i + 1}
-                </span>
-                <span className="box-border flex aspect-[210/297] min-w-0 flex-1 flex-col gap-1.5 rounded-sm bg-white px-3 py-4 shadow-[0_0_0_1px_var(--border)]">
-                  <Skel className="mb-1.5 h-2 w-1/2 self-center" />
-                  {[92, 84, 88, 70, 80, 60].map((w, j) => (
-                    <Skel
-                      key={j}
-                      className="h-1.5"
-                      style={{ width: `${w}%` }}
-                    />
-                  ))}
-                </span>
-              </div>
+        <div className="-mx-4 flex min-h-0 flex-1 flex-col overflow-hidden pl-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex shrink-0 items-start gap-2 pt-1 pb-2">
+              <span className="w-6 shrink-0 text-center text-[12px] leading-4 font-medium text-text-2">
+                {i + 1}
+              </span>
+              <span className="box-border flex h-[247px] w-[174px] shrink-0 flex-col gap-1.5 rounded-xs bg-white px-3 py-4 shadow-[0_0_0_1px_var(--border)]">
+                <Skel className="mb-1.5 h-2 w-1/2 self-center" />
+                {[92, 84, 88, 70, 80, 60].map((w, j) => (
+                  <Skel
+                    key={j}
+                    className="h-1.5"
+                    style={{ width: `${w}%` }}
+                  />
+                ))}
+              </span>
             </div>
           ))}
         </div>
       </div>
-      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex shrink-0 justify-center px-6 pt-3 pb-3">
-          <div className="box-border flex w-[520px] max-w-full items-center gap-3.5 rounded-xl border border-border bg-white px-3 py-2.5 shadow-xs">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden border-t border-border">
+        <div className="flex shrink-0 justify-center px-6 pt-4 pb-3">
+          <div
+            className="df-issuebar box-border w-[520px] max-w-full gap-2.5 px-3 py-2.5"
+            style={{ boxShadow: "var(--shadow-m)" }}
+          >
             <Skel className="size-6 shrink-0 !rounded-full" />
             <Skel className="h-4 w-[220px]" />
             <span className="flex-1" />
             <span className="flex items-center gap-3">
-              <span className="inline-flex size-10 items-center justify-center rounded-[10px] border border-border-strong text-text-disabled">
-                <ChevronLeft size={18} strokeWidth={2} aria-hidden />
+              <span className="inline-flex size-8 items-center justify-center rounded-[10px] bg-white text-text-disabled shadow-[inset_0_0_0_1px_var(--border-strong)]">
+                <ChevronLeft size={16} strokeWidth={2} aria-hidden />
               </span>
-              <Skel className="h-3.5 w-11" />
-              <span className="inline-flex size-10 items-center justify-center rounded-[10px] border border-border-strong text-text-disabled">
-                <ChevronRight size={18} strokeWidth={2} aria-hidden />
+              <Skel className="h-3.5 w-[33px]" />
+              <span className="inline-flex size-8 items-center justify-center rounded-[10px] bg-white text-text-disabled shadow-[inset_0_0_0_1px_var(--border-strong)]">
+                <ChevronRight size={16} strokeWidth={2} aria-hidden />
               </span>
             </span>
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden px-6">
-          <div className="mx-auto box-border flex aspect-[210/297] w-[540px] max-w-full flex-col gap-3 bg-white px-12 py-12 shadow-m">
+          <div className="mx-auto box-border flex aspect-[210/297] w-[520px] max-w-full flex-col gap-3 rounded-xs bg-white px-12 py-12 shadow-page">
             <Skel className="h-5 w-1/2 self-center" />
             <Skel className="mb-4 h-3 w-2/3 self-center" />
             {[100, 96, 100, 92, 100, 88, 100, 94].map((w, j) => (
@@ -243,32 +245,25 @@ function ReviewBody() {
         </div>
         <div
           aria-hidden
-          className="pointer-events-none absolute right-0 bottom-0 left-0 h-[150px]"
-          style={{
-            background: "linear-gradient(var(--fade), var(--canvas) 80%)",
-          }}
-        />
-        <div
-          aria-hidden
-          className="absolute bottom-[26px] left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-border bg-white p-1 text-text-disabled shadow-m"
+          className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-border bg-white p-1 text-text-disabled shadow-m"
         >
           <span className="inline-flex size-8 items-center justify-center">
             <ChevronLeft size={16} strokeWidth={2} />
           </span>
-          <Skel className="h-3.5 w-[74px]" />
+          <Skel className="mx-0.5 h-3.5 w-[74px]" />
           <span className="inline-flex size-8 items-center justify-center">
             <ChevronRight size={16} strokeWidth={2} />
           </span>
           <span className="mx-1 h-[18px] w-px bg-border" />
           <span className="inline-flex size-8 items-center justify-center">
-            <ZoomOut size={16} strokeWidth={2} />
+            <Minus size={16} strokeWidth={2} />
           </span>
-          <Skel className="h-3.5 w-9" />
+          <Skel className="h-3.5 w-[26px]" />
           <span className="inline-flex size-8 items-center justify-center">
-            <ZoomIn size={16} strokeWidth={2} />
+            <Plus size={16} strokeWidth={2} />
           </span>
         </div>
-        <Skel className="absolute right-6 bottom-5 h-11 w-[104px] !rounded-full" />
+        <Skel className="absolute right-6 bottom-4 h-11 w-[104px] !rounded-full" />
       </div>
     </div>
   );

@@ -61,11 +61,11 @@ export function PagesSidebar({
   return (
     <aside
       aria-label="Pages"
-      className="box-border flex min-h-0 w-[264px] shrink-0 flex-col gap-3 border-r border-border bg-white px-[18px] pt-[18px]"
+      className="box-border flex min-h-0 w-[234px] shrink-0 flex-col gap-3 border-t border-r border-border bg-white px-4 pt-4"
     >
       <div className="flex items-baseline justify-between">
-        <strong className="text-[14px] leading-5 font-bold">Pages</strong>
-        <span className="text-[12px] font-medium text-text-2">{pages.length} total</span>
+        <strong className="text-[14px] leading-5 font-semibold">Pages</strong>
+        <span className="text-[13px] leading-[18px] text-text-2">{`${pages.length} total`}</span>
       </div>
       <form
         role="search"
@@ -77,11 +77,11 @@ export function PagesSidebar({
       >
         <label
           className={cn(
-            "box-border flex h-10 items-center gap-2 rounded-md border bg-white px-3 text-text-muted focus-within:border-cobalt focus-within:outline-2 focus-within:outline-cobalt",
+            "box-border flex h-[38px] items-center gap-2 rounded-md border bg-white px-3 text-text-muted focus-within:border-cobalt focus-within:outline-2 focus-within:outline-cobalt",
             miss ? "border-issue" : "border-border-input"
           )}
         >
-          <Search size={16} strokeWidth={2} aria-hidden />
+          <Search size={15} strokeWidth={2} aria-hidden />
           <input
             type="search"
             aria-label="Go to page"
@@ -100,18 +100,18 @@ export function PagesSidebar({
           </span>
         )}
       </form>
-      <div className="relative -mx-[18px] min-h-0 flex-1">
+      <div className="relative -mx-4 min-h-0 flex-1">
         <ol
           ref={listRef}
-          className="df-scroll absolute inset-0 m-0 box-border flex list-none flex-col gap-1 overflow-y-auto pt-0 pr-2 pb-12 pl-3"
+          className="df-scroll absolute inset-0 m-0 box-border flex list-none flex-col overflow-x-hidden overflow-y-auto pt-0 pr-0 pb-10 pl-3"
         >
           {pages.map((p, i) => (
             <li
               key={`${p.documentId}-${p.pageInDoc}`}
               data-page={i}
-              // content-visibility:auto clips painting to this box: the padding keeps the
-              // selection ring and the "!" badge inside it.
-              className="shrink-0 pt-2.5 pr-2.5 pb-1 [contain-intrinsic-size:auto_305px] [content-visibility:auto]"
+              // content-visibility:auto clips painting to this box: the padding (4 + 8 = the 12px
+              // between thumbnails) keeps the selection ring inside it.
+              className="shrink-0 pt-1 pb-2 [contain-intrinsic-size:auto_259px] [content-visibility:auto]"
             >
               <Thumb
                 n={i + 1}
@@ -128,11 +128,22 @@ export function PagesSidebar({
         </ol>
         <div
           aria-hidden
-          className="pointer-events-none absolute right-2 bottom-0 left-0 h-14 bg-linear-to-b from-white/0 to-white"
+          className="pointer-events-none absolute right-2 bottom-0 left-0 h-14"
+          style={{ background: "linear-gradient(rgba(255,255,255,0), var(--white))" }}
         />
       </div>
     </aside>
   );
+}
+
+/** A page thumbnail: 174×247, with a 1px ring (2px cobalt when it is the current page). */
+const THUMB = "relative box-border h-[247px] w-[174px] shrink-0 overflow-hidden rounded-xs bg-white";
+const RING_ON = "0 0 0 2px var(--cobalt)";
+const RING_OFF = "0 0 0 1px var(--border)";
+
+/** Amber dot in the thumbnail's corner: this page has something to look at. */
+function FlagDot() {
+  return <span aria-hidden className="absolute top-1 right-1 z-[2] size-[9px] rounded-full bg-[#F4B740]" />;
 }
 
 const Thumb = memo(function Thumb({
@@ -162,29 +173,20 @@ const Thumb = memo(function Thumb({
       onClick={onGo}
       aria-current={selected ? "page" : undefined}
       aria-label={`Page ${n}: ${v.name || name || "no name"}${pageInDoc ? " (continued)" : ""}${flag ? ", needs a look" : ""}`}
-      className="relative flex w-full cursor-pointer items-start gap-2 border-none bg-transparent p-0 text-left"
+      className="flex cursor-pointer items-start gap-2 border-none bg-transparent p-0 text-left"
     >
-      {flag && (
-        <span
-          aria-hidden
-          className="absolute -top-1.5 -right-1.5 z-[2] box-border inline-flex size-[22px] items-center justify-center rounded-full border-2 border-white bg-attention text-[12px] leading-3 font-bold text-navy"
-        >
-          !
-        </span>
-      )}
       <span className="w-6 shrink-0 text-center text-[12px] leading-4 font-medium text-text-2">{n}</span>
       {pdfUrl ? (
-        <span
-          className="relative box-border block aspect-[210/297] min-w-0 flex-1 overflow-hidden rounded-sm bg-white"
-          style={{ boxShadow: selected ? "0 0 0 2px var(--cobalt)" : "0 0 0 1px var(--border)" }}
-        >
+        <span className={cn(THUMB, "block")} style={{ boxShadow: selected ? RING_ON : RING_OFF }}>
           <PdfThumb url={pdfUrl} pageIndex={pageInDoc} label="" />
+          {flag && <FlagDot />}
         </span>
       ) : (
       <span
-        className="relative box-border flex aspect-[210/297] min-w-0 flex-1 flex-col gap-1 overflow-hidden rounded-sm bg-white px-2.5 py-3 text-[6px] leading-2 text-navy"
-        style={{ boxShadow: selected ? "0 0 0 2px var(--cobalt)" : "0 0 0 1px var(--border)" }}
+        className={cn(THUMB, "flex flex-col gap-1 px-2.5 py-3 text-[6px] leading-2 text-navy")}
+        style={{ boxShadow: selected ? RING_ON : RING_OFF }}
       >
+        {flag && <FlagDot />}
         {pageInDoc === 0 ? (
           <>
             <span className="flex items-center gap-1">

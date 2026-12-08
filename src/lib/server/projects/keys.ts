@@ -4,10 +4,12 @@ import { projectPrefix } from "../storage";
 export const keys = {
   upload: (_userId: string, projectId: string, fileId: string, ext: string) =>
     `${projectPrefix(projectId)}uploads/${fileId}.${ext}`,
-  docx: (_userId: string, projectId: string, docId: string, version: number) =>
-    `${projectPrefix(projectId)}documents/${docId}/v${version}.docx`,
-  pdf: (_userId: string, projectId: string, docId: string, version: number) =>
-    `${projectPrefix(projectId)}documents/${docId}/v${version}.pdf`,
+  /** Where an upload is kept once checked: no signed link points here, so it can't be replaced. */
+  file: (projectId: string, fileId: string, ext: string) => `${projectPrefix(projectId)}files/${fileId}.${ext}`,
+  docx: (_userId: string, projectId: string, docId: string, render: number | string) =>
+    `${projectPrefix(projectId)}documents/${docId}/v${render}.docx`,
+  pdf: (_userId: string, projectId: string, docId: string, render: number | string) =>
+    `${projectPrefix(projectId)}documents/${docId}/v${render}.pdf`,
   export: (_userId: string, projectId: string, jobId: string, fileName: string) =>
     `${projectPrefix(projectId)}exports/${jobId}/${fileName}`,
 };

@@ -7,18 +7,20 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { ChatContext, EditOp } from "@/lib/engine/contract";
 import type { AskRequest, JobInfo, ReviewChange } from "@/lib/project/api-types";
 import { docStyles } from "@/lib/project/derive";
-import type { AiReply, FilledDocument, Issue, TextStyle } from "@/lib/project/types";
+import { FONT_FAMILIES, TEXT_COLORS, type AiReply, type FilledDocument, type Issue, type TextStyle } from "@/lib/project/types";
 import { getDb } from "../db";
 import { chatMessages, documents, issues as issuesTable, reviewStates, templates } from "../db/schema";
 import { engine } from "../engine";
-import { HttpError, type Project } from "../http";
+import { HttpError, isObject, isUuid, type Project } from "../http";
 import type { SessionUser } from "../session";
 import { recordAiUsage } from "../usage";
 import { startRefill } from "./jobs";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
-const STYLE_KEYS = new Set(["bold", "italic", "sizeStep", "align", "fit"]);
+const BOOLEAN_STYLE_KEYS = new Set(["bold", "italic", "underline", "fit"]);
+const FONTS = new Set<string>(FONT_FAMILIES);
+const COLORS = new Set<string>(TEXT_COLORS.map((c) => c.value.toLowerCase()));
 
 function cleanStyles(input: unknown): Record<string, TextStyle> {
   if (!input || typeof input !== "object") return {};
@@ -27,10 +29,11 @@ function cleanStyles(input: unknown): Record<string, TextStyle> {
     if (!style || typeof style !== "object") continue;
     const s: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(style as Record<string, unknown>)) {
-      if (!STYLE_KEYS.has(k)) continue;
       if (k === "sizeStep" && typeof v === "number" && Number.isFinite(v)) s[k] = Math.max(-5, Math.min(5, Math.round(v)));
       else if (k === "align" && (v === "left" || v === "center" || v === "right")) s[k] = v;
-      else if (typeof v === "boolean") s[k] = v;
+      else if (k === "font" && typeof v === "string" && FONTS.has(v)) s[k] = v;
+      else if (k === "color" && typeof v === "string" && COLORS.has(v.toLowerCase())) s[k] = v.toLowerCase();
+      else if (BOOLEAN_STYLE_KEYS.has(k) && typeof v === "boolean") s[k] = v;
     }
     out[place.slice(0, 100)] = s as TextStyle;
   }
@@ -73,8 +76,10 @@ export async function saveReview(project: Project, user: SessionUser, change: Re
   if (Array.isArray(change.dismissed)) statePatch.dismissed = change.dismissed.map(String).slice(0, 10000);
 
   const changed: string[] = [];
+  if (change.documents !== undefined && !Array.isArray(change.documents)) throw new HttpError(400, "bad_documents");
+  if (change.documents?.some((d) => !isObject(d) || typeof d.id !== "string" || !isUuid(d.id))) throw new HttpError(400, "bad_documents");
   if (Array.isArray(change.documents) && change.documents.length) {
-    const ids = change.documents.map((d) => String(d.id));
+    const ids = change.documents.map((d) => d.id);
     const current = await db.select().from(documents).where(and(eq(documents.projectId, project.id), inArray(documents.id, ids)));
     for (const c of change.documents) {
       const d = current.find((x) => x.id === c.id);
@@ -179,6 +184,7 @@ async function loadTemplateRow(projectId: string) {
 export async function fixIssues(project: Project, user: SessionUser, issueIds: string[]): Promise<{ job: JobInfo | null }> {
   const state = await ensureState(project.id);
   if (!Array.isArray(issueIds) || !issueIds.length) throw new HttpError(400, "no_issues");
+  if (!issueIds.every((i) => typeof i === "string")) throw new HttpError(400, "bad_issues");
   const db = getDb();
   const rows = await db
     .select()
@@ -195,7 +201,7 @@ export async function fixIssues(project: Project, user: SessionUser, issueIds: s
 }
 
 /** One Ask AI turn: store both messages, apply the engine's ops, re-fill. */
-export async function askAi(project: Project, user: SessionUser, req: AskRequest): Promise<{ reply: AiReply; job: JobInfo | null; messageId: string }> {
+export async function askAi(project: Project, user: SessionUser, req: Partial<AskRequest>): Promise<{ reply: AiReply; job: JobInfo | null; messageId: string }> {
   const prompt = String(req?.prompt ?? "").trim().slice(0, 2000);
   if (!prompt) throw new HttpError(400, "empty_prompt");
   const applyTo = req.applyTo === "this" || req.applyTo === "choose" ? req.applyTo : "all";
@@ -209,9 +215,10 @@ export async function askAi(project: Project, user: SessionUser, req: AskRequest
     .slice(-20)
     .map((m) => ({ role: m.role, text: m.text }));
   const context: ChatContext = { template: tpl.data, analysis: tpl.analysis, documents: scoped, applyTo, history };
-  await db.insert(chatMessages).values({ projectId: project.id, role: "user", text: prompt });
   const { value, usage } = await engine.chat(prompt, context);
   await recordAiUsage(user.id, project.id, "chat", usage);
+  // Stored only once the AI answered, so a failed turn leaves no unanswered prompt behind.
+  await db.insert(chatMessages).values({ projectId: project.id, role: "user", text: prompt });
   // Never let ops reach documents outside the user's choice.
   const allowed = new Set(scoped.map((d) => d.id));
   const ops = value.ops.filter((op) => {

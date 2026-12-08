@@ -57,12 +57,17 @@ export interface Spreadsheet {
   rows: Record<string, string>[];
   /** Sheet row numbers that were empty and are skipped. */
   emptyRowNumbers: number[];
+  /** Rows with content that are not students: hidden (or filtered out) rows, and total/signature lines under the table. */
+  skippedRows?: { row: number; reason: "hidden" | "total" }[];
 }
 
 export type SpreadsheetProblem =
   | "tooLarge"
   | "locked"
+  /** The file never reached us (connection). */
   | "readFailed"
+  /** The file reached us, but reading it failed on our side. */
+  | "serverFailed"
   | "empty"
   | "looksLikeTemplate"
   | "wrongType";
@@ -96,7 +101,10 @@ export interface Template {
 export type TemplateProblem =
   | "tooLarge"
   | "locked"
+  /** The file never reached us (connection). */
   | "readFailed"
+  /** The file reached us, but reading or converting it failed on our side. */
+  | "serverFailed"
   | "looksLikeSpreadsheet"
   | "scan"
   | "wrongType";
@@ -109,7 +117,7 @@ export type TemplateReadResult =
 /* Matching                                                            */
 /* ------------------------------------------------------------------ */
 
-export type JoinSeparator = "space" | "comma";
+export type JoinSeparator = "space" | "comma" | "none";
 
 export type MatchSource =
   | { kind: "column"; columnId: string }
@@ -139,10 +147,33 @@ export interface Issue {
   placeId: string;
 }
 
+/**
+ * Fonts a value can be set in. Each one is installed in the render service
+ * (render-service/app.py), or has a same-width stand-in there.
+ */
+export const FONT_FAMILIES = ["Arial", "Times New Roman", "Calibri", "Cambria", "Courier New", "Noto Sans", "Noto Serif"] as const;
+export type FontFamily = (typeof FONT_FAMILIES)[number];
+
+/** Text colours a value can be set in (#rrggbb, lower case). */
+export const TEXT_COLORS = [
+  { value: "#000000", label: "Black" },
+  { value: "#4b5563", label: "Grey" },
+  { value: "#14213d", label: "Navy" },
+  { value: "#2457e8", label: "Blue" },
+  { value: "#c93b3b", label: "Red" },
+  { value: "#2e7d32", label: "Green" },
+] as const;
+export type TextColor = (typeof TEXT_COLORS)[number]["value"];
+
 /** Per-place text styling a user (or the AI) applied. */
 export interface TextStyle {
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  /** Absent: the template's own font. */
+  font?: FontFamily;
+  /** Absent: the template's own colour. */
+  color?: TextColor;
   /** Font size step relative to the template, e.g. -1, +1. */
   sizeStep?: number;
   align?: "left" | "center" | "right";

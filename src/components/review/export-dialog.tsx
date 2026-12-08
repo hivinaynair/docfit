@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Download, FileArchive, FilePenLine, FileText, Lock, Printer, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Check, FileArchive, Lock, X } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { cn } from "cn";
 import { Button, IconButton } from "@/components/ui/button";
@@ -9,42 +10,20 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ExportSlot } from "@/lib/project/store";
+import { namingOptions } from "@/lib/project/naming";
 import type { Column, ExportFormat } from "@/lib/project/types";
+import { DoneMark, DownloadMark, FileMark, PrinterMark } from "./icons";
 
-const FORMATS: { id: ExportFormat; label: string; hint: string; icon: typeof FileText }[] = [
-  { id: "pdf", label: "PDF", hint: "Ready to share", icon: FileText },
-  { id: "word", label: "Word", hint: "Edit it later", icon: FilePenLine },
-  { id: "zip", label: "Separate PDFs", hint: "One file each", icon: FileArchive },
-  { id: "print", label: "Print", hint: "Send to printer", icon: Printer },
+const FORMATS: { id: ExportFormat; label: string; hint: string; icon: ReactNode }[] = [
+  { id: "pdf", label: "PDF", hint: "Ready to share", icon: <FileMark /> },
+  { id: "word", label: "Word", hint: "Edit it later", icon: <FileMark lines /> },
+  { id: "zip", label: "Separate PDFs", hint: "One file each", icon: <FileArchive size={20} strokeWidth={2} aria-hidden /> },
+  { id: "print", label: "Print", hint: "Send to printer", icon: <PrinterMark /> },
 ];
 
 const NOUN: Record<ExportFormat, string> = { pdf: "PDF", word: "Word file", zip: "PDFs", print: "documents" };
-
-/** Ways to name each file in the ZIP, as column-id lists. */
-function namingOptions(columns: Column[]) {
-  const has = (id: string) => columns.some((c) => c.id === id);
-  const name = (ids: string[]) => ids.map((id) => columns.find((c) => c.id === id)?.name ?? id);
-  const opts: { ids: string[]; label: string }[] = [];
-  const add = (ids: string[], label?: string) => {
-    if (ids.every(has)) opts.push({ ids, label: label ?? name(ids).join(" + ") });
-  };
-  add(["roll", "first", "last"], "Roll no. + Name");
-  add(["first", "last"], "Name");
-  add(["roll"]);
-  add(["hallTicket", "first", "last"], "Hall ticket no. + Name");
-  add(["hallTicket"]);
-  if (!opts.length) {
-    // Real spreadsheets: guess from column names.
-    const roll = columns.find((c) => /roll|admission|hall\s*ticket|reg(istration)?\b|\bid\b|\bno\.?$/i.test(c.name));
-    const names = columns.filter((c) => /name/i.test(c.name) && !/father|mother|parent|guardian|school|teacher/i.test(c.name)).slice(0, 2);
-    const ids = (cols: (Column | undefined)[]) => cols.filter((c): c is Column => !!c).map((c) => c.id);
-    if (roll && names.length) add([roll.id, ...ids(names)], `${roll.name} + ${names.map((c) => c.name).join(" + ")}`);
-    if (names.length) add(ids(names));
-    if (roll) add([roll.id]);
-    for (const c of columns.slice(0, 8)) if (!opts.some((o) => o.ids.join() === c.id)) add([c.id]);
-  }
-  return opts;
-}
+/** "Your PDF is…", "Your PDFs are…". */
+const PLURAL: Record<ExportFormat, boolean> = { pdf: false, word: false, zip: true, print: true };
 
 /** Export: pick a format → making → done (ExportPick / ExportMaking / ExportDone boards). */
 export function ExportDialog({
@@ -55,6 +34,9 @@ export function ExportDialog({
   onChange,
   onStart,
   onAgain,
+  onRetry,
+  onAskLeave,
+  onLeave,
   onClose,
 }: {
   slot: ExportSlot;
@@ -64,11 +46,19 @@ export function ExportDialog({
   onChange: (patch: Partial<{ format: ExportFormat; fileName: string; nameBy: string[] }>) => void;
   onStart: () => void;
   onAgain: () => void;
+  onRetry: () => void;
+  /** While the file is being made, Esc asks before leaving instead of closing. */
+  onAskLeave: (on: boolean) => void;
+  onLeave: () => void;
   onClose: () => void;
 }) {
   const open = slot.status !== "closed";
+  const dismiss = () => {
+    if (slot.status === "making") onAskLeave(!slot.askLeave);
+    else onClose();
+  };
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && dismiss()}>
       <DialogContent
         aria-describedby={undefined}
         className={slot.status === "pick" ? "max-w-[640px]" : undefined}
@@ -80,8 +70,8 @@ export function ExportDialog({
             checked.focus();
           }
         }}
+        // While it is being made a stray click outside does nothing; Esc asks whether to leave (PrevLeave board).
         onInteractOutside={(e) => slot.status === "making" && e.preventDefault()}
-        onEscapeKeyDown={(e) => slot.status === "making" && e.preventDefault()}
       >
         {slot.status === "pick" && (
           <PickFormat
@@ -94,12 +84,33 @@ export function ExportDialog({
             onClose={onClose}
           />
         )}
-        {slot.status === "making" && (
+        {slot.status === "making" && slot.askLeave && (
+          <>
+            <span aria-hidden className="inline-flex size-10 items-center justify-center rounded-full bg-[#FDF0D8] text-[#b26a00]">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 7v6M12 16.5v.5" />
+              </svg>
+            </span>
+            <div className="flex flex-col gap-2">
+              <DialogTitle>Leave this page?</DialogTitle>
+              <DialogDescription>Your work will be saved as a draft.</DialogDescription>
+            </div>
+            <DialogFooter>
+              <Button variant="primary" onClick={onLeave}>
+                Leave
+              </Button>
+              <Button variant="secondary" onClick={() => onAskLeave(false)}>
+                Cancel
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+        {slot.status === "making" && !slot.askLeave && (
           <>
             <DialogTitle>
               {slot.format === "print" ? "Getting your documents ready to print" : `Making your ${NOUN[slot.format]}`}
             </DialogTitle>
-            <Progress value={slot.progress} aria-label="Progress" />
+            <Progress value={slot.progress} aria-label="Progress" className="max-w-[420px]" />
             <DialogDescription className="text-[13px] leading-[18px] text-text-muted">
               This takes a few seconds.
             </DialogDescription>
@@ -124,20 +135,41 @@ export function ExportDialog({
             </DialogFooter>
           </>
         )}
+        {slot.status === "failed" && (
+          <>
+            <span aria-hidden className="inline-flex size-10 items-center justify-center rounded-full bg-[#fde6e6] text-issue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 7v6M12 16.5v.5" />
+              </svg>
+            </span>
+            <div className="flex flex-col gap-2">
+              <DialogTitle>We couldn&apos;t finish your documents</DialogTitle>
+              <DialogDescription>Nothing was saved. Try again.</DialogDescription>
+            </div>
+            <DialogFooter>
+              <Button variant="primary" onClick={onRetry}>
+                Try again
+              </Button>
+              <Button variant="secondary" onClick={onClose}>
+                Back to review
+              </Button>
+            </DialogFooter>
+          </>
+        )}
         {slot.status === "done" && (
           <>
             <span aria-hidden className="inline-flex size-10 items-center justify-center rounded-full bg-leaf text-white">
-              <Check size={22} strokeWidth={3} />
+              <DoneMark />
             </span>
             <div className="flex flex-col gap-2">
-              <DialogTitle>Your {NOUN[slot.format]} is downloaded</DialogTitle>
+              <DialogTitle>{`Your ${NOUN[slot.format]} ${PLURAL[slot.format] ? "are" : "is"} downloaded`}</DialogTitle>
               <DialogDescription>
                 <strong className="font-semibold text-navy">{slot.fileName}</strong> is in your downloads.
               </DialogDescription>
             </div>
             <DialogFooter>
               <Button variant="primary" onClick={onAgain}>
-                <Download size={16} strokeWidth={2} aria-hidden />
+                <DownloadMark />
                 Download again
               </Button>
               <Button variant="secondary" onClick={onClose}>
@@ -207,18 +239,18 @@ function PickFormat({
       >
         {FORMATS.map((f) => {
           const on = slot.format === f.id;
-          const Icon = f.icon;
           return (
             <RadioGroupPrimitive.Item
               key={f.id}
               value={f.id}
               className={cn(
                 "flex cursor-pointer flex-col items-stretch gap-1 rounded-lg border-none p-3.5 text-left",
-                on ? "bg-cobalt-subtle shadow-[inset_0_0_0_1.5px_var(--cobalt)]" : "bg-white shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-cloud"
+                on ? "bg-cobalt-subtle" : "bg-white hover:bg-cloud"
               )}
+              style={{ boxShadow: on ? "inset 0 0 0 1.5px var(--cobalt)" : "inset 0 0 0 1px var(--border-strong)" }}
             >
               <span className={cn("mb-2.5 flex items-center justify-between", on ? "text-cobalt-deep" : "text-text-2")}>
-                <Icon size={20} strokeWidth={2} aria-hidden />
+                {f.icon}
                 {on ? (
                   <span aria-hidden className="inline-flex size-5 items-center justify-center rounded-full bg-cobalt text-white">
                     <Check size={12} strokeWidth={3} />

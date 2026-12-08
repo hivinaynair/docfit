@@ -15,7 +15,7 @@ const RawMatch = z.object({
   place_id: z.string(),
   type: z.enum(["column", "join", "constant", "none"]),
   columns: z.array(z.string()).describe("column: exactly one header; join: 2+ headers in order; otherwise []"),
-  separator: z.enum(["space", "comma"]).nullable().describe("join only: 'space' (First + Last name) or 'comma'; else null"),
+  separator: z.enum(["space", "comma", "none"]).nullable().describe("join only: 'space' (First + Last name), 'comma', or 'none' (written together, e.g. a prefix + number); else null"),
   text: z.string().nullable().describe("constant only; else null"),
   confidence: z.enum(["high", "low"]),
 });
@@ -24,7 +24,7 @@ export const MatchSchema = z.object({ matches: z.array(RawMatch) });
 export const MATCH_INSTRUCTIONS = `You connect the places of a school document template to the columns of a student spreadsheet.
 For each place choose its source:
 - "column": one spreadsheet column (copy the header text exactly).
-- "join": several columns combined in order with a separator, "space" or "comma" (e.g. First Name + Last Name -> "Asha Rao"). Use only when the place clearly needs more than one column.
+- "join": several columns combined in order with a separator, "space", "comma" or "none" (e.g. First Name + Last Name -> "Asha Rao" with "space"; Div + Roll No -> "B12" with "none"). Use only when the place clearly needs more than one column.
 - "constant": the same text on every copy, only when no column fits (places of kind "constant", e.g. date of issue); give the text, or "" if unknown. A column that fits always wins over a constant, whatever the place's kind.
 - "none": no column fits.
 Use the sample values to check formats (e.g. which column really holds the date of birth). Set confidence "low" when unsure or when several columns could fit.

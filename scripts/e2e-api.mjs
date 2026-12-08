@@ -73,7 +73,8 @@ const tplId = await upload(A, pid, "template", TPL);
 const tpl = await call(A, `/api/projects/${pid}/template`, { method: "POST", json: { fileId: tplId } });
 ok(tpl.status === 200 && tpl.data.kind === "ok", `read template: ${tpl.data?.template?.places?.length} places`);
 
-const bad = await call(A, `/api/projects/${pid}/uploads`, { method: "POST", json: { kind: "template", name: "x.pdf", size: 10 } });
+// Templates may be .docx, .doc or .pdf; anything else is refused.
+const bad = await call(A, `/api/projects/${pid}/uploads`, { method: "POST", json: { kind: "template", name: "x.txt", size: 10 } });
 ok(bad.status === 415, `wrong template type refused (${bad.status})`);
 const big = await call(A, `/api/projects/${pid}/uploads`, { method: "POST", json: { kind: "spreadsheet", name: "x.xlsx", size: 500 * 1024 * 1024 } });
 ok(big.status === 413, `too large refused (${big.status})`);
@@ -84,7 +85,11 @@ const saved = await call(A, `/api/projects/${pid}/match`, { method: "PUT", json:
 ok(saved.status === 200 || saved.status === 204, `save matches (${saved.status})`);
 
 const prep = await call(A, `/api/projects/${pid}/prepare`, { method: "POST" });
-ok(prep.status < 300, `start prepare (${prep.status})`);
+ok(prep.status < 300 && !!prep.data?.job, `start prepare (${prep.status})`);
+if (!prep.data?.job) {
+  console.log(`\n${failures} FAILED (prepare didn't start: ${JSON.stringify(prep.data)})`);
+  process.exit(1);
+}
 const pj = await waitJob(A, prep.data.job, "prepare");
 ok(pj.status === "done" && pj.progress === rows, `prepare done for all ${rows} students`);
 
@@ -129,7 +134,8 @@ const columns = sheet.data.result.spreadsheet.columns;
 const nameBy = columns.slice(0, 2).map((c) => c.id);
 for (const format of ["pdf", "word", "zip", "print"]) {
   const e = await call(A, `/api/projects/${pid}/export`, { method: "POST", json: { format, fileName: "Class 10 hall tickets", nameBy } });
-  ok(e.status < 300, `export ${format}: started (${e.status})`);
+  ok(e.status < 300 && !!e.data?.job, `export ${format}: started (${e.status})`);
+  if (!e.data?.job) continue;
   const j = await waitJob(A, e.data.job, `export ${format}`);
   const f = await download(A, j.downloadUrl + (format === "print" ? "?inline=1" : ""));
   if (format === "pdf" || format === "print") {
@@ -150,7 +156,7 @@ for (const format of ["pdf", "word", "zip", "print"]) {
 }
 
 // Ownership: user B can't see or touch A's project.
-const exportJob = globalThis.exportJob;
+const exportJob = globalThis.exportJob ?? { id: "00000000-0000-4000-8000-000000000000" }; // (pdf export failed above)
 const checks = [
   ["GET", `/api/projects/${pid}`],
   ["PATCH", `/api/projects/${pid}`, { name: "hacked" }],

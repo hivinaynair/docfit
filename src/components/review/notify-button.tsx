@@ -118,7 +118,7 @@ export function NotifyButton() {
       disabled={state === "busy" || state === "checking"}
       onClick={turnOn}
     >
-      <Bell size={16} strokeWidth={2} aria-hidden />
+      <Bell size={16} strokeWidth={1.8} aria-hidden />
       Notify me when it&apos;s ready
     </Button>
   );

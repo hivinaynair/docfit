@@ -1,5 +1,5 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { getRun, start } from "workflow/api";
+import { and, count, desc, eq } from "drizzle-orm";
+import { start } from "workflow/api";
 import type { ExportRequestBody, JobInfo } from "@/lib/project/api-types";
 import { exportDocumentsWorkflow, prepareDocumentsWorkflow, refillDocumentsWorkflow } from "@/workflows/documents";
 import { getDb } from "../db";
@@ -7,70 +7,92 @@ import { documents, jobs, reviewStates, type JobType } from "../db/schema";
 import { safeFileName } from "../export-files";
 import { HttpError, type Project } from "../http";
 import type { SessionUser } from "../session";
-import { canExport } from "../usage";
-import { loadInputs } from "./inputs";
+import { config } from "../config";
+import { reserveExport } from "../usage";
+import { ACTIVE, lockProject, stopJobs, type Tx } from "./job-state";
+import { cancelRuns } from "./runs";
+import { loadInputs, refreshStaleTemplate } from "./inputs";
 import { jobInfo, loadMatches } from "./state";
 
+type NewJob = { type: JobType; input: Record<string, unknown>; total: number };
+
+/**
+ * Creates the job row under the project lock (after `prepare` ran in the same
+ * transaction: checks, stopping other jobs), then starts its workflow.
+ */
 async function launch(
   project: Project,
   user: SessionUser,
-  type: JobType,
-  input: Record<string, unknown>,
-  total: number
+  spec: { type: JobType },
+  prepare: (tx: Tx) => Promise<{ job: NewJob; stoppedRuns?: string[] }>
 ): Promise<JobInfo> {
+  // Templates analysed with older detector rules are read again first.
+  if ((await refreshStaleTemplate(project, user)) === "reset") {
+    const message = "Your template was read again with improved detection, so its places changed. Match your columns again.";
+    throw spec.type === "prepare" ? new HttpError(409, "no_matches", message) : new HttpError(409, "not_prepared", message);
+  }
   const db = getDb();
-  const [job] = await db.insert(jobs).values({ projectId: project.id, userId: user.id, type, input, total }).returning();
+  const { job, stoppedRuns } = await db.transaction(async (tx) => {
+    await lockProject(tx, project.id);
+    const { job: spec, stoppedRuns } = await prepare(tx);
+    const [row] = await tx.insert(jobs).values({ projectId: project.id, userId: user.id, ...spec }).returning();
+    return { job: row, stoppedRuns };
+  });
+  if (stoppedRuns?.length) await cancelRuns(stoppedRuns);
   try {
-    const wf = type === "prepare" ? prepareDocumentsWorkflow : type === "refill" ? refillDocumentsWorkflow : exportDocumentsWorkflow;
+    const wf = job.type === "prepare" ? prepareDocumentsWorkflow : job.type === "refill" ? refillDocumentsWorkflow : exportDocumentsWorkflow;
     const run = await start(wf, [job.id]);
-    await db.update(jobs).set({ runId: run.runId }).where(eq(jobs.id, job.id));
+    const [now] = await db.update(jobs).set({ runId: run.runId }).where(eq(jobs.id, job.id)).returning({ status: jobs.status });
+    // Stopped before its run id was known: stop the run too.
+    if (!now || !(ACTIVE as readonly string[]).includes(now.status)) await cancelRuns([run.runId]);
   } catch (e) {
-    await db.update(jobs).set({ status: "failed", error: "Could not start the job" }).where(eq(jobs.id, job.id));
+    await db.transaction((tx) => stopJobs(tx, { jobId: job.id }, "failed", "Could not start the job"));
     throw e;
   }
   return jobInfo(job);
 }
 
-async function cancelActive(projectId: string, types: JobType[]) {
-  const db = getDb();
-  const active = await db
-    .update(jobs)
-    .set({ status: "cancelled" })
-    .where(and(eq(jobs.projectId, projectId), inArray(jobs.type, types), inArray(jobs.status, ["queued", "running"])))
-    .returning({ runId: jobs.runId });
-  for (const j of active) if (j.runId) await getRun(j.runId).cancel().catch(() => {});
+async function requirePrepared(tx: Tx, projectId: string) {
+  const [state] = await tx.select({ preparedAt: reviewStates.preparedAt }).from(reviewStates).where(eq(reviewStates.projectId, projectId));
+  if (!state?.preparedAt) throw new HttpError(409, "not_prepared", "Your documents aren't ready yet.");
 }
 
 export async function startPrepare(project: Project, user: SessionUser): Promise<JobInfo> {
   const { spreadsheet } = await loadInputs(project);
   const matches = await loadMatches(project.id);
   if (!matches) throw new HttpError(409, "no_matches", "Match your columns first.");
-  await cancelActive(project.id, ["prepare", "refill"]);
-  return launch(project, user, "prepare", {}, spreadsheet.rows.length);
+  return launch(project, user, { type: "prepare" }, async (tx) => {
+    // A new prepare replaces every document, so nothing else may keep running on them.
+    const stoppedRuns = await stopJobs(tx, { projectId: project.id });
+    // From now on edits and exports wait for this prepare.
+    await tx.update(reviewStates).set({ preparedAt: null }).where(eq(reviewStates.projectId, project.id));
+    return { job: { type: "prepare", input: {}, total: spreadsheet.rows.length }, stoppedRuns };
+  });
 }
 
 export async function startRefill(project: Project, user: SessionUser): Promise<JobInfo> {
-  return launch(project, user, "refill", {}, 0);
+  return launch(project, user, { type: "refill" }, async (tx) => {
+    await requirePrepared(tx, project.id);
+    return { job: { type: "refill", input: {}, total: 0 } };
+  });
 }
 
-export async function startExport(project: Project, user: SessionUser, body: ExportRequestBody): Promise<JobInfo> {
-  if (!["pdf", "word", "zip", "print"].includes(body?.format)) throw new HttpError(400, "bad_format");
-  const db = getDb();
-  const [state] = await db.select().from(reviewStates).where(eq(reviewStates.projectId, project.id));
-  if (!state?.preparedAt) throw new HttpError(409, "not_prepared", "Your documents aren't ready yet.");
-  const quota = await canExport(user.id);
-  if (!quota.allowed) {
-    throw new HttpError(402, "export_limit", `You've used all ${quota.limit} free exports this month.`, { limit: quota.limit });
-  }
-  const docs = await db.select({ id: documents.id }).from(documents).where(eq(documents.projectId, project.id));
+export async function startExport(project: Project, user: SessionUser, body: Partial<ExportRequestBody>): Promise<JobInfo> {
+  const format = body.format;
+  if (!format || !["pdf", "word", "zip", "print"].includes(format)) throw new HttpError(400, "bad_format");
   const nameBy = Array.isArray(body.nameBy) ? body.nameBy.filter((x) => typeof x === "string").slice(0, 5) : [];
-  return launch(
-    project,
-    user,
-    "export",
-    { format: body.format, fileName: safeFileName(String(body.fileName ?? project.name), project.name), nameBy },
-    docs.length
-  );
+  const fileName = safeFileName(String(body.fileName ?? project.name), project.name);
+  return launch(project, user, { type: "export" }, async (tx) => {
+    await requirePrepared(tx, project.id);
+    // Taken now, given back if the export fails or is cancelled.
+    const quotaPeriod = await reserveExport(tx, user.id);
+    if (!quotaPeriod) {
+      const limit = config.freeExportsPerMonth;
+      throw new HttpError(402, "export_limit", `You've used all ${limit} free exports this month.`, { limit });
+    }
+    const [{ n }] = await tx.select({ n: count() }).from(documents).where(eq(documents.projectId, project.id));
+    return { job: { type: "export", input: { format, fileName, nameBy, quotaPeriod }, total: n } };
+  });
 }
 
 export async function getJob(user: SessionUser, jobId: string) {
@@ -81,10 +103,8 @@ export async function getJob(user: SessionUser, jobId: string) {
 
 export async function cancelJob(user: SessionUser, jobId: string) {
   const job = await getJob(user, jobId);
-  if (job.status === "queued" || job.status === "running") {
-    await getDb().update(jobs).set({ status: "cancelled" }).where(eq(jobs.id, job.id));
-    if (job.runId) await getRun(job.runId).cancel().catch(() => {});
-  }
+  const runs = await getDb().transaction((tx) => stopJobs(tx, { jobId: job.id }));
+  await cancelRuns(runs);
 }
 
 export async function latestJob(projectId: string, type: JobType) {

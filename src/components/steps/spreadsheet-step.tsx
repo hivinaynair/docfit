@@ -2,7 +2,6 @@
 
 import { useRef } from "react";
 import { useRouter } from "next/navigation";
-import { FlaskConical, ShieldCheck } from "lucide-react";
 import { AppFooter } from "@/components/shell/app-footer";
 import { AppFrame, PageScroll } from "@/components/shell/app-frame";
 import { AppHeader } from "@/components/shell/app-header";
@@ -15,7 +14,7 @@ import { FileCard } from "@/components/upload/file-card";
 import { HiddenFileInput } from "@/components/upload/file-input";
 import { FileProblem } from "@/components/upload/file-problem";
 import { HeaderRowDialog } from "@/components/upload/header-row-dialog";
-import { SpreadsheetIllustration } from "@/components/upload/illustrations";
+import { FlaskIcon, ShieldIcon, SpreadsheetIllustration } from "@/components/upload/illustrations";
 import { PickSheet } from "@/components/upload/pick-sheet";
 import { FoundItem, ReadingCard } from "@/components/upload/reading-card";
 import { useActions, useProject, useProjectNav } from "@/lib/project/context";
@@ -25,11 +24,12 @@ import type { Spreadsheet } from "@/lib/project/types";
 
 const READING_STAGES = ["File opened", "Reading rows", "Finding columns", "Checking for empty rows"];
 
-export function UploadHead({ title, lead }: { title: string; lead: React.ReactNode }) {
+/** Step title; the problem boards show the title alone, with no line under it. */
+export function UploadHead({ title, lead }: { title: string; lead?: React.ReactNode }) {
   return (
     <div className="df-head">
       <h1>{title}</h1>
-      <p>{lead}</p>
+      {lead != null && <p>{lead}</p>}
     </div>
   );
 }
@@ -63,7 +63,7 @@ export function SpreadsheetStep() {
           />
           <div className="flex items-center gap-3.5 rounded-[14px] border border-border bg-white px-4 py-3">
             <span className="df-ok df-ok--sq">
-              <FlaskConical size={18} strokeWidth={1.7} aria-hidden />
+              <FlaskIcon />
             </span>
             <span className="flex flex-1 flex-col">
               <strong className="text-[15px] leading-[22px] font-semibold text-navy">No file handy?</strong>
@@ -126,12 +126,12 @@ export function SpreadsheetStep() {
     case "problem":
       body = (
         <>
-          <UploadHead title={TITLE} lead={LEAD} />
+          <UploadHead title={TITLE} />
           <FileProblem
             copy={spreadsheetProblemCopy(slot.problem, slot.file)}
             onDropFile={a.uploadSpreadsheet}
             onPrimary={() => {
-              if (slot.problem === "readFailed") a.uploadSpreadsheet(slot.file);
+              if (slot.problem === "readFailed" || slot.problem === "serverFailed") a.uploadSpreadsheet(slot.file);
               else if (slot.problem === "looksLikeTemplate") a.keepAsTemplate();
               else choose();
             }}
@@ -150,11 +150,12 @@ export function SpreadsheetStep() {
       <PageScroll>
         <main className="df-wrap">{body}</main>
       </PageScroll>
+      {/* No footer while reading or on a problem: there is nothing to continue with or go back to. */}
       {slot.status === "pickSheet" ? (
         <AppFooter primaryEnabled={!!slot.selectedId} onPrimary={a.useSelectedSheet} />
-      ) : (
+      ) : slot.status === "empty" || slot.status === "ready" ? (
         <AppFooter primaryEnabled={slot.status === "ready"} onPrimary={() => nav.goTo("template")} />
-      )}
+      ) : null}
       <HiddenFileInput ref={fileInput} accept={SPREADSHEET_ACCEPT} onFile={a.uploadSpreadsheet} label="Choose a spreadsheet" />
       <ProjectToast />
 
@@ -194,7 +195,7 @@ export function SpreadsheetStep() {
 export function PrivacyLine({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-center gap-2 text-[13px] leading-[18px] text-text-2">
-      <ShieldCheck size={14} strokeWidth={1.8} className="text-leaf" aria-hidden />
+      <ShieldIcon className="text-leaf" />
       {children}
     </div>
   );
@@ -202,6 +203,8 @@ export function PrivacyLine({ children }: { children: React.ReactNode }) {
 
 function SpreadsheetFound({ sheet, onChangeHeader }: { sheet: Spreadsheet; onChangeHeader: () => void }) {
   const empty = sheet.emptyRowNumbers;
+  const hidden = (sheet.skippedRows ?? []).filter((r) => r.reason === "hidden").map((r) => r.row);
+  const totals = (sheet.skippedRows ?? []).filter((r) => r.reason === "total").map((r) => r.row);
   return (
     <div className="df-card flex flex-col gap-4 p-6">
       <ul className="df-checklist">
@@ -219,27 +222,59 @@ function SpreadsheetFound({ sheet, onChangeHeader }: { sheet: Spreadsheet; onCha
         </FoundItem>
       </ul>
       {empty.length > 0 && (
-        <div className="df-warnbar">
-          <span className="df-warnbar__dot" aria-hidden>
-            !
-          </span>
-          <span className="flex-1">
-            <b>{empty.length}</b> empty {empty.length === 1 ? "row" : "rows"}, we&apos;ll skip {empty.length === 1 ? "it" : "them"}
-          </span>
-          <Popover>
-            <PopoverTrigger asChild>
-              <TextButton>View rows</TextButton>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-[260px] gap-2.5 p-4">
-              <strong className="text-[14px] font-bold">Empty rows</strong>
-              <span className="text-[14px] text-text-2">
-                {empty.length === 1 ? "Row" : "Rows"} {empty.join(" and ")} {empty.length === 1 ? "has" : "have"} nothing in
-                {empty.length === 1 ? " it" : " them"}, so no documents will be made for {empty.length === 1 ? "it" : "them"}.
-              </span>
-            </PopoverContent>
-          </Popover>
-        </div>
+        <SkippedBar
+          label={<><b>{empty.length}</b> empty {one(empty) ? "row" : "rows"}, we&apos;ll skip {one(empty) ? "it" : "them"}</>}
+          title="Empty rows"
+        >
+          {rowList(empty)} {one(empty) ? "has" : "have"} nothing in {one(empty) ? "it" : "them"}, so no documents will be made
+          for {one(empty) ? "it" : "them"}.
+        </SkippedBar>
       )}
+      {hidden.length > 0 && (
+        <SkippedBar
+          label={<><b>{hidden.length}</b> hidden {one(hidden) ? "row" : "rows"}, we&apos;ll skip {one(hidden) ? "it" : "them"}</>}
+          title="Hidden rows"
+        >
+          {rowList(hidden)} {one(hidden) ? "is" : "are"} hidden in your spreadsheet, so no documents will be made for{" "}
+          {one(hidden) ? "it" : "them"}. To include {one(hidden) ? "it" : "them"}, unhide {one(hidden) ? "it" : "them"} and
+          add the file again.
+        </SkippedBar>
+      )}
+      {totals.length > 0 && (
+        <SkippedBar
+          label={<><b>{totals.length}</b> {one(totals) ? "row isn't a student" : "rows aren't students"}, we&apos;ll skip {one(totals) ? "it" : "them"}</>}
+          title="Rows under your list"
+        >
+          {rowList(totals)} {one(totals) ? "looks like a total or signature line" : "look like total or signature lines"}, so no
+          documents will be made for {one(totals) ? "it" : "them"}.
+        </SkippedBar>
+      )}
+    </div>
+  );
+}
+
+const one = (rows: number[]) => rows.length === 1;
+const LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
+/** "Row 4" / "Rows 4, 9 and 12" */
+const rowList = (rows: number[]) => `${one(rows) ? "Row" : "Rows"} ${LIST.format(rows.map(String))}`;
+
+/** Amber bar for rows we leave out, with the row numbers behind "View rows". */
+function SkippedBar({ label, title, children }: { label: React.ReactNode; title: string; children: React.ReactNode }) {
+  return (
+    <div className="df-warnbar">
+      <span className="df-warnbar__dot" aria-hidden>
+        !
+      </span>
+      <span className="flex-1">{label}</span>
+      <Popover>
+        <PopoverTrigger asChild>
+          <TextButton>View rows</TextButton>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-[260px] gap-2.5 p-4">
+          <strong className="text-[14px] font-bold">{title}</strong>
+          <span className="text-[14px] text-text-2">{children}</span>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

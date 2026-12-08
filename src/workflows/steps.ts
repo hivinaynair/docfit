@@ -3,6 +3,7 @@
  * storage by id/key and writes its results back; only ids, keys and small
  * numbers travel between steps, never file bytes.
  */
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { FatalError } from "workflow";
 import { docStyles } from "@/lib/project/derive";
@@ -15,7 +16,7 @@ import { keys } from "@/lib/server/projects/keys";
 import { renderDocxBatch } from "@/lib/server/render";
 import { notifyReady } from "@/lib/server/push";
 import { getStorage } from "@/lib/server/storage";
-import { countExport } from "@/lib/server/usage";
+import { lockProject, markDone, markRunning, stopJobs } from "@/lib/server/projects/job-state";
 import { buildExportFile } from "@/lib/server/export-files";
 
 async function loadJob(jobId: string) {
@@ -40,28 +41,32 @@ export async function planPrepare(jobId: string): Promise<{ ids: string[]; batch
   const db = getDb();
   const job = await loadJob(jobId);
   if (stopped(job.status)) return { ids: [], batchSize: 1 };
-  const [sheet] = await db.select().from(spreadsheets).where(eq(spreadsheets.projectId, job.projectId));
-  const list = await db.select().from(matches).where(eq(matches.projectId, job.projectId)).orderBy(asc(matches.position));
-  if (!sheet?.data) throw new FatalError("Spreadsheet is gone");
-  const data = sheet.data;
-  const m = list.map((r) => ({ placeId: r.placeId, source: r.source, unsure: r.unsure }));
-  const old = await db.select({ docx: documents.docxKey, pdf: documents.pdfKey }).from(documents).where(eq(documents.projectId, job.projectId));
-  const ids = await db.transaction(async (tx) => {
+  // Under the project lock, so a reset or a newer prepare either stopped this
+  // job already (nothing is written) or runs after it (and removes what it wrote).
+  const plan = await db.transaction(async (tx) => {
+    await lockProject(tx, job.projectId);
+    const [sheet] = await tx.select().from(spreadsheets).where(eq(spreadsheets.projectId, job.projectId));
+    if (!sheet?.data) throw new FatalError("Spreadsheet is gone");
+    const data = sheet.data;
+    if (!(await markRunning(tx, jobId, { total: data.rows.length }))) return null;
+    const list = await tx.select().from(matches).where(eq(matches.projectId, job.projectId)).orderBy(asc(matches.position));
+    const m = list.map((r) => ({ placeId: r.placeId, source: r.source, unsure: r.unsure }));
+    const old = await tx.select({ docx: documents.docxKey, pdf: documents.pdfKey }).from(documents).where(eq(documents.projectId, job.projectId));
     await tx.delete(documents).where(eq(documents.projectId, job.projectId));
     await tx.delete(chatMessages).where(eq(chatMessages.projectId, job.projectId));
     const state = { globalStyles: {}, labels: {}, dismissed: [], preparedAt: null };
     await tx.insert(reviewStates).values({ projectId: job.projectId, ...state }).onConflictDoUpdate({ target: reviewStates.projectId, set: state });
-    if (!data.rows.length) return [];
+    if (!data.rows.length) return { ids: [], old };
     const rows = await tx
       .insert(documents)
       .values(data.rows.map((row, rowIndex) => ({ projectId: job.projectId, rowIndex, values: engine.valuesForRow(row, m, data), styles: {} })))
       .returning({ id: documents.id, rowIndex: documents.rowIndex });
-    await tx.update(jobs).set({ status: "running", total: rows.length, progress: 0 }).where(eq(jobs.id, jobId));
-    return rows.sort((a, b) => a.rowIndex - b.rowIndex).map((r) => r.id);
+    return { ids: rows.sort((a, b) => a.rowIndex - b.rowIndex).map((r) => r.id), old };
   });
-  const stale = old.flatMap((d) => [d.docx, d.pdf]).filter((k): k is string => !!k);
+  if (!plan) return { ids: [], batchSize: 1 };
+  const stale = plan.old.flatMap((d) => [d.docx, d.pdf]).filter((k): k is string => !!k);
   if (stale.length) await getStorage().delete(stale).catch(() => {});
-  return { ids, batchSize: Math.max(1, config.renderBatchSize) };
+  return { ids: plan.ids, batchSize: Math.max(1, config.renderBatchSize) };
 }
 
 /** Fill and render a batch of documents (one renderer call for the batch). */
@@ -83,6 +88,13 @@ export async function fillBatch(jobId: string, docIds: string[]): Promise<number
         values: d.values,
         styles: docStyles(globalStyles, { id: d.id, rowIndex: d.rowIndex, values: d.values, styles: d.styles, pageCount: d.pageCount }),
         labels,
+      }).catch((e: unknown) => {
+        // A stored analysis the filler no longer trusts won't get better by retrying.
+        const message = e instanceof Error ? e.message : String(e);
+        if (/analysis is out of date|does not match its analysis/.test(message)) {
+          throw new FatalError("The template's saved reading is out of date. Try again; if it keeps failing, add the template again.");
+        }
+        throw e;
       })
     )
   );
@@ -91,18 +103,23 @@ export async function fillBatch(jobId: string, docIds: string[]): Promise<number
   await Promise.all(
     docs.map(async (d, i) => {
       const v = d.contentVersion;
-      const docxKey = keys.docx(job.userId, job.projectId, d.id, v);
-      const pdfKey = keys.pdf(job.userId, job.projectId, d.id, v);
+      // Keys unique to this render: jobs rendering the same document at once never share files.
+      const render = `${v}-${randomUUID().slice(0, 8)}`;
+      const docxKey = keys.docx(job.userId, job.projectId, d.id, render);
+      const pdfKey = keys.pdf(job.userId, job.projectId, d.id, render);
       await storage.put(docxKey, filled[i], "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
       await storage.put(pdfKey, pdfs[i].pdf, "application/pdf");
-      // Only record this render if nobody changed the document meanwhile.
-      const updated = await db
-        .update(documents)
-        .set({ docxKey, pdfKey, pageCount: pdfs[i].pageCount, renderedVersion: v })
-        .where(and(eq(documents.id, d.id), eq(documents.contentVersion, v)))
-        .returning({ id: documents.id });
-      const old = [d.docxKey, d.pdfKey].filter((k): k is string => !!k && k !== docxKey && k !== pdfKey);
-      if (!updated.length) old.push(docxKey, pdfKey);
+      // Record this render only if nobody changed the document meanwhile and the job
+      // is still active; the files it replaces are read under the row lock.
+      const res = await db.execute<{ docx: string | null; pdf: string | null }>(sql`
+        update ${documents} as d
+        set docx_key = ${docxKey}, pdf_key = ${pdfKey}, page_count = ${pdfs[i].pageCount}, rendered_version = ${v}, updated_at = now()
+        from (select id, docx_key, pdf_key from ${documents} where id = ${d.id} for update) as o
+        where d.id = o.id and d.content_version = ${v}
+          and exists (select 1 from ${jobs} where id = ${jobId} and status in ('queued', 'running'))
+        returning o.docx_key as docx, o.pdf_key as pdf`);
+      const prev = res.rows[0];
+      const old = prev ? [prev.docx, prev.pdf].filter((k): k is string => !!k && k !== docxKey && k !== pdfKey) : [docxKey, pdfKey];
       if (old.length) await storage.delete(old).catch(() => {});
     })
   );
@@ -149,10 +166,13 @@ export async function finishPrepare(jobId: string): Promise<void> {
   const job = await loadJob(jobId);
   if (stopped(job.status)) return;
   await refreshIssues(job.projectId);
-  const db = getDb();
-  await db.update(reviewStates).set({ preparedAt: new Date() }).where(eq(reviewStates.projectId, job.projectId));
-  await db.update(jobs).set({ status: "done", progress: job.total }).where(eq(jobs.id, jobId));
-  await notifyReady(job.projectId, job.total);
+  const done = await getDb().transaction(async (tx) => {
+    await lockProject(tx, job.projectId);
+    const done = await markDone(tx, jobId, { progress: job.total });
+    if (done) await tx.update(reviewStates).set({ preparedAt: new Date() }).where(eq(reviewStates.projectId, job.projectId));
+    return done;
+  });
+  if (done) await notifyReady(job.projectId, job.total);
 }
 
 /** Refill: documents whose stored render is older than their content. */
@@ -168,7 +188,8 @@ export async function planRefill(jobId: string): Promise<{ ids: string[]; batchS
     .where(and(eq(documents.projectId, job.projectId), lt(documents.renderedVersion, documents.contentVersion)))
     .orderBy(asc(documents.rowIndex));
   const ids = stale.map((d) => d.id).filter((id) => !wanted || wanted.includes(id) || job.type === "export");
-  await db.update(jobs).set({ status: "running", total: job.type === "export" ? job.total : ids.length, progress: 0 }).where(eq(jobs.id, jobId));
+  const running = await db.transaction((tx) => markRunning(tx, jobId, { total: job.type === "export" ? job.total : ids.length }));
+  if (!running) return { ids: [], batchSize: 1 };
   return { ids, batchSize: Math.max(1, config.renderBatchSize) };
 }
 
@@ -177,7 +198,7 @@ export async function finishRefill(jobId: string): Promise<void> {
   const job = await loadJob(jobId);
   if (stopped(job.status)) return;
   await refreshIssues(job.projectId);
-  await getDb().update(jobs).set({ status: "done", progress: job.total }).where(eq(jobs.id, jobId));
+  await getDb().transaction((tx) => markDone(tx, jobId, { progress: job.total }));
 }
 
 /** Export: merge / combine / zip the stored documents, store the file. */
@@ -201,18 +222,21 @@ export async function buildExport(jobId: string): Promise<void> {
     },
   });
   const key = keys.export(job.userId, job.projectId, jobId, out.fileName);
-  await getStorage().put(key, out.bytes, out.contentType);
-  await db
-    .update(jobs)
-    .set({ status: "done", progress: job.total, result: { key, fileName: out.fileName, contentType: out.contentType, format: input.format } })
-    .where(eq(jobs.id, jobId));
-  await countExport(job.userId, docs.length);
+  const storage = getStorage();
+  await storage.put(key, out.bytes, out.contentType);
+  const done = await db.transaction((tx) =>
+    markDone(tx, jobId, {
+      progress: job.total,
+      result: { key, fileName: out.fileName, contentType: out.contentType, format: input.format },
+      documents: docs.length,
+    })
+  );
+  // Cancelled, or its project deleted, while it was being built: keep nothing.
+  if (!done) await storage.delete([key]).catch(() => {});
 }
 
 export async function markFailed(jobId: string, message: string): Promise<void> {
   "use step";
-  await getDb()
-    .update(jobs)
-    .set({ status: "failed", error: message.slice(0, 500) })
-    .where(and(eq(jobs.id, jobId), inArray(jobs.status, ["queued", "running"])));
+  // Only an active job; a failed export gets its allowance back.
+  await getDb().transaction((tx) => stopJobs(tx, { jobId }, "failed", message));
 }

@@ -1,8 +1,9 @@
-import { Check, FileText } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { formatSize } from "@/lib/project/files";
 import type { FileMeta } from "@/lib/project/types";
+import { FileIcon } from "./illustrations";
 
 /** "Reading your spreadsheet/template" card with checklist (Reading board). */
 export function ReadingCard({
@@ -22,7 +23,7 @@ export function ReadingCard({
     <div className="df-card flex flex-col gap-5 p-6">
       <div className="flex items-center gap-3.5">
         <span className="df-filetile">
-          <FileText size={20} strokeWidth={1.7} aria-hidden />
+          <FileIcon />
         </span>
         <div className="flex flex-1 flex-col gap-0.5">
           <strong className="text-[16px] leading-6 font-semibold text-navy">{file.name}</strong>
@@ -51,7 +52,7 @@ export function ChecklistProgress({ items, current }: { items: string[]; current
           ) : i === current ? (
             <span className="inline-flex size-6 items-center justify-center">
               <svg className="df-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-                <path d="M12 3a9 9 0 0 1 9 9" stroke="#14213d" strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M12 3a9 9 0 0 1 9 9" stroke="#14213d" strokeWidth="2.4" strokeLinecap="round" />
               </svg>
             </span>
           ) : (

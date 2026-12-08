@@ -6,6 +6,7 @@
  * and the retention cron cleans up our rows and storage objects instead.
  */
 
+import { sql } from "drizzle-orm";
 import { newProjectCode } from "../projects/code";
 import {
   boolean,
@@ -208,7 +209,13 @@ export const jobs = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("jobs_project_idx").on(t.projectId, t.createdAt)]
+  (t) => [
+    index("jobs_project_idx").on(t.projectId, t.createdAt),
+    /** At most one prepare per project runs at a time (starts also take a per-project lock). */
+    uniqueIndex("jobs_one_active_prepare_idx")
+      .on(t.projectId)
+      .where(sql`${t.type} = 'prepare' and ${t.status} in ('queued', 'running')`),
+  ]
 );
 
 export const aiUsage = pgTable(

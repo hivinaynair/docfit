@@ -128,6 +128,27 @@ export const STATE_FIXTURES: StateFixture[] = [
   },
   { id: "spreadsheet-ready", group: "Upload spreadsheet", title: "Ready", step: "spreadsheet", state: () => base({ spreadsheet: { status: "ready", data: sheet() } }) },
   {
+    id: "spreadsheet-skipped-rows",
+    group: "Upload spreadsheet",
+    title: "Ready: hidden and total rows skipped",
+    step: "spreadsheet",
+    state: () =>
+      base({
+        spreadsheet: {
+          status: "ready",
+          data: {
+            ...sheet(),
+            skippedRows: [
+              { row: 9, reason: "hidden" },
+              { row: 10, reason: "hidden" },
+              { row: 21, reason: "hidden" },
+              { row: 46, reason: "total" },
+            ],
+          },
+        },
+      }),
+  },
+  {
     id: "spreadsheet-header-row",
     group: "Upload spreadsheet",
     title: "Header row dialog",
@@ -151,6 +172,7 @@ export const STATE_FIXTURES: StateFixture[] = [
   { id: "spreadsheet-too-large", group: "Upload spreadsheet", title: "Error: too large", step: "spreadsheet", state: sheetProblem("tooLarge", f("All_students_2026.xlsx", 14.2 * 1024 * 1024)) },
   { id: "spreadsheet-locked", group: "Upload spreadsheet", title: "Error: password-protected", step: "spreadsheet", state: sheetProblem("locked", f("Class10_locked.xlsx", 52 * 1024)) },
   { id: "spreadsheet-read-failed", group: "Upload spreadsheet", title: "Error: couldn't read", step: "spreadsheet", state: sheetProblem("readFailed", f("Class10_Students.xlsx", 48 * 1024)) },
+  { id: "spreadsheet-server-failed", group: "Upload spreadsheet", title: "Error: failed on our side", step: "spreadsheet", state: sheetProblem("serverFailed", f("Class10_Students.xlsx", 48 * 1024)) },
   { id: "spreadsheet-empty-sheet", group: "Upload spreadsheet", title: "Error: empty sheet", step: "spreadsheet", state: sheetProblem("empty", f("Class10_empty.xlsx", 9 * 1024)) },
   { id: "spreadsheet-looks-like-template", group: "Upload spreadsheet", title: "Error: looks like a template", step: "spreadsheet", state: sheetProblem("looksLikeTemplate", f("Hall_ticket_template.docx", 36 * 1024)) },
   { id: "spreadsheet-wrong-type", group: "Upload spreadsheet", title: "Error: wrong file type", step: "spreadsheet", state: sheetProblem("wrongType", f("Class photo.jpg", 2.1 * 1024 * 1024)) },
@@ -177,6 +199,7 @@ export const STATE_FIXTURES: StateFixture[] = [
   { id: "template-too-large", group: "Upload template", title: "Error: too large", step: "template", state: templateProblem("tooLarge", f("Hall_ticket_with_logos.docx", 12.4 * 1024 * 1024)) },
   { id: "template-locked", group: "Upload template", title: "Error: password-protected", step: "template", state: templateProblem("locked", f("Hall_ticket_locked.docx", 38 * 1024)) },
   { id: "template-read-failed", group: "Upload template", title: "Error: couldn't read", step: "template", state: templateProblem("readFailed", f("Hall_ticket_template.docx", 36 * 1024)) },
+  { id: "template-server-failed", group: "Upload template", title: "Error: failed on our side", step: "template", state: templateProblem("serverFailed", f("Hall_ticket_template.docx", 36 * 1024)) },
   { id: "template-looks-like-spreadsheet", group: "Upload template", title: "Error: looks like a spreadsheet", step: "template", state: templateProblem("looksLikeSpreadsheet", f("Class10_Students.xlsx", 48 * 1024)) },
   { id: "template-scan", group: "Upload template", title: "Error: scan or photo", step: "template", state: templateProblem("scan", f("Hall_ticket_scan.png", 1.8 * 1024 * 1024)) },
   { id: "template-wrong-type-pages", group: "Upload template", title: "Error: Pages file", step: "template", state: templateProblem("wrongType", f("Hall_ticket_template.pages", 120 * 1024)) },
@@ -364,6 +387,20 @@ export const STATE_FIXTURES: StateFixture[] = [
     title: "Done",
     step: "review",
     state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "done", format: "zip", fileName: `${EXPORT_NAME}.zip` } } }),
+  },
+  {
+    id: "export-leave",
+    group: "Export",
+    title: "Leave while making?",
+    step: "review",
+    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "making", format: "pdf", fileName: EXPORT_NAME, progress: 60, askLeave: true } } }),
+  },
+  {
+    id: "export-failed",
+    group: "Export",
+    title: "Couldn't make the file",
+    step: "review",
+    state: () => reviewState({ allGood: true, patch: { exportFlow: { status: "failed", format: "pdf", fileName: EXPORT_NAME, nameBy: [] } } }),
   },
   {
     id: "export-limit",
