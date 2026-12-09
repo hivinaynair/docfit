@@ -87,6 +87,19 @@ export interface Place {
   label: string;
   /** Rough capacity in characters before the text stops fitting. */
   capacity?: number;
+  /** How the template itself prints this value (added when sent to the browser; not stored). */
+  look?: PlaceLook;
+}
+
+/** A place's own formatting in the template, where it is known: what the edit toolbar starts from. */
+export interface PlaceLook {
+  font?: string;
+  /** Font size in pt at each size step: index 0 is step −3, index 3 is no step, index 6 is step +3. */
+  sizes?: number[];
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: "left" | "center" | "right";
 }
 
 export interface Template {
@@ -148,6 +161,19 @@ export interface Issue {
 }
 
 /**
+ * A way to fix an issue, offered in the issue popover:
+ * wrap = let the text run onto a second line; shrink = smaller text so it fits on one line;
+ * shorten = a shorter wording of the same text.
+ */
+export type FixKind = "wrap" | "shrink" | "shorten";
+
+export interface FixSuggestion {
+  kind: FixKind;
+  /** shorten: the shorter text this fix would put in. */
+  value?: string;
+}
+
+/**
  * Fonts a value can be set in. Each one is installed in the render service
  * (render-service/app.py), or has a same-width stand-in there.
  */
@@ -179,6 +205,8 @@ export interface TextStyle {
   align?: "left" | "center" | "right";
   /** Shrink to fit the available space. */
   fit?: boolean;
+  /** The value may run onto a second line (a chosen fix, so it is no longer an issue). */
+  wrap?: boolean;
 }
 
 export interface FilledDocument {

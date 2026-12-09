@@ -53,18 +53,17 @@ export function AiPanel({
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages]);
 
-  // "Choose pages" with no page typed that exists: nothing to send to.
-  const noPages = applyTo === "choose" && parsePageList(chosenPages, pageCount).length === 0;
+  const lastDone = [...messages].reverse().find((m) => m.role === "ai" && m.kind !== "thinking");
+  /** A question from the AI is waiting for its answer: "Apply to" sits under its choices (ReviewAskClarify board). */
+  const asking = !busy && lastDone?.role === "ai" && lastDone.kind === "clarify" && messages[messages.length - 1] === lastDone;
+  // "Choose pages" with no page typed that exists: nothing to send to. Only asked for with a question; otherwise every page.
+  const noPages = asking && applyTo === "choose" && parsePageList(chosenPages, pageCount).length === 0;
   const send = (t: string) => {
     if (!t.trim() || busy || noPages) return;
     onSend(t.trim());
     setText("");
   };
-  const lastDone = [...messages].reverse().find((m) => m.role === "ai" && m.kind !== "thinking");
   const canSend = !!text.trim() && !busy && !noPages;
-  /** A question from the AI is waiting for its answer: "Apply to" sits under its choices (ReviewAskClarify board). */
-  const asking = !busy && lastDone?.role === "ai" && lastDone.kind === "clarify" && messages[messages.length - 1] === lastDone;
-  // Not in the Ask and Done boards: kept there, above the box, so the pages a change goes to can always be picked.
   const applyBlock = (
     <div className="flex flex-col gap-2">
       <span id="ai-apply-to" className="text-[13px] leading-[18px] font-semibold text-navy">
@@ -180,7 +179,6 @@ export function AiPanel({
           );
         })}
       </div>
-      {!asking && applyBlock}
       {messages.length === 0 && (
         <div className="flex flex-wrap gap-2">
           {AI_SUGGESTIONS.map((s) => (

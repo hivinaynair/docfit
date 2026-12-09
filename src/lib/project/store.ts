@@ -12,6 +12,7 @@ import type {
   ExportResult,
   FileMeta,
   FilledDocument,
+  FixSuggestion,
   Issue,
   IssueType,
   JoinSeparator,
@@ -78,6 +79,8 @@ export interface ReviewUi {
   /** Whether the issue card next to the page is open. */
   issueCard: boolean;
   fixing: boolean;
+  /** Suggested fixes per issue id, loaded when its card opens ("loading" while on the way). */
+  fixes: Record<string, FixSuggestion[] | "loading">;
   panel: "ai" | null;
   ai: { messages: AiMessage[]; applyTo: ApplyTo; chosenPages: string; busy: boolean };
   editing: { documentId: string; placeId: string } | null;
@@ -126,6 +129,7 @@ export const DEFAULT_REVIEW_UI: ReviewUi = {
   activeIssueId: null,
   issueCard: true,
   fixing: false,
+  fixes: {},
   panel: null,
   ai: { messages: [], applyTo: "all", chosenPages: "", busy: false },
   editing: null,
@@ -206,8 +210,11 @@ export interface ProjectActions {
   goToIssue(direction: 1 | -1): void;
   openIssue(issueId: string): void;
   closeIssueCard(): void;
-  fixIssue(issueId: string): Promise<void>;
-  fixAllOfType(type: IssueType): Promise<void>;
+  /** Loads the suggested fixes for an issue (once). */
+  loadFixes(issueId: string): Promise<void>;
+  /** `fix`: the suggestion the user picked; none = the engine's own choice. */
+  fixIssue(issueId: string, fix?: FixSuggestion): Promise<void>;
+  fixAllOfType(type: IssueType, fix?: FixSuggestion): Promise<void>;
   dismissIssue(issueId: string): void;
   startEdit(documentId: string, placeId: string): void;
   stopEdit(): void;
@@ -334,8 +341,16 @@ export function createProjectStore(
     const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
     /** Send what changed between two review states to the server (undo/redo included). */
+    /* One save at a time, and each one re-renders pages on the server (seconds). Changes made
+       while a save is on its way are sent together as the next save, not queued one by one. */
+    let saveInFlight = false;
+    let unsentBase: ReviewData | null = null;
     const persistReview = (prev: ReviewData, next: ReviewData) => {
       if (!sync) return;
+      if (saveInFlight) {
+        unsentBase ??= prev;
+        return;
+      }
       const change: ReviewChange = {};
       const before = new Map(prev.documents.map((d) => [d.id, d]));
       const docs = next.documents.filter((d) => {
@@ -347,7 +362,18 @@ export function createProjectStore(
       if (!same(prev.labels, next.labels)) change.labels = next.labels;
       if (!same(prev.dismissed, next.dismissed)) change.dismissed = next.dismissed;
       if (!Object.keys(change).length) return;
-      void track(sync.saveReview(change)).then((payload) => payload && mergeRender(payload));
+      saveInFlight = true;
+      void track(sync.saveReview(change)).then((payload) => {
+        saveInFlight = false;
+        if (payload) mergeRender(payload);
+        const base = unsentBase;
+        unsentBase = null;
+        const r = get().review;
+        if (!base || r.status !== "ready") return;
+        const { status: _s, ...cur } = r;
+        void _s;
+        persistReview(base, cur);
+      });
     };
 
     const readyReview = (p: ReviewPayload): ReviewSlot => ({
@@ -920,7 +946,20 @@ export function createProjectStore(
       },
       openIssue: (issueId) => showIssue(openIssues().find((i) => i.id === issueId)),
       closeIssueCard: () => set({ reviewUi: { ...get().reviewUi, issueCard: false } }),
-      fixIssue: async (issueId) => {
+      loadFixes: async (issueId) => {
+        const r = get().review;
+        if (r.status !== "ready" || get().reviewUi.fixes[issueId]) return;
+        const issue = r.issues.find((i) => i.id === issueId);
+        if (!issue) return;
+        const put = (v: FixSuggestion[] | "loading") => set({ reviewUi: { ...get().reviewUi, fixes: { ...get().reviewUi.fixes, [issueId]: v } } });
+        put("loading");
+        try {
+          put(await backend.suggestFixes(issue, { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }));
+        } catch {
+          put([]); // the card falls back to "Edit by hand"
+        }
+      },
+      fixIssue: async (issueId, fix) => {
         const r = get().review;
         if (r.status !== "ready") return;
         const issue = r.issues.find((i) => i.id === issueId);
@@ -928,26 +967,28 @@ export function createProjectStore(
         const index = openIssues().findIndex((i) => i.id === issueId);
         set({ reviewUi: { ...get().reviewUi, fixing: true } });
         try {
-          const res = await backend.fixIssues([issue], { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls });
+          const res = await backend.fixIssues([issue], { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }, { fix });
           commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }), { persist: false });
         } catch {
           set({ toast: "We couldn't fix that. Try again." });
         }
-        set({ reviewUi: { ...get().reviewUi, fixing: false } });
+        // The pages changed, so the suggestions are worked out again.
+        set({ reviewUi: { ...get().reviewUi, fixing: false, fixes: {} } });
         afterIssuesChanged(index);
       },
-      fixAllOfType: async (type) => {
+      fixAllOfType: async (type, fix) => {
         const r = get().review;
         if (r.status !== "ready") return;
         const list = openIssues().filter((i) => i.type === type);
         set({ reviewUi: { ...get().reviewUi, fixing: true } });
         try {
-          const res = await backend.fixIssues(list, { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls });
+          // A shorter wording belongs to one value: for the others it is worked out per place.
+          const res = await backend.fixIssues(list, { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }, { fix: fix && { kind: fix.kind } });
           commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }), { persist: false });
         } catch {
           set({ toast: "We couldn't fix those. Try again." });
         }
-        set({ reviewUi: { ...get().reviewUi, fixing: false } });
+        set({ reviewUi: { ...get().reviewUi, fixing: false, fixes: {} } });
         afterIssuesChanged(0);
       },
       dismissIssue: (issueId) => {
@@ -995,8 +1036,11 @@ export function createProjectStore(
         const t = get().template;
         if (!text.trim() || t.status !== "ready") return;
         const ui = get().reviewUi;
-        const pageIdx = pagesFor(ui.ai.applyTo);
-        if (ui.ai.applyTo === "choose" && !pageIdx.length) {
+        // "Apply to" is only offered under a question from the AI; any other message goes to every page.
+        const last = ui.ai.messages[ui.ai.messages.length - 1];
+        const applyTo: ApplyTo = last?.role === "ai" && last.kind === "clarify" ? ui.ai.applyTo : "all";
+        const pageIdx = pagesFor(applyTo);
+        if (applyTo === "choose" && !pageIdx.length) {
           // No pages chosen: nothing to change (the server would take that as every page).
           const ask: AiMessage = { id: nextId("m"), role: "ai", kind: "done", text: "Tell me which pages first, for example 1-3, 7.", undoable: false };
           set({ reviewUi: { ...ui, ai: { ...ui.ai, messages: [...ui.ai.messages, { id: nextId("m"), role: "user", text }, ask] } } });
@@ -1010,7 +1054,7 @@ export function createProjectStore(
         const documentIds = [...new Set(pageIdx.map((i) => pages0[i]?.documentId).filter((x): x is string => !!x))];
         let reply: AiReply;
         try {
-          reply = await backend.askAi(text, { applyTo: ui.ai.applyTo, pageCount: pageIdx.length, template: t.data, documentIds });
+          reply = await backend.askAi(text, { applyTo, pageCount: pageIdx.length, template: t.data, documentIds });
         } catch {
           reply = { kind: "done", text: "Something went wrong and nothing was changed. Try again." };
         }
@@ -1048,7 +1092,7 @@ export function createProjectStore(
               const pages = buildPages(r.documents);
               const docIds = new Set(pageIdx.map((i) => pages[i]?.documentId));
               commitReview((d) => {
-                if (ui.ai.applyTo === "all") {
+                if (applyTo === "all") {
                   const globalStyles = { ...d.globalStyles };
                   for (const [k, v] of Object.entries(reply.styles ?? {})) globalStyles[k] = { ...globalStyles[k], ...v };
                   return { ...d, globalStyles, labels: { ...d.labels, ...reply.labels } };
@@ -1071,7 +1115,8 @@ export function createProjectStore(
         set({
           reviewUi: {
             ...after,
-            ai: { ...after.ai, busy: false, messages: after.ai.messages.map((m) => (m.id === pending.id ? answer : m)) },
+            // the next question starts from "All pages" again
+            ai: { ...after.ai, applyTo: "all", chosenPages: "", busy: false, messages: after.ai.messages.map((m) => (m.id === pending.id ? answer : m)) },
           },
         });
       },

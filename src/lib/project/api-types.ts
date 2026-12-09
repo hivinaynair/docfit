@@ -2,6 +2,7 @@
  * Shapes exchanged between the HTTP backend (browser) and the API routes.
  */
 import type {
+  FixSuggestion,
   AiMessage,
   ApplyTo,
   ExportFormat,
@@ -89,6 +90,17 @@ export interface ReviewChange {
   globalStyles?: Record<string, TextStyle>;
   labels?: Record<string, string>;
   dismissed?: string[];
+}
+
+/** POST /fix: fix these issues, with one chosen suggestion (none = the engine's own choice). */
+export interface FixRequestBody {
+  issueIds: string[];
+  fix?: FixSuggestion;
+}
+
+/** POST /fix/suggestions { issueId } */
+export interface FixSuggestionsResponse {
+  suggestions: FixSuggestion[];
 }
 
 export interface AskRequest {

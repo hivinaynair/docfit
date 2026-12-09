@@ -210,7 +210,7 @@ export async function readTemplate(project: Project, user: SessionUser, fileId: 
   await db.insert(templates).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: templates.projectId, set: values });
   if (old && old.fileId !== file.id) await dropFile(old.fileId);
   if (pdf) await getStorage().put(previewKey(file.storageKey), pdf, "application/pdf").catch(() => {});
-  return { ...value.result, template: withPreview(project, file.id, value.result.template) };
+  return { ...value.result, template: withPreview(project, file.id, value.result.template, value.analysis) };
 }
 
 /** Storage key of the template's PDF preview, making it first if it's missing (templates read before previews were kept). */

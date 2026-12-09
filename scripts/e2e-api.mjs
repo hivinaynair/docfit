@@ -120,6 +120,29 @@ review = (await call(A, `/api/projects/${pid}/review`)).data;
 ok(review.documents[0].values[place] === "EDITED VALUE", `edit persisted`);
 ok(/v=2/.test(review.pdfUrls[first.id]), `edited document re-rendered (${review.pdfUrls[first.id].split("?")[1]})`);
 
+// Suggested fixes for an overflow, then the first one applied (works without an AI key: wrap/shrink need none).
+const overflow = review.issues.find((i) => i.type === "overflow");
+if (overflow) {
+  const sug = await call(A, `/api/projects/${pid}/fix/suggestions`, { method: "POST", json: { issueId: overflow.id } });
+  ok(sug.status === 200 && Array.isArray(sug.data?.suggestions), `fix suggestions (${sug.status}): ${sug.data?.suggestions?.map((x) => x.kind).join(", ")}`);
+  const chosen = sug.data?.suggestions?.[0];
+  if (chosen) {
+    const applied = await call(A, `/api/projects/${pid}/fix`, { method: "POST", json: { issueIds: [overflow.id], fix: chosen } });
+    ok(applied.status < 300, `apply suggested fix "${chosen.kind}" (${applied.status}, job: ${!!applied.data?.job})`);
+    if (applied.data?.job) {
+      const fj = await waitJob(A, applied.data.job, `fix ${chosen.kind} refill`);
+      ok(fj.status === "done", `suggested fix refill finished (${fj.status})`);
+    }
+  }
+  const badFix = await call(A, `/api/projects/${pid}/fix`, { method: "POST", json: { issueIds: [overflow.id], fix: { kind: "explode" } } });
+  ok(badFix.status === 400, `unknown fix kind refused (${badFix.status})`);
+  review = (await call(A, `/api/projects/${pid}/review`)).data;
+} else {
+  console.log("  (no overflow issue: suggested fixes not checked)");
+}
+const missingIssue = await call(A, `/api/projects/${pid}/fix/suggestions`, { method: "POST", json: { issueId: "no-such-issue" } });
+ok(missingIssue.status === 404, `suggestions for an unknown issue → ${missingIssue.status}`);
+
 if (review.issues.length) {
   const fix = await call(A, `/api/projects/${pid}/fix`, { method: "POST", json: { issueIds: [review.issues[0].id] } });
   ok(fix.status < 300, `fix issue (${fix.status}, job: ${!!fix.data?.job})`);

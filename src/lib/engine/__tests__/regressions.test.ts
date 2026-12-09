@@ -6,11 +6,12 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
-import type { Match, Spreadsheet } from "@/lib/project/types";
+import type { FilledDocument, Match, Spreadsheet } from "@/lib/project/types";
 import { CHAT_INSTRUCTIONS } from "../chat";
 import type { ChatContext } from "../contract";
 import { engine } from "../index";
 import { validateMatches } from "../match";
+import { fillRatio, findIssues } from "../review/issues";
 import { readSpreadsheet, setHeaderRow } from "../sheet/read";
 import { buildAnalysis, type EngineAnalysis } from "../template/analysis";
 import { measureCandidates } from "../template/capacity";
@@ -350,9 +351,9 @@ test("roll numbers are duplicates only within the same class and division", asyn
   set(2, "8", "A");
   set(3, "8", "A");
   const s2: Spreadsheet = { ...sheet, rows };
+  // duplicates are off (CHECK_DUPLICATES); the check itself is kept working
   const dups = (sh: Spreadsheet) =>
-    engine
-      .findIssues({ template: t.template, analysis: t.analysis, spreadsheet: sh, matches, documents: docs, pageCounts: docs.map(() => 1) })
+    findIssues({ template: t.template, analysis: t.analysis as EngineAnalysis, spreadsheet: sh, matches, documents: docs, pageCounts: docs.map(() => 1) }, { duplicates: true })
       .filter((i) => i.type === "duplicate" && i.placeId === roll)
       .map((i) => i.documentId);
   const scoped = dups(s2);
@@ -529,6 +530,157 @@ test("chat set_style carries underline, font and colour, only from the allowed l
   stubAi(() => ({ reply: "Done.", ops: [{ ...base, underline: null, font: "Comic Sans MS", color: null }] }));
   const r2 = await engine.chat("Use Comic Sans", context);
   assert.deepEqual(r2.value.ops, []);
+});
+
+/* ---------------------------------------------------------------- overflow only where it harms the page */
+
+const TPL = { file: { name: "t.docx", size: 1, ext: "docx" as const }, pageCount: 1, pageSize: "A4", places: [] };
+const doc1 = (values: Record<string, string>, styles: FilledDocument["styles"] = {}): FilledDocument => ({ id: "d1", rowIndex: 0, values, pageCount: 1, styles });
+const issuesOf = (an: EngineAnalysis, d: FilledDocument) =>
+  engine.findIssues({ template: TPL, analysis: an, spreadsheet: {} as Spreadsheet, matches: [], documents: [d], pageCounts: [1] });
+/** A value of about `ratio` times the place's one-line capacity. */
+const longValue = (an: EngineAnalysis, ratio: number) => "Asha Rao Kulkarni Deshpande Joshi ".repeat(20).slice(0, Math.round(an.places[0].capacity! * ratio)).trim();
+const nameCell = (trPr = "", tcPr = "") =>
+  `<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>${trPr ? `<w:trPr>${trPr}</w:trPr>` : ""}` +
+  `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${p(r("Student Name"))}</w:tc>` +
+  `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/>${tcPr}</w:tcPr><w:p/></w:tc></w:tr></w:tbl>${p(r(""))}`;
+
+test("overflow: a long value in a table cell that can grow is not an issue; an exact-height or no-wrap cell is", async () => {
+  const grows = await analyse(await makeDocx(nameCell()));
+  assert.equal(grows.places.length, 1);
+  assert.equal(grows.places[0].flow, "grows");
+  const v = longValue(grows, 1.6);
+  assert.ok(fillRatio(grows, grows.places[0], v) > 1, "the value is longer than one line of the cell");
+  assert.deepEqual(issuesOf(grows, doc1({ [grows.places[0].id]: v })), []);
+
+  for (const [trPr, tcPr] of [['<w:trHeight w:val="400" w:hRule="exact"/>', ""], ["", "<w:noWrap/>"]]) {
+    const an = await analyse(await makeDocx(nameCell(trPr, tcPr)));
+    assert.equal(an.places[0].flow, "clips", trPr || tcPr);
+    assert.equal(an.places[0].wrappable, true);
+    const id = an.places[0].id;
+    assert.deepEqual(issuesOf(an, doc1({ [id]: longValue(an, 1.6) })).map((i) => i.type), ["overflow"], trPr || tcPr);
+    assert.deepEqual(issuesOf(an, doc1({ [id]: longValue(an, 1.6) }, { [id]: { wrap: true } })), [], "wrap chosen: no longer an issue");
+    // wrap lets the row grow
+    const bytes = await makeDocx(nameCell(trPr, tcPr));
+    const out = await engine.fillDocument({ templateDocx: bytes, analysis: an, values: { [id]: longValue(an, 1.6) }, styles: { [id]: { wrap: true } }, labels: {} });
+    const xml = await part(out);
+    assert.ok(!xml.includes('w:hRule="exact"') && !xml.includes("<w:noWrap/>"), "row may grow");
+  }
+});
+
+test("overflow: an underscore blank is an issue; wrap continues the value under itself", async () => {
+  const bytes = await makeDocx(p(r("Name of the Student: ______________________")));
+  const an = await analyse(bytes);
+  const place = an.places[0];
+  assert.equal(place.flow, "line");
+  assert.equal(place.wrappable, true);
+  const v = longValue(an, 1.6);
+  assert.deepEqual(issuesOf(an, doc1({ [place.id]: v })).map((i) => i.type), ["overflow"]);
+  assert.deepEqual(issuesOf(an, doc1({ [place.id]: v }, { [place.id]: { wrap: true } })), []);
+  const xml = await part(await engine.fillDocument({ templateDocx: bytes, analysis: an, values: { [place.id]: v }, styles: { [place.id]: { wrap: true } }, labels: {} }));
+  const ind = xml.match(/<w:ind w:left="(\d+)" w:hanging="(\d+)"\/>/);
+  assert.ok(ind && Number(ind[1]) > 1000 && ind[1] === ind[2], "hanging indent to the value's start");
+  assert.ok(texts(xml).includes(v));
+
+  // a blank with text after it on its line does not wrap cleanly
+  const mid = await analyse(await makeDocx(p(r("Name: ______________ Roll No: ____"))));
+  assert.equal(mid.places[0].wrappable, false);
+});
+
+test("suggestFixes: only the fixes that really work, least destructive first", async () => {
+  const an = await analyse(await makeDocx(p(r("Name of the Student: ______________________"))));
+  const id = an.places[0].id;
+  const issue = { id: `overflow:d1:${id}`, type: "overflow" as const, documentId: "d1", placeId: id };
+  const short = "Asha R. Kulkarni";
+  const calls = stubAi(() => ({ items: [{ id: "S1", short }] }));
+
+  // fits once shrunk: shrink, wrap, shorten
+  let res = await engine.suggestFixes(issue, doc1({ [id]: longValue(an, 1.2) }), an);
+  assert.deepEqual(res.value, [{ kind: "shrink" }, { kind: "wrap" }, { kind: "shorten", value: short }]);
+  assert.equal(res.usage.length, 1);
+  // too long to shrink, fits on two lines: wrap, shorten
+  res = await engine.suggestFixes(issue, doc1({ [id]: longValue(an, 1.8) }), an);
+  assert.deepEqual(res.value.map((x) => x.kind), ["wrap", "shorten"]);
+  // three lines: only shorten
+  res = await engine.suggestFixes(issue, doc1({ [id]: longValue(an, 2.6) }), an);
+  assert.deepEqual(res.value.map((x) => x.kind), ["shorten"]);
+  // already shrunk: shrink is what happens now, not a fix
+  res = await engine.suggestFixes(issue, doc1({ [id]: longValue(an, 1.2) }, { [id]: { fit: true } }), an);
+  assert.ok(!res.value.some((x) => x.kind === "shrink"));
+
+  // an added page: shrink the longest values, or shorten the longest one
+  res = await engine.suggestFixes({ ...issue, type: "extraPage" }, doc1({ [id]: longValue(an, 1.8) }), an);
+  assert.deepEqual(res.value, [{ kind: "shrink" }, { kind: "shorten", value: short }]);
+
+  // the AI fails on both models: no shorten, no throw, usage kept
+  stubAi(() => {
+    throw new Error("no key");
+  });
+  res = await engine.suggestFixes(issue, doc1({ [id]: longValue(an, 1.8) }), an);
+  assert.deepEqual(res.value, [{ kind: "wrap" }]);
+  assert.equal(res.usage.length, 2);
+
+  // only a person can fix missing and duplicate
+  const n = calls.length;
+  for (const type of ["missing", "duplicate"] as const) assert.deepEqual((await engine.suggestFixes({ ...issue, type }, doc1({ [id]: "x" }), an)).value, []);
+  assert.equal(calls.length, n);
+  restoreAi();
+});
+
+test("fixIssues with a chosen fix: shrink, wrap or shorten only", async () => {
+  const an = await analyse(await makeDocx(p(r("Name of the Student: ______________________")) + p(r("Address: ________ Roll No: ____"))));
+  const [a, b] = an.places;
+  assert.equal(a.wrappable, true);
+  assert.equal(b.wrappable, false);
+  const d = doc1({ [a.id]: longValue(an, 1.8), [b.id]: "Survey No. 46, Paud Road, Kothrud, Pune" });
+  const ov = (pl: string) => ({ id: `overflow:d1:${pl}`, type: "overflow" as const, documentId: "d1", placeId: pl });
+  const missing = { id: "m", type: "missing" as const, documentId: "d1", placeId: a.id };
+  const calls = stubAi((c) => ({ items: (JSON.parse(c.prompt.slice(c.prompt.indexOf("["))) as { id: string }[]).map((x) => ({ id: x.id, short: "Kothrud" })) }));
+
+  let res = await engine.fixIssues([ov(a.id), ov(b.id), missing], [d], an, { kind: "shrink" });
+  assert.deepEqual(res.value, [{ op: "fit_text", placeIds: [a.id, b.id], documentIds: ["d1"] }]);
+  assert.equal(calls.length, 0, "shrink never calls the AI");
+
+  res = await engine.fixIssues([ov(a.id), ov(b.id), missing], [d], an, { kind: "wrap" });
+  assert.deepEqual(res.value, [{ op: "set_style", placeIds: [a.id], documentIds: ["d1"], style: { wrap: true } }], "b cannot wrap: skipped");
+
+  res = await engine.fixIssues([ov(b.id)], [d], an, { kind: "shorten", value: "  Kothrud,\n Pune " });
+  assert.deepEqual(res.value, [{ op: "set_value", placeId: b.id, documentId: "d1", value: "Kothrud, Pune" }]);
+  assert.equal(calls.length, 0, "the suggested text is used as is");
+
+  res = await engine.fixIssues([ov(a.id), ov(b.id), missing], [d], an, { kind: "shorten" });
+  assert.deepEqual(
+    res.value.map((o) => o.op === "set_value" && o.placeId),
+    [a.id, b.id],
+  );
+  assert.equal(calls.length, 1);
+  restoreAi();
+});
+
+/* ---------------------------------------------------------------- place looks */
+
+test("placeLooks: how the template prints each value (bold Arial 11 centred cell; plain underscore blank)", async () => {
+  const bold = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:sz w:val="22"/>';
+  const cell = (text: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${text}</w:tc>`;
+  const body =
+    `<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>${cell(p(r("Student Name")))}` +
+    `${cell(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${r("Riya Patil", bold)}</w:p>`)}</w:tr></w:tbl>` +
+    p(r("Roll No: ______________"));
+  const an = await analyse(await makeDocx(body));
+  assert.equal(an.places.length, 2);
+  const looks = engine.placeLooks(an);
+  const [cellPlace, blank] = an.places;
+  assert.deepEqual(looks[cellPlace.id], { font: "Arial", bold: true, italic: false, underline: false, align: "center", sizes: [9, 10, 10.5, 11, 12, 14, 16] });
+  const plain = looks[blank.id];
+  assert.equal(plain.bold, false);
+  assert.equal(plain.underline, false, "the underscore blank's line is not the value's underline");
+  assert.equal(plain.align, "left");
+  assert.equal(plain.sizes?.[3], blank.sz! / 2);
+  assert.equal(plain.sizes?.length, 7);
+
+  // an analysis stored before looks were kept: sizes only, no guessed font
+  const old = { ...an, candidates: an.candidates.map((c) => ({ ...c, look: undefined })) };
+  assert.deepEqual(Object.keys(engine.placeLooks(old)[cellPlace.id]), ["sizes"]);
 });
 
 function hasSoffice(): boolean {

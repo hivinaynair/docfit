@@ -7,7 +7,16 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { ChatContext, EditOp } from "@/lib/engine/contract";
 import type { AskRequest, JobInfo, ReviewChange } from "@/lib/project/api-types";
 import { docStyles } from "@/lib/project/derive";
-import { FONT_FAMILIES, TEXT_COLORS, type AiReply, type FilledDocument, type Issue, type TextStyle } from "@/lib/project/types";
+import {
+  FONT_FAMILIES,
+  TEXT_COLORS,
+  type AiReply,
+  type FilledDocument,
+  type FixKind,
+  type FixSuggestion,
+  type Issue,
+  type TextStyle,
+} from "@/lib/project/types";
 import { getDb } from "../db";
 import { chatMessages, documents, issues as issuesTable, reviewStates, templates } from "../db/schema";
 import { engine } from "../engine";
@@ -18,7 +27,7 @@ import { startRefill } from "./jobs";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
-const BOOLEAN_STYLE_KEYS = new Set(["bold", "italic", "underline", "fit"]);
+const BOOLEAN_STYLE_KEYS = new Set(["bold", "italic", "underline", "fit", "wrap"]);
 const FONTS = new Set<string>(FONT_FAMILIES);
 const COLORS = new Set<string>(TEXT_COLORS.map((c) => c.value.toLowerCase()));
 
@@ -40,11 +49,29 @@ function cleanStyles(input: unknown): Record<string, TextStyle> {
   return out;
 }
 
+/** Longest value a place may hold (review edits, AI changes, chosen fixes). */
+const MAX_VALUE = 2000;
+
 function cleanValues(input: unknown): Record<string, string> {
   if (!input || typeof input !== "object") return {};
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(input as Record<string, unknown>)) out[k.slice(0, 100)] = String(v ?? "").slice(0, 2000);
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) out[k.slice(0, 100)] = String(v ?? "").slice(0, MAX_VALUE);
   return out;
+}
+
+const FIX_KINDS = new Set<string>(["wrap", "shrink", "shorten"] satisfies FixKind[]);
+
+/** The fix the user chose in the issue popover, checked (400 otherwise). A wording applies to one issue only. */
+function cleanFix(input: unknown, issueCount: number): FixSuggestion | undefined {
+  if (input === undefined || input === null) return undefined;
+  if (!isObject(input) || typeof input.kind !== "string" || !FIX_KINDS.has(input.kind)) throw new HttpError(400, "bad_fix");
+  const kind = input.kind as FixKind;
+  if (kind !== "shorten") return { kind };
+  if (input.value === undefined) return { kind };
+  if (typeof input.value !== "string" || issueCount !== 1) throw new HttpError(400, "bad_fix");
+  const value = input.value.replace(/\s+/g, " ").trim().slice(0, MAX_VALUE);
+  if (!value) throw new HttpError(400, "bad_fix");
+  return { kind, value };
 }
 
 async function ensureState(projectId: string) {
@@ -138,7 +165,7 @@ export async function applyEditOps(projectId: string, ops: EditOp[]): Promise<bo
       case "set_value": {
         const d = byId.get(op.documentId);
         if (d) {
-          d.values[op.placeId] = String(op.value).slice(0, 2000);
+          d.values[op.placeId] = String(op.value).slice(0, MAX_VALUE);
           d.dirty = true;
         }
         break;
@@ -181,10 +208,16 @@ async function loadTemplateRow(projectId: string) {
 }
 
 /** "Fix with AI" for some issues. */
-export async function fixIssues(project: Project, user: SessionUser, issueIds: string[]): Promise<{ job: JobInfo | null }> {
-  const state = await ensureState(project.id);
+export async function fixIssues(
+  project: Project,
+  user: SessionUser,
+  issueIds: unknown,
+  fixInput?: unknown
+): Promise<{ job: JobInfo | null }> {
   if (!Array.isArray(issueIds) || !issueIds.length) throw new HttpError(400, "no_issues");
   if (!issueIds.every((i) => typeof i === "string")) throw new HttpError(400, "bad_issues");
+  const fix = cleanFix(fixInput, issueIds.length);
+  const state = await ensureState(project.id);
   const db = getDb();
   const rows = await db
     .select()
@@ -194,10 +227,39 @@ export async function fixIssues(project: Project, user: SessionUser, issueIds: s
   if (!list.length) return { job: null };
   const tpl = await loadTemplateRow(project.id);
   const docs = await loadFilled(project.id, state.globalStyles, [...new Set(list.map((i) => i.documentId))]);
-  const { value: ops, usage } = await engine.fixIssues(list, docs, tpl.analysis);
+  const { value: ops, usage } = await engine.fixIssues(list, docs, tpl.analysis, fix);
   await recordAiUsage(user.id, project.id, "fixIssues", usage);
   const changed = await applyEditOps(project.id, ops);
   return { job: changed ? await startRefill(project, user) : null };
+}
+
+/** Issue types the fixes (wrap, shrink, shorten) can help with; others get none without asking the engine. */
+const FIXABLE = new Set<string>(["overflow", "extraPage"]);
+
+/** Ways to fix one issue, for the issue popover. */
+export async function suggestFixes(project: Project, user: SessionUser, issueId: unknown): Promise<{ suggestions: FixSuggestion[] }> {
+  if (typeof issueId !== "string" || !issueId || issueId.length > 500) throw new HttpError(400, "bad_issue");
+  const state = await ensureState(project.id);
+  const db = getDb();
+  const [row] = await db
+    .select()
+    .from(issuesTable)
+    .where(and(eq(issuesTable.projectId, project.id), eq(issuesTable.id, issueId)));
+  if (!row) throw new HttpError(404, "not_found");
+  if (!FIXABLE.has(row.type)) return { suggestions: [] };
+  const issue: Issue = { id: row.id, type: row.type, documentId: row.documentId, placeId: row.placeId };
+  const [doc] = await loadFilled(project.id, state.globalStyles, [row.documentId]);
+  if (!doc) throw new HttpError(404, "not_found");
+  const tpl = await loadTemplateRow(project.id);
+  try {
+    const { value, usage } = await engine.suggestFixes(issue, doc, tpl.analysis);
+    await recordAiUsage(user.id, project.id, "suggestFixes", usage);
+    return { suggestions: Array.isArray(value) ? value : [] };
+  } catch (e) {
+    // The engine is meant to swallow AI failures itself; if it doesn't, answer with no suggestions rather than a 500.
+    console.error("[fix] suggestFixes failed", project.id, e);
+    return { suggestions: [] };
+  }
 }
 
 /** One Ask AI turn: store both messages, apply the engine's ops, re-fill. */

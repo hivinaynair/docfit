@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "cn";
-import { FONT_FAMILIES, TEXT_COLORS, type TextStyle } from "@/lib/project/types";
+import { FONT_FAMILIES, TEXT_COLORS, type PlaceLook, type TextStyle } from "@/lib/project/types";
 import { EDIT_LEAVE, EDIT_TOOLS, focusEditText, fontStack, isEditText } from "./edit-tools";
 import { AlignMark, MinusMark, PlusMark } from "./icons";
 
@@ -45,10 +45,13 @@ export function EditToolbar({
   onChange,
   size,
   fontName = "Font",
+  look,
   style: position,
 }: {
   textStyle: TextStyle | undefined;
   onChange: (patch: TextStyle) => void;
+  /** The template's own formatting of this value: what the buttons show until the teacher changes it. */
+  look?: PlaceLook;
   /** The value's font size where it is known; otherwise the size step (0, +1, −1) is shown. */
   size?: number;
   /** The template's font, where it is known. */
@@ -57,7 +60,12 @@ export function EditToolbar({
   style?: React.CSSProperties;
 }) {
   const step = style?.sizeStep ?? 0;
-  const align = style?.align ?? "left";
+  const align = style?.align ?? look?.align ?? "left";
+  const bold = style?.bold ?? look?.bold ?? false;
+  const italic = style?.italic ?? look?.italic ?? false;
+  const underline = style?.underline ?? look?.underline ?? false;
+  const templateFont = look?.font ?? fontName;
+  const shownSize = size ?? look?.sizes?.[step + 3];
   const barRef = useRef<HTMLSpanElement>(null);
   const [menu, setMenu] = useState<MenuId | null>(null);
 
@@ -183,7 +191,7 @@ export function EditToolbar({
       <span className="relative inline-flex shrink-0">
         <button
           type="button"
-          aria-label={`Font: ${style?.font ?? (fontName === "Font" ? "template font" : fontName)}`}
+          aria-label={`Font: ${style?.font ?? (templateFont === "Font" ? "template font" : templateFont)}`}
           className={cn(BTN, "gap-1.5 pr-2 pl-2.5 text-[13px] leading-[normal] font-medium")}
           data-tool
           data-menu-button="font"
@@ -200,7 +208,7 @@ export function EditToolbar({
             }
           }}
         >
-          {style?.font ?? fontName}
+          {style?.font ?? templateFont}
           <ChevronDown size={14} strokeWidth={2} aria-hidden />
         </button>
         {menu === "font" && (
@@ -236,7 +244,7 @@ export function EditToolbar({
           <MinusMark size={14} />
         </button>
         <span className="min-w-6 text-center text-[13px] leading-[normal] font-medium text-navy">
-          {size ?? (step > 0 ? `+${step}` : step < 0 ? `−${-step}` : "0")}
+          {shownSize ?? (step > 0 ? `+${step}` : step < 0 ? `−${-step}` : "0")}
         </span>
         <button
           type="button"
@@ -250,18 +258,18 @@ export function EditToolbar({
         </button>
       </span>
       <Divider />
-      <button type="button" aria-label="Bold" aria-pressed={!!style?.bold} className={cn(BTN, "w-8")} onClick={() => onChange({ bold: !style?.bold })} {...tool}>
+      <button type="button" aria-label="Bold" aria-pressed={bold} className={cn(BTN, "w-8")} onClick={() => onChange({ bold: !bold })} {...tool}>
         B
       </button>
-      <button type="button" aria-label="Italic" aria-pressed={!!style?.italic} className={cn(BTN, "w-8")} onClick={() => onChange({ italic: !style?.italic })} {...tool}>
+      <button type="button" aria-label="Italic" aria-pressed={italic} className={cn(BTN, "w-8")} onClick={() => onChange({ italic: !italic })} {...tool}>
         <i>I</i>
       </button>
       <button
         type="button"
         aria-label="Underline"
-        aria-pressed={!!style?.underline}
+        aria-pressed={underline}
         className={cn(BTN, "w-8")}
-        onClick={() => onChange({ underline: !style?.underline })}
+        onClick={() => onChange({ underline: !underline })}
         {...tool}
       >
         <u>U</u>

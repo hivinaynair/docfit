@@ -22,7 +22,8 @@ export interface DocStyles {
   defaultParaStyle?: string;
   defaultRPr?: Element;
   defaultPPr?: Element;
-  theme: { minor: string; major: string };
+  /** theme fonts; `known` once read from the package's theme (else Word's own fallback is unknown here) */
+  theme: { minor: string; major: string; known?: boolean };
   defaultTab: number;
 }
 
@@ -62,6 +63,7 @@ export function loadStyles(stylesXml?: string, themeXml?: string, settingsXml?: 
         const l = f && (f.getElementsByTagNameNS(A_NS, "latin")[0] as Element | undefined);
         return l?.getAttribute("typeface") || undefined;
       };
+      st.theme.known = !!latin("minorFont");
       st.theme.minor = latin("minorFont") ?? st.theme.minor;
       st.theme.major = latin("majorFont") ?? st.theme.major;
     } catch {
@@ -98,8 +100,14 @@ export interface RunProps {
   /** half-points */
   sz: number;
   font: string;
+  /** `font` was set by the run, its styles or the document's theme (not a guess) */
+  fontKnown: boolean;
   bold: boolean;
+  italic: boolean;
+  underline: boolean;
 }
+
+const onOff = (el: Element | null) => !!el && !["0", "false", "off", "none"].includes(wAttr(el, "val") ?? "1");
 
 function paraStyleId(st: DocStyles, p: Element | null | undefined): string | undefined {
   const pPr = childW(p, "pPr");
@@ -118,6 +126,9 @@ export function runProps(st: DocStyles, rPrOrRun: Element | null | undefined, p:
   let sz: number | undefined;
   let font: string | undefined;
   let bold: boolean | undefined;
+  let italic: boolean | undefined;
+  let underline: boolean | undefined;
+  let fontKnown = false;
   for (const l of layers) {
     if (sz === undefined) {
       const v = Number(wAttr(childW(l, "sz"), "val"));
@@ -128,16 +139,32 @@ export function runProps(st: DocStyles, rPrOrRun: Element | null | undefined, p:
       if (f) {
         const ascii = wAttr(f, "ascii") ?? wAttr(f, "hAnsi");
         const theme = wAttr(f, "asciiTheme") ?? wAttr(f, "hAnsiTheme");
-        if (ascii) font = ascii;
-        else if (theme) font = theme.startsWith("major") ? st.theme.major : st.theme.minor;
+        if (ascii) [font, fontKnown] = [ascii, true];
+        else if (theme) [font, fontKnown] = [theme.startsWith("major") ? st.theme.major : st.theme.minor, !!st.theme.known];
       }
     }
     if (bold === undefined) {
       const b = childW(l, "b");
       if (b) bold = !["0", "false", "off"].includes(wAttr(b, "val") ?? "1");
     }
+    if (italic === undefined && childW(l, "i")) italic = onOff(childW(l, "i"));
+    if (underline === undefined && childW(l, "u")) underline = onOff(childW(l, "u"));
   }
-  return { sz: sz ?? 20, font: font ?? st.theme.minor, bold: bold ?? false };
+  return { sz: sz ?? 20, font: font ?? st.theme.minor, fontKnown, bold: bold ?? false, italic: italic ?? false, underline: underline ?? false };
+}
+
+/** Effective paragraph alignment; undefined for justified or other alignments. */
+export function paraAlign(st: DocStyles, p: Element | null | undefined): "left" | "center" | "right" | undefined {
+  const layers: (Element | undefined)[] = [childW(p, "pPr") ?? undefined, ...styleChain(st, paraStyleId(st, p)).map((s) => s.pPr), st.defaultPPr];
+  for (const l of layers) {
+    const jc = wAttr(childW(l, "jc"), "val");
+    if (!jc) continue;
+    if (jc === "left" || jc === "start") return "left";
+    if (jc === "center") return "center";
+    if (jc === "right" || jc === "end") return "right";
+    return undefined;
+  }
+  return "left";
 }
 
 /** Effective paragraph indents and tab stops. */
