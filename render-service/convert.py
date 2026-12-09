@@ -118,7 +118,26 @@ def _soffice_to_docx(data: bytes, ext: str, soffice: str, infilter: str | None =
         shutil.rmtree(work, ignore_errors=True)
 
 
+def _form_pdf(data: bytes) -> bytes | None:
+    """A PDF designed as a form (drawn lines and empty boxes to write in), rebuilt so its blanks are
+    real. None for any other PDF, or when it cannot be read this way: pdf2docx takes those."""
+    try:
+        import pdf_form
+
+        doc = pdf_form.pymupdf.open(stream=data, filetype="pdf")
+        try:
+            form = not doc.needs_pass and pdf_form.is_form(doc)
+        finally:
+            doc.close()
+        return pdf_form.to_docx(data) if form else None
+    except Exception:
+        return None
+
+
 def _pdf_to_docx(data: bytes) -> bytes:
+    form = _form_pdf(data)
+    if form is not None:
+        return form
     # pdf2docx rebuilds real paragraphs and tables (LibreOffice's PDF import makes floating text boxes).
     from pdf2docx import Converter  # type: ignore
 

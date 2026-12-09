@@ -72,14 +72,10 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
     footer = <AppFooter showPrimary={false} onPrevious={() => nav.goTo("template")} />;
   } else {
     const { matched, unsure, empty } = countMatches(slot.matches);
-    const unmatched = places.filter((p) => !slot.matches.some((m) => m.placeId === p.id));
-    const emptyPlaces = [
-      ...slot.matches.filter((m) => matchStatus(m) === "empty").map((m) => m.placeId),
-      ...unmatched.map((p) => p.id),
-    ];
+    // only rows still in the table count: a deleted row is not an empty one
+    const emptyPlaces = slot.matches.filter((m) => matchStatus(m) === "empty").map((m) => m.placeId);
     const label = (id: string) => places.find((p) => p.id === id)?.label ?? id;
     const joinPlaceId = dialog?.kind === "join" ? dialog.placeId : null;
-    const emptyCount = empty + unmatched.length;
 
     body = (
       <>
@@ -115,7 +111,7 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
           <div role="status" className="flex flex-1 flex-wrap items-center gap-4 text-[14px] leading-5 text-text">
             <StatusDot color="var(--leaf)" n={matched} label="matched" />
             {unsure > 0 && <StatusDot color="#f4b740" n={unsure} label="to check" />}
-            {emptyCount > 0 && <StatusDot color="var(--issue)" n={emptyCount} label="empty" />}
+            {empty > 0 && <StatusDot color="var(--issue)" n={empty} label="empty" />}
           </div>
         }
         onPrevious={() => nav.goTo("template")}

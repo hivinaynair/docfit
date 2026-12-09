@@ -1,0 +1,97 @@
+"""
+Local check of the form-PDF converter (needs PyMuPDF, which pdf2docx installs):
+  python3 -I render-service/test_pdf_form.py
+Builds small PDFs the way a designed form draws its blanks and checks what the converter makes of them.
+"""
+
+import os
+import re
+import sys
+import zipfile
+import io
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pdf_form  # noqa: E402
+from pdf_form import pymupdf  # noqa: E402
+
+
+def make(draw) -> bytes:
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    draw(page)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def dotted(page, x0, x1, y):
+    x = x0
+    while x < x1:
+        page.draw_rect(pymupdf.Rect(x, y, x + 1, y + 1), color=None, fill=(0.6, 0.6, 0.6))
+        x += 2.5
+
+
+def form(page):
+    page.insert_text((60, 100), "Employee Name", fontsize=10)
+    dotted(page, 140, 220, 101)  # a dotted line after its label
+    page.insert_text((300, 100), "Pay Date", fontsize=10)
+    page.draw_rect(pymupdf.Rect(350, 101, 430, 101.75), color=None, fill=(0.5, 0.5, 0.5))  # a solid one
+    page.insert_text((60, 150), "Working Days", fontsize=9)
+    dotted(page, 60, 130, 172)  # a line under its label, with room to write
+    page.insert_text((60, 200), "Section Heading", fontsize=12)
+    page.draw_rect(pymupdf.Rect(60, 203, 150, 203.75), color=None, fill=(0, 0, 0))  # an underline: no room
+    page.draw_rect(pymupdf.Rect(60, 700, 200, 700.75), color=None, fill=(0, 0, 0))  # a signature line
+    page.insert_text((90, 712), "Employee Signature", fontsize=9)
+    # a table drawn as row lines cut at the columns, amounts on the right
+    xs = [60, 220, 320, 440, 540]
+    for name, x, size in (("EARNINGS", 66, 9), ("AMOUNT", 276, 9), ("DEDUCTIONS", 326, 9), ("AMOUNT", 496, 9)):
+        page.insert_text((x, 318), name, fontsize=size)
+    rows = [("Basic Salary", "Provident Fund"), ("Bonus", ""), ("Gross Earnings", "Total Deductions")]
+    for i, (a, b) in enumerate(rows):
+        top = 330 + 30 * i
+        page.insert_text((66, top + 19), a, fontsize=10)
+        if b:
+            page.insert_text((326, top + 19), b, fontsize=10)
+        if i < len(rows) - 1:
+            for x0, x1 in zip(xs, xs[1:]):
+                page.draw_rect(pymupdf.Rect(x0, top + 30, x1, top + 30.75), color=None, fill=(0.9, 0.9, 0.9))
+    page.draw_rect(pymupdf.Rect(60, 330, 540, 330.75), color=None, fill=(0.9, 0.9, 0.9))  # under the headings, one piece
+
+
+def letter(page):
+    for i, line in enumerate(["Dear {{name}},", "Your admission is confirmed for the coming year.", "Please report on the first day."]):
+        page.insert_text((60, 100 + 16 * i), line, fontsize=11)
+    page.insert_text((60, 200), "Date", fontsize=10)
+    page.draw_rect(pymupdf.Rect(90, 201, 180, 201.75), color=None, fill=(0, 0, 0))
+
+
+def check(name, ok):
+    print(("ok   " if ok else "FAIL ") + name)
+    return ok
+
+
+passed = True
+data = make(form)
+doc = pymupdf.open(stream=data, filetype="pdf")
+info = pdf_form._read(doc[0])
+labels = sorted((b["label"] or b["above"])["text"] for b in info["blanks"])
+passed &= check("lines after a label and under one are blanks; an underline and a signature line are not", labels == ["Employee Name", "Pay Date", "Working Days"])
+grid = info["grids"][0] if info["grids"] else None
+shape = [[" ".join(s["text"] for s in c) for c in row] for row in grid["cells"]] if grid else None
+passed &= check(
+    "the table has its heading row, and an empty cell beside each label",
+    shape == [["EARNINGS", "AMOUNT", "DEDUCTIONS", "AMOUNT"], ["Basic Salary", "", "Provident Fund", ""], ["Bonus", "", "", ""], ["Gross Earnings", "", "Total Deductions", ""]],
+)
+passed &= check("it is a form", pdf_form.is_form(doc))
+doc.close()
+
+xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(data))).read("word/document.xml").decode()
+passed &= check("one table per blank, one for the grid", xml.count("<w:tbl>") == 4)
+passed &= check("amount cells are right-aligned like their heading", len(re.findall(r'<w:jc w:val="right"/>', xml)) == 2 + 6)
+passed &= check("the text is written back as text", "Employee Signature" in xml and "Section Heading" in xml)
+
+doc = pymupdf.open(stream=make(letter), filetype="pdf")
+passed &= check("a letter with one drawn line is not a form", not pdf_form.is_form(doc))
+doc.close()
+
+sys.exit(0 if passed else 1)

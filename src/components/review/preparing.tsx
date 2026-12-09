@@ -49,7 +49,8 @@ export function ReviewPreparing({
       <PreparingIllustration />
       <div className="flex flex-col items-center gap-2.5 text-center">
         {notify}
-        <span className="text-[14px] leading-5 text-text-2">You can close this page. Your work is saved.</span>
+        {/* Shown when the notify button isn't (notifications blocked or not possible): it brings its own line. */}
+        <span className="text-[14px] leading-5 text-text-2 [[data-notify-hint]~&]:hidden">You can close this page. Your work is saved.</span>
         <TextButton className="text-text-2" onClick={onCancel}>
           Cancel
         </TextButton>

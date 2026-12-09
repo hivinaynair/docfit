@@ -67,7 +67,10 @@ export function findIssues(input: {
   const issues: Issue[] = [];
   const add = (type: IssueType, documentId: string, placeId: string) => issues.push({ id: issueId(type, documentId, placeId), type, documentId, placeId });
   const places = new Map(a.places.map((p) => [p.id, p]));
-  const matched = input.matches.filter((m) => m.source.kind !== "none" && places.has(m.placeId));
+  // not the places with nothing chosen, nor the ones left blank on purpose
+  const matched = input.matches.filter(
+    (m) => m.source.kind !== "none" && m.source.kind !== "blank" && !(m.source.kind === "text" && !m.source.text) && places.has(m.placeId),
+  );
 
   documents.forEach((d, i) => {
     for (const p of a.places) {

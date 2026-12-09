@@ -127,7 +127,7 @@ export function findIssues(
     let pageCount = 1;
     for (const p of template.places) {
       const m = matches.find((x) => x.placeId === p.id);
-      if (!m || m.source.kind === "none") continue; // left empty on purpose at Match
+      if (!m || m.source.kind === "none" || m.source.kind === "blank") continue; // left empty on purpose at Match
       const v = d.values[p.id] ?? "";
       const fit = d.styles[p.id]?.fit;
       if (!v.trim()) {

@@ -137,6 +137,30 @@ export const STATE_FIXTURES: StateFixture[] = [
   },
   { id: "spreadsheet-ready", group: "Upload spreadsheet", title: "Ready", step: "spreadsheet", state: () => base({ spreadsheet: { status: "ready", data: sheet() } }) },
   {
+    id: "spreadsheet-details-above",
+    group: "Upload spreadsheet",
+    title: "Ready: details above the table",
+    step: "spreadsheet",
+    state: () => {
+      const s = sheet();
+      const fixed = [
+        { id: "B1", name: "Pay Month", value: "Nov 2026" },
+        { id: "B2", name: "Working Days", value: "30" },
+      ];
+      return base({
+        spreadsheet: {
+          status: "ready",
+          data: {
+            ...s,
+            headerRow: 4,
+            columns: [...s.columns, ...fixed.map((f) => ({ id: f.id, name: f.name, fixed: true }))],
+            rows: s.rows.map((r) => ({ ...r, ...Object.fromEntries(fixed.map((f) => [f.id, f.value])) })),
+          },
+        },
+      });
+    },
+  },
+  {
     id: "spreadsheet-skipped-rows",
     group: "Upload spreadsheet",
     title: "Ready: hidden and total rows skipped",

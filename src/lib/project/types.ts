@@ -32,6 +32,8 @@ export interface ProjectSummary {
 export interface Column {
   id: string;
   name: string;
+  /** Written once above the table ("Pay Month | Nov 2026"): the same value on every record. */
+  fixed?: boolean;
 }
 
 export interface SheetInfo {
@@ -136,6 +138,9 @@ export type MatchSource =
   | { kind: "column"; columnId: string }
   | { kind: "join"; columnIds: string[]; separator: JoinSeparator }
   | { kind: "text"; text: string }
+  /** Left blank on purpose: counts as matched, and an empty value is never reported as missing. */
+  | { kind: "blank" }
+  /** Nothing chosen yet. */
   | { kind: "none" };
 
 export interface Match {
