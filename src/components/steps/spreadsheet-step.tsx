@@ -197,7 +197,7 @@ export function SpreadsheetStep() {
   );
 }
 
-export function PrivacyLine({ children }: { children: React.ReactNode }) {
+function PrivacyLine({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-center gap-2 text-[13px] leading-[18px] text-text-2">
       <ShieldIcon className="text-leaf" />
