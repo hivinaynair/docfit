@@ -5,13 +5,14 @@ import { and, eq } from "drizzle-orm";
 import type { UploadTicket } from "@/lib/project/api-types";
 import { isCfb, isEncryptedOoxml, isPdf } from "@/lib/engine/sniff";
 import { extOf } from "@/lib/project/files";
-import type { FileMeta, Match, Spreadsheet, SpreadsheetReadResult, TemplateReadResult } from "@/lib/project/types";
+import type { FileMeta, Match, Spreadsheet, SpreadsheetReadResult, Template, TemplateReadResult } from "@/lib/project/types";
 import { config } from "../config";
 import { getDb } from "../db";
 import { files, matches, projects, spreadsheets, templates, type FileKind } from "../db/schema";
 import { DETECTOR_VERSION, engine } from "../engine";
+import type { AiUsage, TemplateAnalysis } from "@/lib/engine";
 import { HttpError, type Project } from "../http";
-import { convertToDocx, renderDocx } from "../render";
+import { convertToDocx, pdfPageImages, renderDocx } from "../render";
 import type { SessionUser } from "../session";
 import { getStorage } from "../storage";
 import { recordAiUsage } from "../usage";
@@ -174,10 +175,56 @@ function needsConversion(bytes: Uint8Array, ext: string) {
   return isPdf(bytes) || isCfb(bytes) || ["doc", "pdf", "rtf"].includes(ext);
 }
 
+const CHECK_BUDGET_MS = 40_000;
+
+/**
+ * The AI's second look at a freshly read template (see the engine's template/check): better names
+ * are taken, places that are no blanks dropped, and what it could not settle comes back as
+ * `template.check`. It only ever helps: off (DOCFIT_TEMPLATE_CHECK=0), no AI configured, too slow
+ * or failed, and the template is used as it was read.
+ */
+async function secondLook(
+  project: Project,
+  user: SessionUser,
+  docx: Uint8Array,
+  shown: Uint8Array,
+  read: { template: Template; analysis: TemplateAnalysis }
+): Promise<{ template: Template; analysis: TemplateAnalysis }> {
+  const aiReady = !!(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
+  if (process.env.DOCFIT_TEMPLATE_CHECK === "0" || !aiReady || !read.template.places.length) return read;
+  const look = async () => {
+    const marked = await renderDocx(
+      await engine.fillDocument({ templateDocx: docx, analysis: read.analysis, values: engine.checkMarkers(read.analysis), styles: {}, labels: {} })
+    );
+    const [original, withMarkers] = await pdfPageImages([shown, marked.pdf]);
+    const { value, usage } = await engine.checkTemplate({ analysis: read.analysis, original, marked: withMarkers });
+    await recordAiUsage(user.id, project.id, "checkTemplate", usage);
+    return { analysis: value.analysis, template: { ...read.template, places: value.places, ...(value.check ? { check: value.check } : {}) } };
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      look(),
+      new Promise<typeof read>((resolve) => {
+        timer = setTimeout(() => resolve(read), CHECK_BUDGET_MS);
+      }),
+    ]);
+  } catch (e) {
+    const usage = (e as { usage?: AiUsage[] } | undefined)?.usage;
+    if (usage?.length) await recordAiUsage(user.id, project.id, "checkTemplate", usage).catch(() => {});
+    console.warn("template check skipped:", String((e as Error)?.message ?? e).slice(0, 300));
+    return read;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function readTemplate(project: Project, user: SessionUser, fileId: string): Promise<TemplateReadResult> {
   const upload = await receiveUpload(project, fileId, "template");
   const { file } = upload;
   let { bytes, meta } = upload;
+  // A PDF is compared with itself as uploaded, so the check also sees what the conversion changed.
+  const uploadedPdf = isPdf(bytes) ? bytes : null;
   if (needsConversion(bytes, meta.ext)) {
     try {
       bytes = await convertToDocx(bytes, meta.name);
@@ -203,14 +250,18 @@ export async function readTemplate(project: Project, user: SessionUser, fileId: 
     await dropFile(file.id);
     return value.result.kind === "ok" ? { kind: "problem", problem: "readFailed" } : value.result;
   }
+  const shown = uploadedPdf ?? pdf;
+  const checked = shown
+    ? await secondLook(project, user, bytes, shown, { template: value.result.template, analysis: value.analysis })
+    : { template: value.result.template, analysis: value.analysis };
   const db = getDb();
   const [old] = await db.select({ fileId: templates.fileId }).from(templates).where(eq(templates.projectId, project.id));
   await resetDownstream(project, "files");
-  const values = { fileId: file.id, data: value.result.template, analysis: value.analysis };
+  const values = { fileId: file.id, data: checked.template, analysis: checked.analysis };
   await db.insert(templates).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: templates.projectId, set: values });
   if (old && old.fileId !== file.id) await dropFile(old.fileId);
   if (pdf) await getStorage().put(previewKey(file.storageKey), pdf, "application/pdf").catch(() => {});
-  return { ...value.result, template: withPreview(project, file.id, value.result.template, value.analysis) };
+  return { kind: "ok", template: withPreview(project, file.id, checked.template, checked.analysis) };
 }
 
 /** Storage key of the template's PDF preview, making it first if it's missing (templates read before previews were kept). */

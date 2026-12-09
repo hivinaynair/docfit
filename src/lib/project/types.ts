@@ -111,6 +111,15 @@ export interface Template {
   places: Place[];
   /** The template as a PDF, to show it (added when sent to the browser; not stored). */
   previewUrl?: string;
+  /** What a second look at the places found (AI, on upload) could not settle. Absent: nothing to say. */
+  check?: TemplateCheck;
+}
+
+export interface TemplateCheck {
+  /** Printed labels of blanks that may have been missed. */
+  missed: string[];
+  /** Labels of places whose value may not land where it should. */
+  unsure: string[];
 }
 
 export type TemplateProblem =
