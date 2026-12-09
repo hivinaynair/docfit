@@ -19,7 +19,7 @@ export function StepBar({
 }) {
   const currentIndex = STEPS.findIndex((s) => s.id === current);
   return (
-    <nav aria-label="Steps" className="flex shrink-0 justify-center bg-white px-6 pt-4">
+    <nav aria-label="Steps" className="flex shrink-0 justify-center bg-white px-6 pt-4 pb-3">
       <ol className="df-steps m-0 list-none p-0">
         {STEPS.map((s, i) => {
           const done = i < currentIndex;

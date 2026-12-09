@@ -84,14 +84,12 @@ export function validateMatches(out: z.infer<typeof MatchSchema>, analysis: Engi
       if (cols.length === 1) source = { kind: "column", columnId: cols[0] };
       else if (cols.length >= 2) source = { kind: "join", columnIds: cols, separator: m.separator ?? "space" };
       else return `${place.id}: "join" needs columns`;
-    } else if (m.type === "constant") {
-      const text = (m.text ?? "").trim() || place.constantValue || "";
-      source = { kind: "text", text };
     } else {
-      // a constant place with nothing to copy: the teacher types the text once
-      source = place.kind === "constant" ? { kind: "text", text: place.constantValue ?? "" } : { kind: "none" };
+      // "same text" only with a text to put in; with none the place shows as empty, for the teacher to fill
+      const text = (m.type === "constant" ? (m.text ?? "").trim() : "") || (m.type === "constant" || place.kind === "constant" ? place.constantValue || "" : "");
+      source = text ? { kind: "text", text } : { kind: "none" };
     }
-    result.push({ placeId: place.id, source, unsure: m.confidence === "low" || (source.kind === "text" && !source.text) });
+    result.push({ placeId: place.id, source, unsure: m.confidence === "low" });
   }
   return result;
 }

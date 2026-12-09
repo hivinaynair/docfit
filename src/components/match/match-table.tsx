@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, ChevronDown, Plus, Trash } from "lucide-react";
+import { ArrowLeft, Ban, Check, ChevronDown, Plus, Trash } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button, IconButton } from "@/components/ui/button";
@@ -175,7 +175,10 @@ function ColumnPicker({ place, match, columns }: { place: Place; match: Match; c
                 )}
                 aria-current={on ? "true" : undefined}
               >
-                {c.name}
+                <span>
+                  {c.name}
+                  {c.fixed && <span className="font-normal text-text-muted"> · above the table</span>}
+                </span>
                 {on && <Check size={16} strokeWidth={2.2} aria-hidden />}
               </CommandItem>
             );
@@ -215,6 +218,19 @@ function ColumnPicker({ place, match, columns }: { place: Place; match: Match; c
               <path d="M4 7h16M4 12h16M4 17h10" />
             </svg>
             Use the same text on every copy
+          </CommandItem>
+          <CommandItem
+            value="__blank"
+            forceMount
+            className={cn(
+              "justify-start gap-2.5 rounded-sm font-semibold text-navy",
+              match.source.kind === "blank" && "bg-cobalt-subtle text-cobalt-deep data-selected:bg-cobalt-subtle"
+            )}
+            aria-current={match.source.kind === "blank" ? "true" : undefined}
+            onSelect={() => a.setMatchSource(place.id, { kind: "blank" })}
+          >
+            <Ban size={16} strokeWidth={2} aria-hidden />
+            Leave this field blank
           </CommandItem>
         </CommandGroup>
       </CommandList>

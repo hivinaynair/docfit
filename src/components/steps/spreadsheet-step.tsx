@@ -210,6 +210,8 @@ function SpreadsheetFound({ sheet, onChangeHeader }: { sheet: Spreadsheet; onCha
   const empty = sheet.emptyRowNumbers;
   const hidden = (sheet.skippedRows ?? []).filter((r) => r.reason === "hidden").map((r) => r.row);
   const totals = (sheet.skippedRows ?? []).filter((r) => r.reason === "total").map((r) => r.row);
+  const fixed = sheet.columns.filter((c) => c.fixed);
+  const shown = fixed.slice(0, 3).map((c) => c.name);
   return (
     <div className="df-card flex flex-col gap-4 p-6">
       <ul className="df-checklist">
@@ -219,12 +221,22 @@ function SpreadsheetFound({ sheet, onChangeHeader }: { sheet: Spreadsheet; onCha
         <FoundItem>
           <span className="flex flex-1 items-center justify-between gap-3">
             <span>
-              <b>{sheet.columns.length}</b> columns found
+              <b>{sheet.columns.length - fixed.length}</b> columns found
               <span className="text-text-2"> · names in row {sheet.headerRow}</span>
             </span>
             <TextButton onClick={onChangeHeader}>Change</TextButton>
           </span>
         </FoundItem>
+        {fixed.length > 0 && (
+          <FoundItem>
+            <b>{fixed.length}</b> {fixed.length === 1 ? "detail" : "details"} found above the table
+            <span className="text-text-2">
+              {" "}
+              · {shown.join(", ")}
+              {fixed.length > shown.length && ` and ${fixed.length - shown.length} more`}
+            </span>
+          </FoundItem>
+        )}
       </ul>
       {empty.length > 0 && (
         <SkippedBar

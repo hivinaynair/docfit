@@ -1,7 +1,9 @@
 import type { Column } from "./types";
 
 /** Ways to name each exported file, best guess first. */
-export function namingOptions(columns: Column[]) {
+export function namingOptions(all: Column[]) {
+  // a detail from above the table is the same on every record: no use in a file name
+  const columns = all.filter((c) => !c.fixed);
   const has = (id: string) => columns.some((c) => c.id === id);
   const name = (ids: string[]) => ids.map((id) => columns.find((c) => c.id === id)?.name ?? id);
   const opts: { ids: string[]; label: string }[] = [];

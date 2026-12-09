@@ -167,6 +167,44 @@ export function detectHeaderRow(cells: string[][]): number {
 
 const colLetter = (i: number) => XLSX.utils.encode_col(i);
 
+const MAX_DETAILS = 20;
+/** A label: short, has a letter, not a number or date. */
+const isLabel = (v: string) => v.length <= 40 && /\p{L}/u.test(v) && !looksNumeric(v);
+
+/**
+ * Details written once above the table: "Pay Month | Nov 2026" in two cells, or "Class: 10 B" in one.
+ * A row counts only when all of it reads as such pairs, so a title line or a stray cell is left alone.
+ * `cell` is the value's address (B1): it is the detail's id, and can never clash with a column letter.
+ */
+function detailsAbove(cells: string[][], headerRow: number, hidden: Set<number>): { cell: string; name: string; value: string }[] {
+  const out: { cell: string; name: string; value: string }[] = [];
+  const headerStart = (cells[headerRow - 1] ?? []).findIndex((v) => v !== "");
+  for (let r = 0; r < headerRow - 1 && out.length < MAX_DETAILS; r++) {
+    if (hidden.has(r)) continue;
+    const row = cells[r] ?? [];
+    const at = row.map((v, c) => (v !== "" ? c : -1)).filter((c) => c >= 0);
+    if (!at.length || at.length > 8) continue;
+    // right on top of the column names and starting further right: a group heading over some columns
+    if (r === headerRow - 2 && at[0] > Math.max(0, headerStart)) continue;
+    const found: typeof out = [];
+    let i = 0;
+    while (i < at.length) {
+      const v = row[at[i]];
+      const inline = /^([^:：]{1,40}?)\s*[:：]\s*(\S[\s\S]*)$/.exec(v);
+      if (inline && isLabel(inline[1])) {
+        found.push({ cell: XLSX.utils.encode_cell({ r, c: at[i] }), name: inline[1], value: inline[2] });
+        i += 1;
+      } else if (isLabel(v) && i + 1 < at.length) {
+        // the value is the next filled cell (a merged label leaves a gap)
+        found.push({ cell: XLSX.utils.encode_cell({ r, c: at[i + 1] }), name: v.replace(/\s*[:：-]\s*$/, ""), value: row[at[i + 1]] });
+        i += 2;
+      } else break;
+    }
+    if (i === at.length) out.push(...found);
+  }
+  return out.slice(0, MAX_DETAILS);
+}
+
 function buildSpreadsheet(raw: RawSheet, file: FileMeta, sheetCount: number, headerRow: number, suggested: number): Spreadsheet {
   const cells = raw.cells;
   const header = cells[headerRow - 1] ?? [];
@@ -209,6 +247,16 @@ function buildSpreadsheet(raw: RawSheet, file: FileMeta, sheetCount: number, hea
     rows.push(rec);
   });
   if (rows.length > MAX_DATA_ROWS) throw new SheetProblemError("tooLarge");
+  // details above the table become columns of their own, with the same value on every record
+  for (const d of detailsAbove(cells, headerRow, raw.hiddenRows)) {
+    let name = d.name.replace(/\s+/g, " ").trim();
+    const k = name.toLowerCase();
+    const n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    if (n > 1) name = `${name} (${n})`;
+    columns.push({ id: d.cell, name, fixed: true });
+    for (const rec of rows) rec[d.cell] = d.value;
+  }
   const sheet: Spreadsheet = {
     file,
     sheetName: raw.name,

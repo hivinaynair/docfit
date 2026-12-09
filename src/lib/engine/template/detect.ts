@@ -665,8 +665,8 @@ function tableCandidates(table: Table) {
 }
 
 // ---------------------------------------------------------------- main analysis
-/** Version of the candidate rules (3: candidates carry flow/wrap; 4: and the value's own look); stored analyses made by another version are re-checked candidate by candidate at fill time. */
-export const DETECTOR_VERSION = 4;
+/** Version of the candidate rules (3: candidates carry flow/wrap; 4: and the value's own look; 5: a "Label:" over an empty cell is one place); stored analyses made by another version are re-checked candidate by candidate at fill time. */
+export const DETECTOR_VERSION = 5;
 
 /** Parts besides word/document.xml that can hold places (headers, footers, foot/endnotes). */
 export const EXTRA_PART_RE = /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/;
@@ -716,8 +716,11 @@ export function analyzeXml(xml: string, opts: { part?: string; idOffset?: number
       }
       // empty cell beside "Label:" -> the trailing empty label_colon in the left cell is the same place
       const left = cell.table.rows[cell.row].find((x) => x.col + x.span === cell.col);
-      if (left)
-        cellParas(left).forEach((p) => (p.cands = p.cands.filter((x) => !(x.rule === "label_colon" && x.blank && x.start >= p.text.trimEnd().length))));
+      // ... and so is the one in the "Label:" cell over an empty cell that takes its name from it
+      const over = c.rule === "table_header" ? cell.table.rows[0]?.find((x) => x.col <= cell.col && cell.col < x.col + x.span) : undefined;
+      for (const from of [left, over])
+        if (from)
+          cellParas(from).forEach((p) => (p.cands = p.cands.filter((x) => !(x.rule === "label_colon" && x.blank && x.start >= p.text.trimEnd().length))));
       return true;
     });
   }

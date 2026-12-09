@@ -103,23 +103,35 @@ export function NotifyButton() {
       </p>
     );
   }
+  // Only where a notification can really be sent; elsewhere the page keeps its own "you can close this page" line.
+  const hint = (
+    <span data-notify-hint className="text-[14px] leading-5 text-text-2">
+      You don&apos;t need to wait here. We&apos;ll notify you as soon as they&apos;re ready.
+    </span>
+  );
   if (state === "on") {
     return (
-      <Button variant="secondary" aria-pressed onClick={turnOff} title="Stop the notification">
-        <Check size={16} strokeWidth={2.4} className="text-leaf" aria-hidden />
-        We&apos;ll notify you when it&apos;s ready
-      </Button>
+      <>
+        <Button variant="secondary" aria-pressed onClick={turnOff} title="Stop the notification">
+          <Check size={16} strokeWidth={2.4} className="text-leaf" aria-hidden />
+          We&apos;ll notify you when it&apos;s ready
+        </Button>
+        {hint}
+      </>
     );
   }
   return (
-    <Button
-      variant="secondary"
-      aria-pressed={false}
-      disabled={state === "busy" || state === "checking"}
-      onClick={turnOn}
-    >
-      <Bell size={16} strokeWidth={1.8} aria-hidden />
-      Notify me when it&apos;s ready
-    </Button>
+    <>
+      <Button
+        variant="secondary"
+        aria-pressed={false}
+        disabled={state === "busy" || state === "checking"}
+        onClick={turnOn}
+      >
+        <Bell size={16} strokeWidth={1.8} aria-hidden />
+        Notify me when it&apos;s ready
+      </Button>
+      {hint}
+    </>
   );
 }

@@ -130,3 +130,45 @@ test("problems: locked, wrong type, empty, looks like a template", async () => {
   const prose = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
   assert.deepEqual(await engine.readSpreadsheet(prose, meta("hallticket.xlsx", prose)), { kind: "problem", problem: "looksLikeTemplate" });
 });
+
+test("details above the table become fixed columns", async () => {
+  const build = (aoa: (string | number)[][]) => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Employees");
+    return new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+  };
+  const table = [
+    ["Emp ID", "Employee Name", "Designation", "Net Pay"],
+    ["EMP1001", "Rahul Sharma", "Engineering Manager", 98000],
+    ["EMP1002", "Priya Nair", "Senior Software Engineer", 76000],
+    ["EMP1003", "Amit Kulkarni", "Software Engineer", 54000],
+  ];
+  const read = async (aoa: (string | number)[][]) => {
+    const b = build(aoa);
+    const res = await engine.readSpreadsheet(b, meta("pay.xlsx", b));
+    assert.equal(res.kind, "ok");
+    return (res as { spreadsheet: Spreadsheet }).spreadsheet;
+  };
+  const fixedOf = (s: Spreadsheet) => s.columns.filter((c) => c.fixed).map((c) => [c.id, c.name, s.rows[0][c.id]]);
+
+  // label and value in two cells, a blank row, then the table
+  let s = await read([["Pay Month", "Nov 2026"], ["Working Days", 30], [], ...table]);
+  assert.equal(s.headerRow, 4);
+  assert.equal(s.rows.length, 3);
+  assert.deepEqual(fixedOf(s), [["B1", "Pay Month", "Nov 2026"], ["B2", "Working Days", "30"]]);
+  assert.ok(s.rows.every((r) => r.B1 === "Nov 2026" && r.B2 === "30"), "same value on every record");
+  assert.deepEqual(s.columns.filter((c) => !c.fixed).map((c) => c.name), ["Emp ID", "Employee Name", "Designation", "Net Pay"]);
+
+  // no blank row; "Label: value" in one cell; two pairs on one row; a title line is not a detail
+  s = await read([["ACME PRIVATE LIMITED"], ["Pay Month: Nov 2026"], ["Working Days:", 30, "Location", "Pune"], ...table]);
+  assert.equal(s.headerRow, 4);
+  assert.deepEqual(fixedOf(s), [["A2", "Pay Month", "Nov 2026"], ["B3", "Working Days", "30"], ["D3", "Location", "Pune"]]);
+
+  // a group heading right above the column names is not a detail; a name already used gets a number
+  s = await read([["Net Pay", "see below"], [], ["", "", "Earnings", "Deductions"], ...table]);
+  assert.deepEqual(fixedOf(s), [["B1", "Net Pay (2)", "see below"]]);
+
+  // nothing above the table: nothing added
+  s = await read(table);
+  assert.deepEqual(fixedOf(s), []);
+});

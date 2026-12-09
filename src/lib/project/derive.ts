@@ -15,8 +15,11 @@ import type {
 
 /* ------------------------------ Matching ------------------------------ */
 
+/** Nothing to put in: no source chosen, or "same text" with no text (older matches). */
+export const isEmptySource = (s: MatchSource) => s.kind === "none" || (s.kind === "text" && !s.text);
+
 export function matchStatus(m: Match): MatchStatus {
-  if (m.source.kind === "none") return "empty";
+  if (isEmptySource(m.source)) return "empty";
   return m.unsure ? "unsure" : "matched";
 }
 
@@ -32,7 +35,9 @@ export function sourceLabel(source: MatchSource, columns: Column[]): string {
     case "join":
       return source.columnIds.map((id) => columnName(columns, id)).join(" + ");
     case "text":
-      return `Same text: ${source.text}`;
+      return source.text ? `Same text: ${source.text}` : "Choose a column";
+    case "blank":
+      return "Left blank";
     case "none":
       return "Choose a column";
   }
@@ -49,6 +54,7 @@ export function resolveValue(source: MatchSource, row: Record<string, string>): 
         .join(source.separator === "comma" ? ", " : source.separator === "none" ? "" : " ");
     case "text":
       return source.text;
+    case "blank":
     case "none":
       return "";
   }

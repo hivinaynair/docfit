@@ -691,3 +691,14 @@ function hasSoffice(): boolean {
     return false;
   }
 }
+
+test("an empty cell under a \"Label:\" cell is one place, not two", async () => {
+  const tc = (inner: string, span = 1) => `<w:tc><w:tcPr><w:tcW w:w="${3000 * span}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}</w:tcPr>${inner}</w:tc>`;
+  // a PDF form rebuilt as tables: the label over its blank, and a heading over "₹ | blank"
+  const over = `<w:tbl><w:tr>${tc(p(r("Amount in words:")))}</w:tr><w:tr>${tc("<w:p/>")}</w:tr></w:tbl>`;
+  const sign = `<w:tbl><w:tr>${tc(p(r("TOTAL NET PAYABLE")), 2)}</w:tr><w:tr>${tc(p(r("₹")))}${tc("<w:p/>")}</w:tr></w:tbl>`;
+  const an = await analyse(await makeDocx(over + p() + sign + p()));
+  assert.deepEqual(an.places.map((x) => x.label), ["Amount in words:", "TOTAL NET PAYABLE"]);
+  const out = await fill(await makeDocx(over + p() + sign + p()), an, { [an.places[0].id]: "Rupees Ten Only", [an.places[1].id]: "10" });
+  assert.equal(texts(await part(out)), "Amount in words:Rupees Ten OnlyTOTAL NET PAYABLE₹10");
+});

@@ -318,6 +318,7 @@ function validMatch(m: unknown, placeIds: Set<string>, columnIds: Set<string>): 
       return Array.isArray(s.columnIds) && s.columnIds.every((c) => columnIds.has(c)) && (s.separator === "space" || s.separator === "comma" || s.separator === "none");
     case "text":
       return typeof s.text === "string" && s.text.length <= 2000;
+    case "blank":
     case "none":
       return true;
     default:

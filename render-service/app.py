@@ -32,6 +32,7 @@ image = (
     )
     .pip_install("fastapi[standard]", "pypdf", "pyjwt[crypto]>=2.15", "pdf2docx==0.5.13")
     .add_local_file(Path(__file__).parent / "convert.py", "/root/convert.py")
+    .add_local_file(Path(__file__).parent / "pdf_form.py", "/root/pdf_form.py")
     .add_local_file(Path(__file__).parent / "auth.py", "/root/auth.py")
 )
 

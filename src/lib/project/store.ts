@@ -1,7 +1,7 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { ProjectSnapshot, ReviewChange, ReviewPayload } from "./api-types";
 import { ExportLimitError, type DocfitBackend } from "./backend";
-import { buildPages, firstPageOf } from "./derive";
+import { buildPages, firstPageOf, isEmptySource } from "./derive";
 import { checkSpreadsheetFile, checkTemplateFile, toFileMeta } from "./files";
 import { namingOptions } from "./naming";
 import type {
@@ -899,8 +899,8 @@ export function createProjectStore(
         const m = get().match;
         const t = get().template;
         if (m.status !== "review" || t.status !== "ready") return false;
-        const needsConfirm =
-          m.matches.some((x) => x.unsure || x.source.kind === "none") || m.matches.length < t.data.places.length;
+        // a deleted row is the teacher's choice: only rows still in the table can hold the way up
+        const needsConfirm = m.matches.some((x) => x.unsure || isEmptySource(x.source));
         if (needsConfirm) {
           set({ dialog: { kind: "continueMatch" } });
           return false;
