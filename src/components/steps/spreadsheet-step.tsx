@@ -214,7 +214,7 @@ function SpreadsheetFound({ sheet, onChangeHeader }: { sheet: Spreadsheet; onCha
     <div className="df-card flex flex-col gap-4 p-6">
       <ul className="df-checklist">
         <FoundItem>
-          <b>{sheet.rows.length}</b> rows found
+          <b>{sheet.rows.length}</b> {sheet.rows.length === 1 ? "record" : "records"} found
         </FoundItem>
         <FoundItem>
           <span className="flex flex-1 items-center justify-between gap-3">
