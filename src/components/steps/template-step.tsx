@@ -19,7 +19,7 @@ import { useActions, useProject, useProjectNav } from "@/lib/project/context";
 import { templateProblemCopy } from "@/lib/project/copy";
 import { TEMPLATE_ACCEPT, formatSize } from "@/lib/project/files";
 import type { Template } from "@/lib/project/types";
-import { PrivacyLine, UploadHead } from "./spreadsheet-step";
+import { UploadHead } from "./spreadsheet-step";
 
 const READING_STAGES = ["File opened", "Reading the layout", "Finding places to fill", "Saving fonts and spacing"];
 
@@ -50,7 +50,6 @@ export function TemplateStep() {
             accept={TEMPLATE_ACCEPT}
             onFile={a.uploadTemplate}
           />
-          <PrivacyLine>Your layout stays as it is</PrivacyLine>
         </>
       );
       break;
