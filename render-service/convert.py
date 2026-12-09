@@ -118,9 +118,10 @@ def _soffice_to_docx(data: bytes, ext: str, soffice: str, infilter: str | None =
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _form_pdf(data: bytes) -> bytes | None:
+def _form_pdf(data: bytes, soffice: str) -> bytes | None:
     """A PDF designed as a form (drawn lines and empty boxes to write in), rebuilt so its blanks are
-    real. None for any other PDF, or when it cannot be read this way: pdf2docx takes those."""
+    real. None for any other PDF, when it cannot be read this way, or when the rebuilt file does not
+    come out looking like the original: pdf2docx takes those."""
     try:
         import pdf_form
 
@@ -129,13 +130,17 @@ def _form_pdf(data: bytes) -> bytes | None:
             form = not doc.needs_pass and pdf_form.is_form(doc)
         finally:
             doc.close()
-        return pdf_form.to_docx(data) if form else None
+        if not form:
+            return None
+        docx = pdf_form.to_docx(data)
+        rendered = base64.b64decode(convert_batch([("form.docx", docx)], soffice)[0]["pdf"])
+        return docx if pdf_form.same_layout(data, rendered) else None
     except Exception:
         return None
 
 
-def _pdf_to_docx(data: bytes) -> bytes:
-    form = _form_pdf(data)
+def _pdf_to_docx(data: bytes, soffice: str = "soffice") -> bytes:
+    form = _form_pdf(data, soffice)
     if form is not None:
         return form
     # pdf2docx rebuilds real paragraphs and tables (LibreOffice's PDF import makes floating text boxes).
@@ -168,7 +173,7 @@ def to_docx(name: str, data: bytes, soffice: str = "soffice") -> dict:
     if len(data) > MAX_FILE_BYTES:
         raise RenderError(413, f"{name} is too large")
     if data.startswith(b"%PDF"):
-        docx = _pdf_to_docx(data)
+        docx = _pdf_to_docx(data, soffice)
     elif data.startswith(b"\xd0\xcf\x11\xe0"):  # OLE compound file: .doc
         docx = _soffice_to_docx(data, "doc", soffice)
     elif data.lstrip()[:5].lower() == b"{\\rtf":

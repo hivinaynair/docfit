@@ -506,3 +506,36 @@ def to_docx(data: bytes) -> bytes:
         for i, (ext, picture) in enumerate(media):
             z.writestr(f"word/media/page{i + 1}.{ext}", picture)
     return out.getvalue()
+
+
+# ---------------------------------------------------------------- checking the result
+
+MOVED = 4.0  # points a word may sit away from where it was
+MAX_MOVED = 0.02  # share of words allowed to; more and the rebuild is not trusted
+
+
+def same_layout(original: bytes, rendered: bytes) -> bool:
+    """True when the rebuilt .docx, rendered back to PDF, has the original's pages with every word where
+    it was. Fonts differ a little between machines, so a few words a few points off still pass."""
+    a = pymupdf.open(stream=original, filetype="pdf")
+    b = pymupdf.open(stream=rendered, filetype="pdf")
+    try:
+        if len(a) != len(b):
+            return False
+        total = off = 0
+        for pa, pb in zip(a, b):
+            got: dict[str, list[tuple[float, float]]] = {}
+            for w in pb.get_text("words"):
+                got.setdefault(w[4], []).append((w[0], w[1]))
+            want: dict[str, list[tuple[float, float]]] = {}
+            for w in pa.get_text("words"):
+                want.setdefault(w[4], []).append((w[0], w[1]))
+            for text, places in want.items():
+                there = sorted(got.get(text, []))
+                total += len(places)
+                off += max(0, len(places) - len(there))
+                off += sum(1 for (x, y), (gx, gy) in zip(sorted(places), there) if abs(x - gx) > MOVED or abs(y - gy) > MOVED)
+        return total > 0 and off <= MAX_MOVED * total
+    finally:
+        a.close()
+        b.close()

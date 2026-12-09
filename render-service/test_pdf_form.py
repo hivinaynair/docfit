@@ -90,6 +90,18 @@ passed &= check("one table per blank, one for the grid", xml.count("<w:tbl>") ==
 passed &= check("amount cells are right-aligned like their heading", len(re.findall(r'<w:jc w:val="right"/>', xml)) == 2 + 6)
 passed &= check("the text is written back as text", "Employee Signature" in xml and "Section Heading" in xml)
 
+# the check on the result: the same page passes, one with its words moved does not
+def shifted(page):
+    form(page)
+    for w in page.get_text("words")[:6]:
+        page.add_redact_annot(pymupdf.Rect(w[:4]))
+    page.apply_redactions()
+    page.insert_text((300, 600), "Employee Name Pay Date Working", fontsize=10)
+
+
+passed &= check("the same page is the same layout", pdf_form.same_layout(data, data))
+passed &= check("moved words are not", not pdf_form.same_layout(data, make(shifted)))
+
 doc = pymupdf.open(stream=make(letter), filetype="pdf")
 passed &= check("a letter with one drawn line is not a form", not pdf_form.is_form(doc))
 doc.close()
