@@ -63,6 +63,8 @@ export interface ProjectSnapshot {
   /** A prepare job still running (the page was reloaded while preparing), or the last one that failed. */
   prepareJob: JobInfo | null;
   chat: AiMessage[];
+  /** True until this user has got a file going anywhere: the sample offer shows only then. */
+  firstFile?: boolean;
 }
 
 export interface ProjectListItem {

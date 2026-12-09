@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { lockProject, stopJobs } from "./job-state";
 import { cancelRuns } from "./runs";
 import type { JobInfo, ProjectListItem, ProjectSnapshot, ReviewPayload } from "@/lib/project/api-types";
@@ -6,6 +6,7 @@ import type { AiMessage, Match } from "@/lib/project/types";
 import { config } from "../config";
 import { getDb } from "../db";
 import {
+  aiUsage,
   chatMessages,
   documents,
   files,
@@ -78,11 +79,20 @@ export async function projectSnapshot(project: Project, user: SessionUser): Prom
     .limit(1);
   const chat = await db.select().from(chatMessages).where(eq(chatMessages.projectId, project.id)).orderBy(asc(chatMessages.createdAt));
   const review = await loadReview(project);
+  // First file: no spreadsheet in any other project, and no AI run on record (that outlives deleted projects).
+  const [otherSheet] = await db
+    .select({ id: projects.id })
+    .from(spreadsheets)
+    .innerJoin(projects, eq(projects.id, spreadsheets.projectId))
+    .where(and(eq(projects.userId, user.id), ne(projects.id, project.id)))
+    .limit(1);
+  const [usedAi] = otherSheet ? [true] : await db.select({ id: aiUsage.id }).from(aiUsage).where(eq(aiUsage.userId, user.id)).limit(1);
   const activePrepare = lastPrepare && (lastPrepare.status === "queued" || lastPrepare.status === "running" || (lastPrepare.status === "failed" && !review));
 
   return {
     project: { id: project.code, name: project.name },
     user: me(user),
+    firstFile: !otherSheet && !usedAi,
     spreadsheet: sheet?.data
       ? { status: "ready", data: sheet.data }
       : sheet && sheetFile && sheet.sheets
