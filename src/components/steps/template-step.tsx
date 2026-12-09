@@ -18,7 +18,7 @@ import { FoundItem, ReadingCard } from "@/components/upload/reading-card";
 import { useActions, useProject, useProjectNav } from "@/lib/project/context";
 import { templateProblemCopy } from "@/lib/project/copy";
 import { TEMPLATE_ACCEPT, formatSize } from "@/lib/project/files";
-import type { Template } from "@/lib/project/types";
+import type { Template, TemplateCheck } from "@/lib/project/types";
 import { UploadHead } from "./spreadsheet-step";
 
 const READING_STAGES = ["File opened", "Reading the layout", "Finding places to fill", "Saving fonts and spacing"];
@@ -139,6 +139,39 @@ export function TemplateStep() {
   );
 }
 
+const listed = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 4).join(", ")} and ${xs.length - 4} more` : xs.join(", "));
+
+/** What the second look at the template could not settle: advice only, never in the way of Continue. */
+function CheckNote({ check }: { check: TemplateCheck }) {
+  const missed = check.missed.length;
+  const unsure = check.unsure.length;
+  if (!missed && !unsure) return null;
+  return (
+    <div className="df-warnbar !items-start" data-template-check>
+      <span className="df-warnbar__dot" aria-hidden>
+        !
+      </span>
+      <div className="flex flex-1 flex-col gap-1">
+        {missed > 0 && (
+          <p className="m-0">
+            We may have missed <b>{missed}</b> {missed === 1 ? "field" : "fields"}: {listed(check.missed)}.
+          </p>
+        )}
+        {unsure > 0 && (
+          <p className="m-0">
+            {unsure === 1 ? "One value" : `${unsure} values`} may not land in the right spot: {listed(check.unsure)}.
+          </p>
+        )}
+        <p className="m-0 text-text-2">
+          {missed > 0
+            ? "Look at the page below. You can carry on, or mark a missing field in your file as {{Field name}} and add it again."
+            : "Look at the page below. You can carry on and check the filled pages before you download."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** "A4" reads as "A4 portrait"; landscape and custom sizes already say what they are. */
 const pageLabel = (size: string) => (/^[A-Za-z]+\d*$/.test(size) ? `${size} portrait` : size);
 
@@ -159,7 +192,9 @@ function TemplateSummary({ template, onReplace }: { template: Template; onReplac
               <b>{n}</b> {n === 1 ? "place" : "places"} to fill found
             </FoundItem>
           </ul>
-        ) : (
+        ) : null}
+        {n > 0 && template.check ? <CheckNote check={template.check} /> : null}
+        {n > 0 ? null : (
           <>
             <ul className="df-checklist">
               <FoundItem>File opened</FoundItem>

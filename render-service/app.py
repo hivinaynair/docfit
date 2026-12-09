@@ -55,7 +55,7 @@ async def convert(request: Request):
     from fastapi.responses import JSONResponse
 
     from auth import verify_vercel_oidc
-    from convert import MAX_REQUEST_BYTES, RenderError, convert_batch, to_docx
+    from convert import MAX_REQUEST_BYTES, RenderError, convert_batch, to_docx, to_images
 
     try:
         # Fetching Vercel's keys is blocking I/O (cached after the first call).
@@ -72,6 +72,8 @@ async def convert(request: Request):
             if len(files) != 1:
                 raise RenderError(400, "Send one file to convert")
             results = [await run_in_threadpool(to_docx, *files[0])]
+        elif request.query_params.get("to") == "png":
+            results = await run_in_threadpool(to_images, files)
         else:
             results = await run_in_threadpool(convert_batch, files)
         return JSONResponse({"results": results})

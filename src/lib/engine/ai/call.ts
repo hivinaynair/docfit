@@ -4,6 +4,8 @@
  * Primary model:  DOCFIT_AI_MODEL           (default alibaba/qwen3.8-flash)
  * Fallback model: DOCFIT_AI_FALLBACK_MODEL  (default google/gemini-4-hydrogen)
  *
+ * Vision model:   DOCFIT_AI_VISION_MODEL    (default: the fallback model; calls with pictures use only this one)
+ *
  * Every call uses low reasoning effort (the portable AI SDK `reasoning: "low"`, which the gateway maps
  * per provider; the model spike ran this way). A response that fails the schema or the task's own
  * validation, or an error, is retried once with the fallback model.
@@ -16,11 +18,20 @@ import type { AiUsage } from "../contract";
 export const DEFAULT_MODEL = "alibaba/qwen3.8-flash";
 export const DEFAULT_FALLBACK_MODEL = "google/gemini-4-hydrogen";
 
-export function aiModels(): { primary: string; fallback: string } {
+export function aiModels(): { primary: string; fallback: string; vision: string } {
+  const fallback = process.env.DOCFIT_AI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL;
   return {
     primary: process.env.DOCFIT_AI_MODEL?.trim() || DEFAULT_MODEL,
-    fallback: process.env.DOCFIT_AI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL,
+    fallback,
+    vision: process.env.DOCFIT_AI_VISION_MODEL?.trim() || fallback,
   };
+}
+
+/** A picture sent with the prompt; `caption` is the line of text put right before it. */
+export interface AiImage {
+  data: Uint8Array;
+  mediaType: string;
+  caption?: string;
 }
 
 /** Thrown when both the primary and the fallback model failed. Carries the usage of both attempts. */
@@ -44,6 +55,10 @@ export interface AiCallOptions<S extends z.ZodType, T> {
   validate: (out: z.infer<S>) => T | string;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  /** Pictures after the prompt (the model must be able to see). */
+  images?: AiImage[];
+  /** The models to try, in order, instead of the primary and the fallback. */
+  models?: string[];
 }
 
 /** Test seam: replace the model call (used by unit tests, never in production). */
@@ -54,6 +69,7 @@ export type ModelCaller = (o: {
   schema: z.ZodType;
   maxOutputTokens: number;
   timeoutMs: number;
+  images?: AiImage[];
 }) => Promise<{ output: unknown; inputTokens: number; outputTokens: number; costUsd?: number }>;
 
 let caller: ModelCaller = gatewayCaller;
@@ -63,10 +79,16 @@ export function setModelCaller(c: ModelCaller | null): void {
 }
 
 async function gatewayCaller(o: Parameters<ModelCaller>[0]) {
+  const pictures = (o.images ?? []).flatMap((i) => [
+    ...(i.caption ? [{ type: "text" as const, text: i.caption }] : []),
+    { type: "file" as const, mediaType: i.mediaType, data: i.data },
+  ]);
   const result = await generateText({
     model: gateway(o.model),
     instructions: o.instructions,
-    prompt: o.prompt,
+    ...(pictures.length
+      ? { messages: [{ role: "user" as const, content: [{ type: "text" as const, text: o.prompt }, ...pictures] }] }
+      : { prompt: o.prompt }),
     output: Output.object({ schema: o.schema }),
     maxOutputTokens: o.maxOutputTokens,
     reasoning: "low",
@@ -101,7 +123,7 @@ function errorUsage(model: string, usedFallback: boolean, err: unknown): AiUsage
 
 export async function callAi<S extends z.ZodType, T>(o: AiCallOptions<S, T>): Promise<{ value: T; usage: AiUsage[] }> {
   const { primary, fallback } = aiModels();
-  const models = primary === fallback ? [primary] : [primary, fallback];
+  const models = o.models?.length ? o.models : primary === fallback ? [primary] : [primary, fallback];
   const usage: AiUsage[] = [];
   const problems: string[] = [];
   for (let i = 0; i < models.length; i++) {
@@ -115,6 +137,7 @@ export async function callAi<S extends z.ZodType, T>(o: AiCallOptions<S, T>): Pr
         schema: o.schema,
         maxOutputTokens: o.maxOutputTokens ?? 2000,
         timeoutMs: o.timeoutMs ?? (usedFallback ? 150_000 : 90_000),
+        images: o.images,
       });
       usage.push({ model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd, usedFallback });
       const parsed = o.schema.safeParse(r.output);

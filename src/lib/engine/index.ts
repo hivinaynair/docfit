@@ -13,6 +13,7 @@ import { fixIssues, suggestFixes } from "./review/fix";
 import { findIssues } from "./review/issues";
 import { readSheet, readSpreadsheet, setHeaderRow } from "./sheet/read";
 import { asEngineAnalysis, placeLooks } from "./template/analysis";
+import { checkMarkers, checkTemplate } from "./template/check";
 import { readTemplate } from "./template/read";
 
 export const engine: DocfitEngine = {
@@ -20,6 +21,8 @@ export const engine: DocfitEngine = {
   readSheet,
   setHeaderRow,
   readTemplate,
+  checkMarkers: (analysis) => checkMarkers(asEngineAnalysis(analysis)).values,
+  checkTemplate: (input) => checkTemplate({ ...input, analysis: asEngineAnalysis(input.analysis) }),
   matchFields: (template, analysis, spreadsheet) => matchFields(template, asEngineAnalysis(analysis), spreadsheet),
   valuesForRow,
   fillDocument: (input) => fillDocument({ ...input, analysis: asEngineAnalysis(input.analysis) }),
@@ -32,4 +35,4 @@ export const engine: DocfitEngine = {
 };
 
 export type { DocfitEngine, EditOp, RenderDocx, TemplateAnalysis, AiUsage, ChatContext, ChatResult, WithUsage } from "./contract";
-export { aiModels, DEFAULT_MODEL, DEFAULT_FALLBACK_MODEL } from "./ai/call";
+export { aiModels, DEFAULT_MODEL, DEFAULT_FALLBACK_MODEL, type AiImage } from "./ai/call";

@@ -21,13 +21,16 @@ import type {
   FixSuggestion,
   Issue,
   Match,
+  Place,
   PlaceLook,
   Spreadsheet,
   SpreadsheetReadResult,
   Template,
+  TemplateCheck,
   TemplateReadResult,
   TextStyle,
 } from "@/lib/project/types";
+import type { AiImage } from "./ai/call";
 
 /** Engine-private description of a template: candidate places, their XML locations,
  *  AI labels and anything else needed to fill it later. Stored as JSON by the platform. */
@@ -99,6 +102,19 @@ export interface DocfitEngine {
     file: FileMeta,
     render: RenderDocx
   ): Promise<WithUsage<{ result: TemplateReadResult; analysis?: TemplateAnalysis }>>;
+
+  /** The value to write into each place for the check's "with markers" picture ("[1]", "[2]", ...). */
+  checkMarkers(analysis: TemplateAnalysis): Record<string, string>;
+
+  /** A second look by a vision model: `original` and `marked` are pictures of the first pages of the
+   *  template as uploaded and with `checkMarkers` filled in. Returns the analysis with better names taken
+   *  and places that are no blanks dropped, its places, and what is left for the person to look at.
+   *  Throws when the model fails: the caller keeps the analysis it had. */
+  checkTemplate(input: {
+    analysis: TemplateAnalysis;
+    original: AiImage[];
+    marked: AiImage[];
+  }): Promise<WithUsage<{ analysis: TemplateAnalysis; places: Place[]; check: TemplateCheck | null }>>;
 
   /* ---------------- Matching (AI sees headers + 3–5 sample rows) ---------------- */
 

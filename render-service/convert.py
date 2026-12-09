@@ -181,3 +181,44 @@ def to_docx(name: str, data: bytes, soffice: str = "soffice") -> dict:
     else:
         raise RenderError(400, f"{name} is not a .doc or PDF file")
     return {"name": name, "docx": base64.b64encode(docx).decode("ascii")}
+
+
+MAX_IMAGE_PAGES = 3
+IMAGE_LONG_SIDE = 1500  # pixels: enough to read 9pt text, small enough for a vision model
+
+
+def to_images(files: list[tuple[str, bytes]]) -> list[dict]:
+    """The first pages of each PDF as pictures, for the AI check of a template. Returns, in input
+    order, {"name", "pages": [base64 PNG or JPEG], "types": ["image/png" | "image/jpeg"]}."""
+    if not files:
+        raise RenderError(400, "No files")
+    if len(files) > 4:
+        raise RenderError(413, "At most 4 files per request")
+    try:
+        import pymupdf  # type: ignore
+    except ImportError:  # older PyMuPDF
+        import fitz as pymupdf  # type: ignore
+
+    results = []
+    for name, data in files:
+        if len(data) > MAX_FILE_BYTES:
+            raise RenderError(413, f"{name} is too large")
+        if not data.startswith(b"%PDF"):
+            raise RenderError(400, f"{name} is not a PDF file")
+        try:
+            doc = pymupdf.open(stream=data, filetype="pdf")
+        except Exception as e:
+            raise RenderError(422, f"Could not read {name}: {e}"[:300])
+        try:
+            pages, types = [], []
+            for page in list(doc)[:MAX_IMAGE_PAGES]:
+                scale = IMAGE_LONG_SIDE / max(page.rect.width, page.rect.height, 1)
+                pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+                png = pix.tobytes("png")
+                small = len(png) <= 600_000
+                pages.append(base64.b64encode(png if small else pix.tobytes("jpeg", jpg_quality=80)).decode("ascii"))
+                types.append("image/png" if small else "image/jpeg")
+            results.append({"name": name, "pages": pages, "types": types})
+        finally:
+            doc.close()
+    return results

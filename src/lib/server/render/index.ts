@@ -199,3 +199,71 @@ export async function convertToDocx(bytes: Uint8Array, name: string): Promise<Ui
     await rm(dir, { recursive: true, force: true });
   }
 }
+
+export interface PageImage {
+  data: Uint8Array;
+  mediaType: string;
+}
+
+/**
+ * The first pages of each PDF as pictures, for the AI's second look at a template.
+ * Production: the render service (`?to=png`). Development: the same Python code
+ * run locally (needs PyMuPDF, which `pip install pdf2docx` brings).
+ */
+export async function pdfPageImages(pdfs: Uint8Array[]): Promise<PageImage[][]> {
+  type Result = { pages: string[]; types: string[] };
+  const read = (results: Result[]) => {
+    if (results?.length !== pdfs.length) throw new Error("Wrong number of picture sets");
+    return results.map((r) => r.pages.map((p, i) => ({ data: new Uint8Array(Buffer.from(p, "base64")), mediaType: r.types[i] ?? "image/png" })));
+  };
+  const url = process.env.RENDER_URL;
+  if (url) {
+    const token = await getVercelOidcToken();
+    const form = new FormData();
+    pdfs.forEach((pdf, i) => form.append("files", new Blob([pdf as BlobPart], { type: "application/pdf" }), `doc${i}.pdf`));
+    const res = await fetch(`${url.replace(/\/$/, "")}/?to=png`, {
+      method: "POST",
+      body: form,
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) throw new Error(`Pictures failed (${res.status}): ${(await res.text().catch(() => "")).slice(0, 300)}`);
+    return read(((await res.json()) as { results: Result[] }).results);
+  }
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_LOCAL_SOFFICE !== "1") throw new Error("RENDER_URL is not set");
+  const dir = await mkdtemp(path.join(tmpdir(), "docfit-png-"));
+  try {
+    const inputs = await Promise.all(
+      pdfs.map(async (pdf, i) => {
+        const p = path.join(dir, `doc${i}.pdf`);
+        await writeFile(p, pdf);
+        return p;
+      })
+    );
+    const script = [
+      "import sys, json",
+      "sys.path.insert(0, sys.argv[1])",
+      "from convert import to_images",
+      "print(json.dumps(to_images([(p, open(p, 'rb').read()) for p in sys.argv[2:]])))",
+    ].join("\n");
+    const out = await new Promise<string>((resolve, reject) => {
+      const p = spawn(process.env.PYTHON || "python3", ["-c", script, path.join(process.cwd(), "render-service"), ...inputs], {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let text = "";
+      let err = "";
+      p.stdout.on("data", (d) => (text += d));
+      p.stderr.on("data", (d) => (err += d));
+      const t = setTimeout(() => p.kill("SIGKILL"), 60_000);
+      p.on("error", reject);
+      p.on("close", (code) => {
+        clearTimeout(t);
+        if (code === 0) resolve(text);
+        else reject(new Error(`pictures exited with ${code}: ${err.slice(-300)}`));
+      });
+    });
+    return read(JSON.parse(out) as Result[]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}

@@ -214,6 +214,13 @@ export const STATE_FIXTURES: StateFixture[] = [
   },
   { id: "template-ready", group: "Upload template", title: "Ready", step: "template", state: () => withFiles() },
   {
+    id: "template-check",
+    group: "Upload template",
+    title: "Ready: may have missed fields",
+    step: "template",
+    state: () => withFiles({ template: { status: "ready", data: { ...template(), check: { missed: ["Blood Group", "Bus Route"], unsure: ["Exam Centre"] } } } }),
+  },
+  {
     id: "template-no-places",
     group: "Upload template",
     title: "No places found",
