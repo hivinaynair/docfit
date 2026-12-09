@@ -2,13 +2,14 @@
 
 import { useRef } from "react";
 import { useRouter } from "next/navigation";
+import { Check } from "lucide-react";
 import { AppFooter } from "@/components/shell/app-footer";
 import { AppFrame, PageScroll } from "@/components/shell/app-frame";
 import { AppHeader } from "@/components/shell/app-header";
 import { ProjectToast } from "@/components/shell/toast";
 import { Button, TextButton } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ReplaceDialog, RemoveDialog } from "@/components/upload/confirm-dialogs";
+import { ReplaceDialog } from "@/components/upload/confirm-dialogs";
 import { Dropzone } from "@/components/upload/dropzone";
 import { FileCard } from "@/components/upload/file-card";
 import { HiddenFileInput } from "@/components/upload/file-input";
@@ -25,10 +26,20 @@ import type { Spreadsheet } from "@/lib/project/types";
 const READING_STAGES = ["File opened", "Reading rows", "Finding columns", "Checking for empty rows"];
 
 /** Step title; the problem boards show the title alone, with no line under it. */
-export function UploadHead({ title, lead }: { title: string; lead?: React.ReactNode }) {
+/** Step title and lead. `done`: the file is in, so the title gets the lime tick. */
+export function UploadHead({ title, lead, done }: { title: string; lead?: React.ReactNode; done?: boolean }) {
   return (
     <div className="df-head">
-      <h1>{title}</h1>
+      {done ? (
+        <div className="df-head__done">
+          <span aria-hidden>
+            <Check size={16} strokeWidth={3} />
+          </span>
+          <h1>{title}</h1>
+        </div>
+      ) : (
+        <h1>{title}</h1>
+      )}
       {lead != null && <p>{lead}</p>}
     </div>
   );
@@ -41,6 +52,7 @@ export function SpreadsheetStep() {
   const slot = useProject((s) => s.spreadsheet);
   const dialog = useProject((s) => s.dialog);
   const matchStarted = useProject((s) => s.match.status !== "idle");
+  const firstFile = useProject((s) => s.firstFile);
   const a = useActions();
   const nav = useProjectNav();
   const router = useRouter();
@@ -61,18 +73,21 @@ export function SpreadsheetStep() {
             accept={SPREADSHEET_ACCEPT}
             onFile={a.uploadSpreadsheet}
           />
-          <div className="flex items-center gap-3.5 rounded-[14px] border border-border bg-white px-4 py-3">
-            <span className="df-ok df-ok--sq">
-              <FlaskIcon />
-            </span>
-            <span className="flex flex-1 flex-col">
-              <strong className="text-[15px] leading-[22px] font-semibold text-navy">No file handy?</strong>
-              <span className="text-[14px] leading-5 text-text-2">Try Docfit with a sample spreadsheet and a sample template.</span>
-            </span>
-            <Button variant="secondary" onClick={a.trySample}>
-              Try a sample
-            </Button>
-          </div>
+          {/* Only for someone who has not got a file going yet. */}
+          {firstFile && (
+            <div className="flex items-center gap-3.5 rounded-[14px] border border-border bg-white px-4 py-3">
+              <span className="df-ok df-ok--sq">
+                <FlaskIcon />
+              </span>
+              <span className="flex flex-1 flex-col">
+                <strong className="text-[15px] leading-[22px] font-semibold text-navy">No file handy?</strong>
+                <span className="text-[14px] leading-5 text-text-2">Try Docfit with a sample spreadsheet and a sample template.</span>
+              </span>
+              <Button variant="secondary" onClick={a.trySample}>
+                Try a sample
+              </Button>
+            </div>
+          )}
           <PrivacyLine>Your files stay private</PrivacyLine>
         </>
       );
@@ -109,13 +124,11 @@ export function SpreadsheetStep() {
     case "ready":
       body = (
         <>
-          <UploadHead title={TITLE} lead="Next, add your template." />
+          <UploadHead done title="Spreadsheet added" lead="Next, add your template." />
           <div className="flex w-full flex-col gap-4">
             <FileCard
-              kind="spreadsheet"
               name={slot.data.file.name}
               meta={`${formatSize(slot.data.file.size)} · ${slot.data.sheetName}`}
-              onDelete={() => a.openDialog({ kind: "remove", target: "spreadsheet" })}
               onReplace={() => a.openDialog({ kind: "replace", target: "spreadsheet" })}
             />
             <SpreadsheetFound sheet={slot.data} onChangeHeader={() => a.openDialog({ kind: "headerRow" })} />
@@ -177,14 +190,6 @@ export function SpreadsheetStep() {
               a.closeDialog();
               choose();
             }}
-          />
-          <RemoveDialog
-            open={dialog?.kind === "remove" && dialog.target === "spreadsheet"}
-            target="spreadsheet"
-            fileName={fileName}
-            resetsMatches={matchStarted}
-            onOpenChange={(o) => !o && a.closeDialog()}
-            onConfirm={a.removeSpreadsheet}
           />
         </>
       )}

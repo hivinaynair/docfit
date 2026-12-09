@@ -1,22 +1,19 @@
-import { Trash } from "lucide-react";
 import { cn } from "cn";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { FileIcon, ReplaceIcon } from "./illustrations";
 
 interface FileRowProps {
   name: string;
   meta: string;
-  onDelete: () => void;
   onReplace: () => void;
-  kind: "spreadsheet" | "template";
   className?: string;
 }
 
 /**
- * Uploaded file: tile, name and details, with Remove + Replace.
+ * Uploaded file: tile, name and details, with Replace (the only action once a file is in).
  * A long name wraps onto the next line; it is never cut off.
  */
-export function FileRow({ name, meta, onDelete, onReplace, kind, className }: FileRowProps) {
+export function FileRow({ name, meta, onReplace, className }: FileRowProps) {
   return (
     <div className={cn("flex items-center justify-between gap-6", className)}>
       <div className="flex min-w-0 flex-[1_1_0] items-center gap-3.5">
@@ -29,9 +26,6 @@ export function FileRow({ name, meta, onDelete, onReplace, kind, className }: Fi
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <IconButton aria-label={`Remove ${kind}`} className="size-9 rounded-[10px]" onClick={onDelete}>
-          <Trash size={16} strokeWidth={1.6} aria-hidden />
-        </IconButton>
         <Button variant="secondary" onClick={onReplace}>
           <ReplaceIcon />
           Replace file

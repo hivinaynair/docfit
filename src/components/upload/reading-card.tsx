@@ -68,12 +68,12 @@ export function ChecklistProgress({ items, current }: { items: string[]; current
   );
 }
 
-/** Static "What we found" checklist item with a lime tick. */
+/** Static "What we found" checklist item: a plain green tick (the lime circle is kept for the page title). */
 export function FoundItem({ children }: { children: React.ReactNode }) {
   return (
     <li>
-      <span className="df-ok">
-        <Check size={13} strokeWidth={3} aria-hidden />
+      <span className="inline-flex size-6 shrink-0 items-center justify-center text-leaf">
+        <Check size={18} strokeWidth={2.6} aria-hidden />
       </span>
       <span>{children}</span>
     </li>

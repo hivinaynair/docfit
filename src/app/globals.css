@@ -294,9 +294,9 @@
   .df-step { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: none; border-radius: var(--radius-s); background: transparent; font: 400 14px/20px var(--font-sans); color: var(--text-muted); white-space: nowrap; text-decoration: none; }
   .df-step b { width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--white); color: var(--text-muted); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
   .df-step--done { color: var(--text-2); }
-  .df-step--done b { background: var(--lime-tint); border-color: var(--lime-tint); color: var(--leaf); }
+  .df-step--done b { background: var(--cobalt-subtle); border-color: var(--cobalt-subtle); color: var(--cobalt); }
   .df-step--current { color: #4a5b80; font-weight: 600; }
-  .df-step--current b { background: var(--lime); border-color: var(--lime); color: var(--navy); box-shadow: 0 0 0 4px var(--lime-tint); }
+  .df-step--current b { background: #dbe5fc; border-color: #dbe5fc; color: var(--cobalt); box-shadow: 0 0 0 4px var(--cobalt-subtle); }
   a.df-step, button.df-step { cursor: pointer; }
   a.df-step:hover, button.df-step:hover { color: var(--navy); }
   .df-step-line { width: 36px; height: 2px; border-radius: 2px; background: var(--border-strong); flex: 0 0 auto; }
@@ -358,6 +358,8 @@
   .df-wrap { max-width: 720px; width: 100%; margin: 0 auto; box-sizing: border-box; padding: 64px 24px 24px; display: flex; flex-direction: column; gap: 24px; }
   .df-head { display: flex; flex-direction: column; gap: 6px; text-align: left; }
   .df-head h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; color: var(--navy); }
+  .df-head__done { display: flex; align-items: center; gap: 10px; }
+  .df-head__done > span { width: 28px; height: 28px; border-radius: 50%; background: var(--lime); color: var(--leaf); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
   .df-head p { margin: 0; font-size: 14px; line-height: 20px; color: var(--text-2); }
   .df-card { width: 100%; box-sizing: border-box; background: #fff; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 1px 2px rgba(20, 33, 61, .04), 0 10px 28px rgba(20, 33, 61, .06); }
   .df-card--dashed { border: 1.5px dashed var(--border-strong); box-shadow: none; }

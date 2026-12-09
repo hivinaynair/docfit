@@ -56,7 +56,7 @@ export function Dropzone({
     >
       {illustration}
       <span className="flex flex-col items-center gap-1">
-        <strong>{title}</strong>
+        <strong className="!text-[16px] !leading-6">{title}</strong>
         <p>or choose it from your computer</p>
       </span>
       <label className="df-btn df-btn--primary relative mt-1 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cobalt">

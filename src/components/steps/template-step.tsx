@@ -8,9 +8,9 @@ import { AppFooter } from "@/components/shell/app-footer";
 import { AppFrame, PageScroll } from "@/components/shell/app-frame";
 import { AppHeader } from "@/components/shell/app-header";
 import { ProjectToast } from "@/components/shell/toast";
-import { ReplaceDialog, RemoveDialog } from "@/components/upload/confirm-dialogs";
+import { ReplaceDialog } from "@/components/upload/confirm-dialogs";
 import { Dropzone } from "@/components/upload/dropzone";
-import { FileRow } from "@/components/upload/file-card";
+import { FileCard } from "@/components/upload/file-card";
 import { HiddenFileInput } from "@/components/upload/file-input";
 import { FileProblem } from "@/components/upload/file-problem";
 import { TemplateIllustration } from "@/components/upload/illustrations";
@@ -37,7 +37,6 @@ export function TemplateStep() {
   const choose = () => fileInput.current?.click();
 
   let body: React.ReactNode;
-  let wrap = "";
   switch (slot.status) {
     case "empty":
       body = (
@@ -70,17 +69,16 @@ export function TemplateStep() {
       );
       break;
     case "ready":
-      wrap = "!max-w-[880px]";
       body =
         slot.data.places.length > 0 ? (
           <>
-            <UploadHead title={TITLE} lead="Next, we match your spreadsheet to it." />
-            <TemplateSummary template={slot.data} onDelete={() => a.openDialog({ kind: "remove", target: "template" })} onReplace={() => a.openDialog({ kind: "replace", target: "template" })} />
+            <UploadHead done title="Template added" lead="Next, we match your spreadsheet to it." />
+            <TemplateSummary template={slot.data} onReplace={() => a.openDialog({ kind: "replace", target: "template" })} />
           </>
         ) : (
           <>
             <UploadHead title={TITLE} lead="Add a different template to continue." />
-            <TemplateSummary template={slot.data} onDelete={() => a.openDialog({ kind: "remove", target: "template" })} onReplace={choose} />
+            <TemplateSummary template={slot.data} onReplace={choose} />
           </>
         );
       break;
@@ -112,7 +110,7 @@ export function TemplateStep() {
     <AppFrame>
       <AppHeader step="template" />
       <PageScroll>
-        <main className={`df-wrap ${wrap}`}>{body}</main>
+        <main className="df-wrap">{body}</main>
       </PageScroll>
       {/* No footer while reading (Cancel is on the card). Back alone on a problem: there is no file to continue with yet. */}
       {slot.status !== "reading" && (
@@ -126,84 +124,63 @@ export function TemplateStep() {
       <HiddenFileInput ref={fileInput} accept={TEMPLATE_ACCEPT} onFile={a.uploadTemplate} label="Choose a template" />
       <ProjectToast />
       {slot.status === "ready" && (
-        <>
-          <ReplaceDialog
-            open={dialog?.kind === "replace" && dialog.target === "template"}
-            target="template"
-            fileName={fileName}
-            resetsMatches={matchStarted}
-            onOpenChange={(o) => !o && a.closeDialog()}
-            onConfirm={() => {
-              a.closeDialog();
-              choose();
-            }}
-          />
-          <RemoveDialog
-            open={dialog?.kind === "remove" && dialog.target === "template"}
-            target="template"
-            fileName={fileName}
-            resetsMatches={matchStarted}
-            onOpenChange={(o) => !o && a.closeDialog()}
-            onConfirm={a.removeTemplate}
-          />
-        </>
+        <ReplaceDialog
+          open={dialog?.kind === "replace" && dialog.target === "template"}
+          target="template"
+          fileName={fileName}
+          resetsMatches={matchStarted}
+          onOpenChange={(o) => !o && a.closeDialog()}
+          onConfirm={() => {
+            a.closeDialog();
+            choose();
+          }}
+        />
       )}
     </AppFrame>
   );
 }
 
-function TemplateSummary({
-  template,
-  onDelete,
-  onReplace,
-}: {
-  template: Template;
-  onDelete: () => void;
-  onReplace: () => void;
-}) {
+/** "A4" reads as "A4 portrait"; landscape and custom sizes already say what they are. */
+const pageLabel = (size: string) => (/^[A-Za-z]+\d*$/.test(size) ? `${size} portrait` : size);
+
+/** File, what was found, then the page with its places marked: one column. */
+function TemplateSummary({ template, onReplace }: { template: Template; onReplace: () => void }) {
   const n = template.places.length;
   return (
-    <div className="flex w-full items-stretch gap-6">
-      <div className="df-card flex min-h-[460px] min-w-0 flex-[1_1_0] flex-col overflow-hidden">
-        <FileRow
-          kind="template"
-          name={template.file.name}
-          meta={`${formatSize(template.file.size)} · ${template.pageCount} ${template.pageCount === 1 ? "page" : "pages"} · ${template.pageSize}`}
-          onDelete={onDelete}
-          onReplace={onReplace}
-          className="px-6 py-5"
-        />
-        <div aria-hidden className="h-px shrink-0 bg-border" />
-        <div className="flex flex-col gap-4 p-6">
-          {n > 0 ? (
+    <div className="flex w-full flex-col gap-4">
+      <FileCard
+        name={template.file.name}
+        meta={`${formatSize(template.file.size)} · ${template.pageCount} ${template.pageCount === 1 ? "page" : "pages"} · ${pageLabel(template.pageSize)}`}
+        onReplace={onReplace}
+      />
+      <div className="df-card flex flex-col gap-4 px-6 py-5">
+        {n > 0 ? (
+          <ul className="df-checklist">
+            <FoundItem>
+              <b>{n}</b> {n === 1 ? "place" : "places"} to fill found
+            </FoundItem>
+          </ul>
+        ) : (
+          <>
             <ul className="df-checklist">
-              <FoundItem>
-                <b>{n}</b> {n === 1 ? "place" : "places"} to fill found
-              </FoundItem>
+              <FoundItem>File opened</FoundItem>
             </ul>
-          ) : (
-            <>
-              <ul className="df-checklist">
-                <FoundItem>File opened</FoundItem>
-              </ul>
-              <div className="df-warnbar">
-                <span className="df-warnbar__dot" aria-hidden>
-                  !
-                </span>
-                <span className="flex-1">
-                  <b>0</b> places to fill found
-                </span>
-              </div>
-              <p className="m-0 text-[14px] leading-5 text-text-2">
-                We couldn&apos;t find any fields or placeholders in this document where your spreadsheet can be added.
-              </p>
-            </>
-          )}
-        </div>
+            <div className="df-warnbar">
+              <span className="df-warnbar__dot" aria-hidden>
+                !
+              </span>
+              <span className="flex-1">
+                <b>0</b> places to fill found
+              </span>
+            </div>
+            <p className="m-0 text-[14px] leading-5 text-text-2">
+              We couldn&apos;t find any fields or placeholders in this document where your spreadsheet can be added.
+            </p>
+          </>
+        )}
       </div>
-      <div className="df-glow box-border flex min-h-[460px] flex-[0_0_360px] flex-col items-center justify-center !rounded-2xl">
-        {/* The margin only matters for a page taller than the card: it keeps the page off the edges. */}
-        <div className="my-5">
+      <div className="df-glow box-border flex w-full flex-col items-center justify-center !rounded-2xl">
+        <div className="my-7">
           {template.previewUrl ? (
             <TemplatePreview url={template.previewUrl} places={template.places} pageCount={template.pageCount} width={270} />
           ) : n > 0 ? (

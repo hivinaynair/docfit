@@ -99,7 +99,6 @@ export type ExportSlot =
 
 export type DialogState =
   | { kind: "replace"; target: "spreadsheet" | "template" }
-  | { kind: "remove"; target: "spreadsheet" | "template" }
   | { kind: "headerRow" }
   | { kind: "join"; placeId: string }
   | { kind: "continueMatch" }
@@ -108,6 +107,8 @@ export type DialogState =
 export interface ProjectState {
   project: ProjectSummary;
   user: User | null;
+  /** This user has not got a file going yet: step 1 offers the sample. */
+  firstFile: boolean;
   spreadsheet: SpreadsheetSlot;
   template: TemplateSlot;
   match: MatchSlot;
@@ -139,6 +140,7 @@ export function initialProjectState(project: ProjectSummary): ProjectState {
   return {
     project,
     user: null,
+    firstFile: false,
     spreadsheet: { status: "empty" },
     template: { status: "empty" },
     match: { status: "idle" },
@@ -417,6 +419,7 @@ export function createProjectStore(
       set({
         project: snap.project,
         user: { name: snap.user.name, initials: snap.user.initials, email: snap.user.email, image: snap.user.image },
+        firstFile: snap.firstFile ?? false,
         spreadsheet: snap.spreadsheet,
         template: snap.template,
         match: snap.matches ? { status: "review", matches: snap.matches } : { status: "idle" },

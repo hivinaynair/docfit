@@ -118,7 +118,8 @@ const msg = (m: AiMessage[]) => m;
 
 export const STATE_FIXTURES: StateFixture[] = [
   /* --------------------------- Upload spreadsheet --------------------------- */
-  { id: "spreadsheet-empty", group: "Upload spreadsheet", title: "Empty", step: "spreadsheet", state: () => base({ project: { id: "gallery", name: "Untitled project" } }) },
+  { id: "spreadsheet-empty", group: "Upload spreadsheet", title: "Empty (first file: sample offered)", step: "spreadsheet", state: () => base({ project: { id: "gallery", name: "Untitled project" }, firstFile: true }) },
+  { id: "spreadsheet-empty-returning", group: "Upload spreadsheet", title: "Empty (not the first file)", step: "spreadsheet", state: () => base({ project: { id: "gallery", name: "Untitled project" } }) },
   {
     id: "spreadsheet-reading",
     group: "Upload spreadsheet",
@@ -170,13 +171,6 @@ export const STATE_FIXTURES: StateFixture[] = [
     step: "spreadsheet",
     state: () => withMatches(undefined, { dialog: { kind: "replace", target: "spreadsheet" } }),
   },
-  {
-    id: "spreadsheet-remove",
-    group: "Upload spreadsheet",
-    title: "Remove",
-    step: "spreadsheet",
-    state: () => base({ spreadsheet: { status: "ready", data: sheet() }, dialog: { kind: "remove", target: "spreadsheet" } }),
-  },
   { id: "spreadsheet-too-large", group: "Upload spreadsheet", title: "Error: too large", step: "spreadsheet", state: sheetProblem("tooLarge", f("All_students_2026.xlsx", 14.2 * 1024 * 1024)) },
   { id: "spreadsheet-locked", group: "Upload spreadsheet", title: "Error: password-protected", step: "spreadsheet", state: sheetProblem("locked", f("Class10_locked.xlsx", 52 * 1024)) },
   { id: "spreadsheet-read-failed", group: "Upload spreadsheet", title: "Error: couldn't read", step: "spreadsheet", state: sheetProblem("readFailed", f("Class10_Students.xlsx", 48 * 1024)) },
@@ -203,7 +197,6 @@ export const STATE_FIXTURES: StateFixture[] = [
     state: () => withFiles({ template: { status: "ready", data: { ...template(), file: f("Plain_letter.docx", 22 * 1024), places: [] } } }),
   },
   { id: "template-replace", group: "Upload template", title: "Replace (matches will reset)", step: "template", state: () => withMatches(undefined, { dialog: { kind: "replace", target: "template" } }) },
-  { id: "template-remove", group: "Upload template", title: "Remove", step: "template", state: () => withFiles({ dialog: { kind: "remove", target: "template" } }) },
   { id: "template-too-large", group: "Upload template", title: "Error: too large", step: "template", state: templateProblem("tooLarge", f("Hall_ticket_with_logos.docx", 12.4 * 1024 * 1024)) },
   { id: "template-locked", group: "Upload template", title: "Error: password-protected", step: "template", state: templateProblem("locked", f("Hall_ticket_locked.docx", 38 * 1024)) },
   { id: "template-read-failed", group: "Upload template", title: "Error: couldn't read", step: "template", state: templateProblem("readFailed", f("Hall_ticket_template.docx", 36 * 1024)) },
