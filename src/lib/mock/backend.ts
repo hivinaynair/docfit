@@ -5,6 +5,7 @@ import type {
   AiReply,
   FileMeta,
   FilledDocument,
+  FixSuggestion,
   Issue,
   Match,
   Spreadsheet,
@@ -12,7 +13,7 @@ import type {
   TextStyle,
 } from "@/lib/project/types";
 import { MOCK_SHEETS, classSpreadsheet } from "./spreadsheet";
-import { EXTRA_PAGE_THRESHOLD, hallTicketTemplate } from "./template";
+import { EXTRA_PAGE_THRESHOLD, HALL_TICKET_PLACES, hallTicketTemplate } from "./template";
 
 /*
  * Mock back-end. Deterministic data, simulated latency.
@@ -54,6 +55,28 @@ async function simulateRead(stages: number, ms: number, opts?: CallOptions<ReadP
 const has = (f: FileMeta, word: string) => f.name.toLowerCase().includes(word);
 
 const DUP_PLACE = "roll";
+
+/** A shorter wording that fits the place: whole parts of the text ("School, Area, …") while they fit, else whole words. */
+export function shorterValue(value: string, placeId: string): string {
+  const room = HALL_TICKET_PLACES.find((p) => p.id === placeId)?.capacity ?? 40;
+  let out = "";
+  for (const part of value.split(", ")) {
+    const next = out ? `${out}, ${part}` : part;
+    if (next.length > room) break;
+    out = next;
+  }
+  if (out && out !== value) return out;
+  const cut = value.slice(0, room + 1);
+  return cut.slice(0, Math.max(1, cut.lastIndexOf(" "))).replace(/[\s,;:-]+$/, "");
+}
+
+/** What the mock suggests for an issue, best first. */
+export function mockFixes(issue: Issue, documents: FilledDocument[]): FixSuggestion[] {
+  if (issue.type === "extraPage") return [{ kind: "shrink" }];
+  if (issue.type !== "overflow") return [];
+  const value = documents.find((d) => d.id === issue.documentId)?.values[issue.placeId] ?? "";
+  return [{ kind: "wrap" }, { kind: "shrink" }, { kind: "shorten", value: shorterValue(value, issue.placeId) }];
+}
 
 export function fillDocuments(sheet: Spreadsheet, template: Template, matches: Match[]): FilledDocument[] {
   return sheet.rows.map((row, i) => {
@@ -189,15 +212,30 @@ export const mockBackend: DocfitBackend = {
     return findIssues(fillDocuments(spreadsheet, template, matches), template, matches);
   },
 
+  async suggestFixes(issue, current, opts) {
+    await wait(500, opts?.signal);
+    return mockFixes(issue, current.documents);
+  },
+
   async fixIssues(issues, current, opts) {
     await wait(700, opts?.signal);
     const fixable = issues.filter((i) => i.type === "overflow" || i.type === "extraPage");
+    const fix = opts?.fix;
     const documents = current.documents.map((d) => {
       const mine = fixable.filter((i) => i.documentId === d.id);
       if (!mine.length) return d;
       const styles = { ...d.styles };
-      for (const i of mine) styles[i.placeId] = { ...styles[i.placeId], fit: true };
-      return { ...d, styles, pageCount: 1 };
+      const values = { ...d.values };
+      for (const i of mine) {
+        if (fix?.kind === "shorten") {
+          // The wording shown in the card when one issue is fixed; worked out per value for "all".
+          values[i.placeId] = (issues.length === 1 && fix.value) || shorterValue(values[i.placeId] ?? "", i.placeId);
+        } else {
+          // Wrapping and a smaller size look the same on the mock page: the text is fitted into its space.
+          styles[i.placeId] = { ...styles[i.placeId], fit: true };
+        }
+      }
+      return { ...d, styles, values, pageCount: 1 };
     });
     const ids = new Set(fixable.map((i) => i.id));
     return { documents, issues: current.issues.filter((i) => !ids.has(i.id)) };

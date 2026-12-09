@@ -114,13 +114,15 @@ export function TemplateStep() {
       <PageScroll>
         <main className={`df-wrap ${wrap}`}>{body}</main>
       </PageScroll>
-      <AppFooter
-        onPrevious={() => nav.goTo("spreadsheet")}
-        // Back alone while reading or on a problem: there is no file to continue with yet.
-        showPrimary={slot.status === "empty" || slot.status === "ready"}
-        primaryEnabled={canContinue}
-        onPrimary={() => nav.goTo("match")}
-      />
+      {/* No footer while reading (Cancel is on the card). Back alone on a problem: there is no file to continue with yet. */}
+      {slot.status !== "reading" && (
+        <AppFooter
+          onPrevious={() => nav.goTo("spreadsheet")}
+          showPrimary={slot.status === "empty" || slot.status === "ready"}
+          primaryEnabled={canContinue}
+          onPrimary={() => nav.goTo("match")}
+        />
+      )}
       <HiddenFileInput ref={fileInput} accept={TEMPLATE_ACCEPT} onFile={a.uploadTemplate} label="Choose a template" />
       <ProjectToast />
       {slot.status === "ready" && (

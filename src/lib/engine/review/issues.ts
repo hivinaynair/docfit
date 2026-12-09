@@ -40,6 +40,19 @@ export function fillRatio(a: EngineAnalysis, p: AnalysisPlace, value: string, st
   return valueLength(value, style?.font ?? font, font) / ((p.capacity * base) / sz);
 }
 
+/**
+ * Whether a value too long for its place harms the page. Not when the teacher let it wrap, nor when it wraps
+ * inside a table cell that grows (an added page is reported as extraPage). Analyses from before detector 3
+ * do not know a place's flow: they keep the old rule.
+ */
+export function overflows(a: EngineAnalysis, p: AnalysisPlace, value: string, style?: FilledDocument["styles"][string]): boolean {
+  if (style?.wrap || p.flow === "grows") return false;
+  return fillRatio(a, p, value, style) > 1;
+}
+
+/** Duplicate values are not reported for now; the check is kept so it can be turned on again. */
+export const CHECK_DUPLICATES = false;
+
 export const issueId = (type: IssueType, documentId: string, placeId: string) => `${type}:${documentId}:${placeId}`;
 
 export function findIssues(input: {
@@ -49,7 +62,7 @@ export function findIssues(input: {
   matches: Match[];
   documents: FilledDocument[];
   pageCounts: number[];
-}): Issue[] {
+}, opts: { duplicates?: boolean } = {}): Issue[] {
   const { analysis: a, documents } = input;
   const issues: Issue[] = [];
   const add = (type: IssueType, documentId: string, placeId: string) => issues.push({ id: issueId(type, documentId, placeId), type, documentId, placeId });
@@ -59,7 +72,7 @@ export function findIssues(input: {
   documents.forEach((d, i) => {
     for (const p of a.places) {
       const v = d.values[p.id];
-      if (v && fillRatio(a, p, v, d.styles[p.id]) > 1) add("overflow", d.id, p.id);
+      if (v && overflows(a, p, v, d.styles[p.id])) add("overflow", d.id, p.id);
     }
     for (const m of matched) if (!(d.values[m.placeId] ?? "").trim()) add("missing", d.id, m.placeId);
     const pages = input.pageCounts[i];
@@ -74,6 +87,7 @@ export function findIssues(input: {
     }
   });
 
+  if (!(opts.duplicates ?? CHECK_DUPLICATES)) return issues;
   const norm = (v: string) => v.replace(/\s+/g, " ").trim().toLowerCase();
   const divCols = divisionColumns(input.spreadsheet);
   for (const m of matched) {

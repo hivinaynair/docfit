@@ -7,6 +7,7 @@ import JSZip from "jszip";
 import { after, describe, test } from "node:test";
 import type { FilledDocument } from "@/lib/project/types";
 import { engine } from "../index";
+import type { EngineAnalysis } from "../template/analysis";
 import { parseXml } from "../xml";
 import { bySr, classList, documentsFor } from "./helpers/docs";
 import { TEMPLATE_NAMES, oracleTemplate } from "./helpers/oracle";
@@ -65,48 +66,53 @@ describe("golden fill", { concurrency: 4 }, () => {
       assert.ok(!/\{\{|«|<</.test(text1.replace(/\{\{Principal Signature\}\}/g, "")), `${name}: no placeholder left`);
       assert.ok(!text1.includes("Riya Patil"), `${name}: last year's values replaced`);
 
-      // Sr 34: the long exam centre is flagged; fit + AI shortening fixes it
+      // Sr 34: the long exam centre is flagged (unless it grows a cell); fit + AI shortening fixes it
       const sr34 = bySr(sheet, documents, 34);
       const centre = t.placeOf.get("exam_centre")!;
       const flagged = issues.filter((i) => i.documentId === sr34.id && i.type === "overflow");
-      assert.ok(flagged.some((i) => i.placeId === centre), `${name}: Sr 34 exam centre flagged`);
-      stubAi((c) => ({ items: (JSON.parse(c.prompt.slice(c.prompt.indexOf("["))) as { id: string }[]).map((x) => ({ id: x.id, short: SHORT_CENTRE })) }));
-      const ops = (await engine.fixIssues(flagged, documents, t.analysis)).value;
-      restoreAi();
-      assert.ok(ops.some((o) => o.op === "fit_text" && o.placeIds.includes(centre)));
-      const fixed: FilledDocument = { ...sr34, values: { ...sr34.values }, styles: {} };
-      for (const o of ops) {
-        if (o.op === "fit_text") for (const p of o.placeIds) fixed.styles[p] = { ...fixed.styles[p], fit: true };
-        if (o.op === "set_value") fixed.values[o.placeId] = o.value;
-      }
-      assert.equal(fixed.values[centre], SHORT_CENTRE);
-
-      // a value that fits once shrunk: fit alone fixes it
-      const fitOnly = issues.find((i) => i.type === "overflow" && !(i.documentId === sr34.id && i.placeId === centre));
-      const fitDocs: FilledDocument[] = [fixed];
-      if (fitOnly) {
-        const d = documents.find((x) => x.id === fitOnly.documentId)!;
-        const r = await engine.fixIssues(
-          issues.filter((i) => i.documentId === d.id && i.type === "overflow"),
-          documents,
-          t.analysis,
-        );
-        const fitOps = r.value.filter((o) => o.op === "fit_text");
-        if (fitOps.length === r.value.length) {
-          const styles: FilledDocument["styles"] = {};
-          for (const o of fitOps) if (o.op === "fit_text") for (const p of o.placeIds) styles[p] = { fit: true };
-          fitDocs.push({ ...d, styles });
+      // a centre in a table cell that can grow just wraps there: not an issue
+      if ((t.analysis as EngineAnalysis).places.find((p) => p.id === centre)?.flow === "grows")
+        assert.ok(!flagged.some((i) => i.placeId === centre), `${name}: Sr 34 exam centre wraps in its cell, not flagged`);
+      else {
+        assert.ok(flagged.some((i) => i.placeId === centre), `${name}: Sr 34 exam centre flagged`);
+        stubAi((c) => ({ items: (JSON.parse(c.prompt.slice(c.prompt.indexOf("["))) as { id: string }[]).map((x) => ({ id: x.id, short: SHORT_CENTRE })) }));
+        const ops = (await engine.fixIssues(flagged, documents, t.analysis)).value;
+        restoreAi();
+        assert.ok(ops.some((o) => o.op === "fit_text" && o.placeIds.includes(centre)));
+        const fixed: FilledDocument = { ...sr34, values: { ...sr34.values }, styles: {} };
+        for (const o of ops) {
+          if (o.op === "fit_text") for (const p of o.placeIds) fixed.styles[p] = { ...fixed.styles[p], fit: true };
+          if (o.op === "set_value") fixed.values[o.placeId] = o.value;
         }
+        assert.equal(fixed.values[centre], SHORT_CENTRE);
+
+        // a value that fits once shrunk: fit alone fixes it
+        const fitOnly = issues.find((i) => i.type === "overflow" && !(i.documentId === sr34.id && i.placeId === centre));
+        const fitDocs: FilledDocument[] = [fixed];
+        if (fitOnly) {
+          const d = documents.find((x) => x.id === fitOnly.documentId)!;
+          const r = await engine.fixIssues(
+            issues.filter((i) => i.documentId === d.id && i.type === "overflow"),
+            documents,
+            t.analysis,
+          );
+          const fitOps = r.value.filter((o) => o.op === "fit_text");
+          if (fitOps.length === r.value.length) {
+            const styles: FilledDocument["styles"] = {};
+            for (const o of fitOps) if (o.op === "fit_text") for (const p of o.placeIds) styles[p] = { fit: true };
+            fitDocs.push({ ...d, styles });
+          }
+        }
+        const refilled = await Promise.all(fitDocs.map(fill));
+        const rerender = await renderMany(refilled);
+        const after = engine.findIssues({ template: t.template, analysis: t.analysis, spreadsheet: sheet, matches, documents: fitDocs, pageCounts: rerender.map((r) => r.pageCount) });
+        for (const d of fitDocs) {
+          const left = after.filter((i) => i.documentId === d.id && (i.type === "overflow" || i.type === "extraPage"));
+          assert.deepEqual(left, [], `${name}: ${d.id} fixed after fit`);
+        }
+        rerender.forEach((r) => assert.equal(r.pageCount, 1));
+        if (fitDocs[1]) assert.match(await docXml(refilled[1]), /<w:sz w:val="\d+"\/>/);
       }
-      const refilled = await Promise.all(fitDocs.map(fill));
-      const rerender = await renderMany(refilled);
-      const after = engine.findIssues({ template: t.template, analysis: t.analysis, spreadsheet: sheet, matches, documents: fitDocs, pageCounts: rerender.map((r) => r.pageCount) });
-      for (const d of fitDocs) {
-        const left = after.filter((i) => i.documentId === d.id && (i.type === "overflow" || i.type === "extraPage"));
-        assert.deepEqual(left, [], `${name}: ${d.id} fixed after fit`);
-      }
-      rerender.forEach((r) => assert.equal(r.pageCount, 1));
-      if (fitDocs[1]) assert.match(await docXml(refilled[1]), /<w:sz w:val="\d+"\/>/);
 
       summary.push(
         `${name.padEnd(24)} pages=${pages.filter((p) => p === 1).length}/42 single  overflow docs=${overflowDocs.size}  issues=${issues.length} (${["overflow", "missing", "duplicate", "extraPage"].map((k) => `${k} ${issues.filter((i) => i.type === k).length}`).join(", ")})`,

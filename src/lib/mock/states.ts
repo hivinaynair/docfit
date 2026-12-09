@@ -11,7 +11,7 @@ import type {
   StepId,
   TemplateProblem,
 } from "@/lib/project/types";
-import { autoMatches, fillDocuments, findIssues } from "./backend";
+import { autoMatches, fillDocuments, findIssues, mockFixes } from "./backend";
 import { MOCK_SHEETS, SAMPLE_SPREADSHEET_FILE, classSpreadsheet } from "./spreadsheet";
 import { hallTicketTemplate } from "./template";
 
@@ -72,6 +72,8 @@ function reviewState(opts: {
   ui?: Partial<ProjectState["reviewUi"]>;
   patch?: Partial<ProjectState>;
   globalName?: boolean;
+  /** The active issue's suggested fixes: already there, or still on the way. Left out, the card loads them. */
+  fixes?: "loaded" | "loading";
 } = {}): ProjectState {
   const matches = doneMatches();
   const { documents, issues } = prepared(matches);
@@ -90,7 +92,13 @@ function reviewState(opts: {
       labels: {},
       dismissed: [],
     },
-    reviewUi: { ...DEFAULT_REVIEW_UI, activeIssueId: active?.id ?? null, page, ...opts.ui },
+    reviewUi: {
+      ...DEFAULT_REVIEW_UI,
+      activeIssueId: active?.id ?? null,
+      page,
+      fixes: active && opts.fixes ? { [active.id]: opts.fixes === "loading" ? "loading" : mockFixes(active, docs) } : {},
+      ...opts.ui,
+    },
     ...opts.patch,
   });
 }
@@ -253,7 +261,15 @@ export const STATE_FIXTURES: StateFixture[] = [
     state: () => withMatches(doneMatches(), { review: { status: "preparing", ready: 16, total: 40 } }),
   },
   { id: "review-failed", group: "Review", title: "Error: couldn't finish", step: "review", state: () => withMatches(doneMatches(), { review: { status: "failed" } }) },
-  { id: "review-issues", group: "Review", title: "Issue: text doesn't fit", step: "review", state: () => reviewState() },
+  { id: "review-issues", group: "Review", title: "Issue: text doesn't fit", step: "review", state: () => reviewState({ fixes: "loaded" }) },
+  { id: "review-issues-loading", group: "Review", title: "Issue: finding a fix", step: "review", state: () => reviewState({ fixes: "loading" }) },
+  {
+    id: "review-issues-no-fix",
+    group: "Review",
+    title: "Issue: no suggested fix",
+    step: "review",
+    state: () => reviewState({ issueIndex: issueIndexOf("missing"), fixes: "loaded" }),
+  },
   { id: "review-extra-page", group: "Review", title: "Issue: runs onto an extra page", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("extraPage") }) },
   { id: "review-missing", group: "Review", title: "Issue: missing value", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("missing") }) },
   { id: "review-duplicate", group: "Review", title: "Issue: duplicate roll number", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("duplicate") }) },

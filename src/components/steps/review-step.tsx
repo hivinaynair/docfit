@@ -24,6 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useActions, useProject, useProjectNav } from "@/lib/project/context";
 import { buildPages, docStyles, firstPageOf, openIssuesOf } from "@/lib/project/derive";
 import type { ReviewData } from "@/lib/project/store";
+import type { PlaceLook, TextStyle } from "@/lib/project/types";
 
 /** Value size on the mock page, and where its two value columns start (page px at 540 wide). */
 const MOCK_FONT = 11;
@@ -244,9 +245,9 @@ function useSize<T extends HTMLElement>() {
 
 /** Page width at 80% zoom (the design's page is 520 wide). */
 const BASE_W = 520;
-/** Height of the tallest issue card ("Fix all N with AI"), to keep it on screen. */
-const CARD_H = 330;
-const CARD_W = 280;
+/** Height of the tallest issue card (suggested fix, with "on all N places"), to keep it on screen. */
+const CARD_H = 424;
+const CARD_W = 300;
 /** Space between the page and the issue card. */
 const CARD_GAP = 12;
 /** The card's pointer: its top edge, and from there to its tip (it is a 12px square, turned). */
@@ -316,6 +317,12 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const beside = cardLeft >= idealLeft;
   const placedTop = beside ? Math.max(0, Math.round(rowY - ARROW_TOP - ARROW_HALF)) : rowY + 22;
   const showCard = !!issue && ui.issueCard && !editing;
+  // The card says what each fix would do: ask for them when it opens (the store asks once per issue).
+  const cardIssueId = showCard && issue ? issue.id : null;
+  const cardFixes = cardIssueId ? ui.fixes[cardIssueId] : undefined;
+  useEffect(() => {
+    if (cardIssueId && cardFixes === undefined) a.loadFixes(cardIssueId);
+  }, [cardIssueId, cardFixes, a]);
   // A card opened by pointing moves up when it would run under the bottom of the view.
   const cardRef = useRef<HTMLDivElement>(null);
   const pointed = useRef(false);
@@ -420,10 +427,12 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
     if (!root || !el) return;
     if (anchorY === null && issueDoc && review.pdfUrls?.[issueDoc.id]) return; // still finding it
     reveal.current = false;
-    const bottom = el.offsetTop + cardTop + CARD_H;
-    const visible = root.scrollTop + root.clientHeight - 110; // clear of the page/zoom pill
-    if (bottom > visible) root.scrollTo({ top: root.scrollTop + bottom - visible });
-  }, [anchorY, showCard, issuePage, ui.page, cardTop, scrollRef, issueDoc, review.pdfUrls]);
+    const bottom = el.offsetTop + cardTop + (cardRef.current?.offsetHeight ?? CARD_H);
+    const wanted = bottom - (root.clientHeight - 110); // clear of the page/zoom pill
+    // Never so far that the issue's own row leaves the top of the view (short windows, card over the page).
+    const rowStays = el.offsetTop + rowY - 22;
+    if (wanted > root.scrollTop) root.scrollTo({ top: Math.max(root.scrollTop, Math.min(wanted, rowStays)) });
+  }, [anchorY, showCard, issuePage, ui.page, cardTop, rowY, scrollRef, issueDoc, review.pdfUrls]);
 
   /* ---- pointing at a highlight opens its card ---- */
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -516,7 +525,11 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                 // On the mock page the toolbar goes beside it instead (below): the page clips what is inside.
                 editToolbar:
                   editHere && pdfUrl ? (
-                    <EditToolbar textStyle={styles[editHere]} onChange={(patch) => a.styleValue(doc.id, editHere, patch)} />
+                    <EditToolbar
+                      textStyle={styles[editHere]}
+                      look={places.find((pl) => pl.id === editHere)?.look}
+                      onChange={(patch) => a.styleValue(doc.id, editHere, patch)}
+                    />
                   ) : null,
                 onEditCommit: (placeId: string, value: string) => {
                   if (value.trim() !== (doc.values[placeId] ?? "")) a.editValue(doc.id, placeId, value.trim());
@@ -545,7 +558,8 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                       values={doc.values}
                       highlight={active?.placeId}
                       issues={first ? issuesByDoc.get(doc.id) : undefined}
-                      editStyle={editHere ? styles[editHere] : undefined}
+                      // The box starts from the template's own bold / italic / alignment.
+                      editStyle={editHere ? { ...lookStyle(places.find((pl) => pl.id === editHere)?.look), ...styles[editHere] } : undefined}
                       ariaLabel={label}
                       onAnchor={active ? onAnchor : undefined}
                       onAspect={i === 0 ? setAspect : undefined}
@@ -597,11 +611,12 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                       value={issueDoc?.values[issue.placeId] ?? ""}
                       sameType={sameType}
                       duplicatePages={duplicatePages}
+                      fixes={ui.fixes[issue.id]}
                       fixing={ui.fixing}
                       style={{ left: cardLeft, top: cardTop }}
                       arrowTop={beside ? arrowTop : null}
-                      onFix={() => a.fixIssue(issue.id)}
-                      onFixAll={() => a.fixAllOfType(issue.type)}
+                      onFix={(fix) => a.fixIssue(issue.id, fix)}
+                      onFixAll={(fix) => a.fixAllOfType(issue.type, fix)}
                       onEdit={() => a.startEdit(issue.documentId, issue.placeId)}
                       onDismiss={() => a.dismissIssue(issue.id)}
                       onClose={a.closeIssueCard}
@@ -680,4 +695,11 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
       )}
     </div>
   );
+}
+
+/** A place's template formatting as a starting text style (what the teacher's own choices override). */
+function lookStyle(look: PlaceLook | undefined): TextStyle {
+  if (!look) return {};
+  const { bold, italic, underline, align } = look;
+  return { ...(bold ? { bold } : {}), ...(italic ? { italic } : {}), ...(underline ? { underline } : {}), ...(align ? { align } : {}) };
 }

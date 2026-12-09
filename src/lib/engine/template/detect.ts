@@ -665,8 +665,8 @@ function tableCandidates(table: Table) {
 }
 
 // ---------------------------------------------------------------- main analysis
-/** Version of the candidate rules; stored analyses made by another version are re-checked candidate by candidate at fill time. */
-export const DETECTOR_VERSION = 2;
+/** Version of the candidate rules (3: candidates carry flow/wrap; 4: and the value's own look); stored analyses made by another version are re-checked candidate by candidate at fill time. */
+export const DETECTOR_VERSION = 4;
 
 /** Parts besides word/document.xml that can hold places (headers, footers, foot/endnotes). */
 export const EXTRA_PART_RE = /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/;

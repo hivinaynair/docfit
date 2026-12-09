@@ -2,11 +2,12 @@
  * Capacity estimate: how many characters of a typical value fit in each candidate place on one line,
  * from the available width (cell width, leader / underline length, tab stops, line slack) and the font.
  */
-import type { Analysis, Internal, Para } from "./detect";
+import type { Analysis, Cell, Internal, Para } from "./detect";
 import {
   avgValueCharTw,
   cellContentWidth,
   nextTabStop,
+  paraAlign,
   paraProps,
   runProps,
   textboxWidth,
@@ -17,12 +18,67 @@ import {
 } from "./layout";
 import { W_NS, childW, descendantsW } from "../xml";
 
+/**
+ * What a value longer than its place does on the page:
+ * - grows: it wraps inside a table cell whose row can grow (nothing is lost, not an issue);
+ * - clips: it is cut off (exact row height, no-wrap cell, text box);
+ * - line: it runs on in the line, pushing the text after it or past a drawn line (blanks, sentences, tabs).
+ */
+export type Flow = "grows" | "clips" | "line";
+
 export interface CandidateMetrics {
   /** characters that fit on one line at the template font size */
   capacity: number;
   /** font size of the value, half-points */
   sz: number;
   font: string;
+  flow: Flow;
+  /**
+   * Set when the value may wrap cleanly: for a "clips" cell, letting its row grow; for an inline place that ends
+   * the first line of its paragraph, continuing under the value (`indent` = x of the value, `firstX` = x where
+   * the paragraph's first line starts, twips from the text area's left edge).
+   */
+  wrap?: { kind: "row" } | { kind: "indent"; indent: number; firstX: number };
+  look: ValueLook;
+}
+
+/** How the template itself prints a value written here, with no style chosen (see fill's run choice). */
+export interface ValueLook {
+  /** absent when no font is set anywhere the analysis can see (Word's own fallback) */
+  font?: string;
+  bold: boolean;
+  italic: boolean;
+  /** the value's own underline; not the line an underscore / underlined blank draws */
+  underline: boolean;
+  align?: "left" | "center" | "right";
+}
+
+function valueLook(c: Internal, st: DocStyles, src: ReturnType<typeof valueRunSource>, props: RunProps): ValueLook {
+  // a value added after a label drops the label's own bold and underline (fill's dropBold / underline null)
+  const afterLabel = c.scope === "cell" ? !!src.fromLabel : c.start === c.end;
+  let own = props;
+  if (afterLabel && src.rPr) {
+    const bare = src.rPr.cloneNode(true) as Element;
+    for (const n of ["b", "u"]) for (const el of Array.from(bare.getElementsByTagNameNS(W_NS, n))) bare.removeChild(el);
+    own = runProps(st, bare, src.p);
+  }
+  const blankLine = c.rule === "leader" || c.rule === "underline";
+  return {
+    font: props.fontKnown ? props.font : undefined,
+    bold: own.bold,
+    italic: props.italic,
+    underline: !blankLine && !(c.scope === "inline" && afterLabel) && own.underline,
+    align: paraAlign(st, src.p),
+  };
+}
+
+const onOff = (el: Element | null) => !!el && !["0", "false", "off"].includes(el.getAttributeNS(W_NS, "val") || "1");
+
+/** The row height is fixed or the cell may not wrap: a longer value is cut off. */
+function cellClips(cell: Cell): boolean {
+  const tr = cell.el.parentNode as Element | null;
+  const h = childW(childW(tr, "trPr"), "trHeight");
+  return h?.getAttributeNS(W_NS, "hRule") === "exact" || onOff(childW(childW(cell.el, "tcPr"), "noWrap"));
 }
 
 /** The run formatting a value written into this candidate takes (same choice as the filler). */
@@ -63,20 +119,52 @@ export function measureCandidates(a: Analysis, st: DocStyles, page: PageGeometry
     const props = runProps(st, src.rPr, src.p);
     const charTw = avgValueCharTw(props.sz, props.font);
     let avail: number;
+    let flow: Flow;
+    let wrap: CandidateMetrics["wrap"];
+    const cell = c.cell ?? c.para?.cell;
+    const clips = !!c.para?.textbox || (!!cell && cellClips(cell));
     if (c.scope === "cell") {
-      const cell = c.cell!;
-      const w = cellContentWidth(cell.el, cell.col, cell.span, page.textWidthTw);
+      const w = cellContentWidth(cell!.el, cell!.col, cell!.span, page.textWidthTw);
       const p = src.p ? paraProps(st, src.p) : { left: 0, right: 0, firstLine: 0 };
       avail = w - p.left - p.right - Math.max(0, p.firstLine);
+      flow = clips ? "clips" : "grows";
     } else {
-      avail = inlineAvailable(c, st, page);
+      const m = inlineAvailable(c, st, page);
+      avail = m.avail;
+      // a placeholder or "Label: value" that ends its paragraph in a cell that can grow just wraps in the cell
+      const ownsCellLine = !!cell && m.endsParagraph && (c.rule === "placeholder" || c.rule === "label_colon");
+      flow = clips ? "clips" : ownsCellLine ? "grows" : "line";
+      // a value that ends a one-line paragraph can continue on a second line, under itself
+      if (flow === "line" && m.endsParagraph && m.firstX !== undefined && !c.para?.textbox)
+        wrap = { kind: "indent", indent: m.xs, firstX: m.firstX };
     }
-    out.set(c.id!, { capacity: Math.max(1, Math.floor(avail / charTw)), sz: props.sz, font: props.font });
+    if (flow === "clips" && cell && !c.para?.textbox) wrap = { kind: "row" };
+    out.set(c.id!, { capacity: Math.max(1, Math.floor(avail / charTw)), sz: props.sz, font: props.font, flow, wrap, look: valueLook(c, st, src, props) });
   }
   return out;
 }
 
-function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): number {
+interface InlineMetrics {
+  avail: number;
+  /** x where the value starts */
+  xs: number;
+  /** x where the paragraph's first line starts, when the place is on that line */
+  firstX?: number;
+  /** nothing visible follows the place in its paragraph */
+  endsParagraph: boolean;
+}
+
+function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): InlineMetrics {
+  const T = c.para!.text;
+  const pp = paraProps(st, c.para!.el);
+  return {
+    ...inlineGeometry(c, st, page),
+    firstX: T.lastIndexOf("\n", c.start - 1) < 0 ? pp.left + pp.firstLine : undefined,
+    endsParagraph: T.slice(c.end).trim() === "",
+  };
+}
+
+function inlineGeometry(c: Internal, st: DocStyles, page: PageGeometry): { avail: number; xs: number } {
   const para = c.para!;
   const T = para.text;
   const pp = paraProps(st, para.el);
@@ -142,17 +230,18 @@ function inlineAvailable(c: Internal, st: DocStyles, page: PageGeometry): number
   if (xe < 0) xe = x;
   const lineEndX = x;
   const gap = 60; // about 3 pt of breathing room
-  if (followTab !== undefined) return Math.max(xe - xs, followTab - xs - gap);
+  const done = (avail: number) => ({ avail, xs });
+  if (followTab !== undefined) return done(Math.max(xe - xs, followTab - xs - gap));
   const own = xe - xs;
   if (lineEndX > right) {
     // the template's own text already wraps
-    if (!followSeen) return Math.max(0, right - xs - gap); // the value runs to the end of the line
+    if (!followSeen) return done(Math.max(0, right - xs - gap)); // the value runs to the end of the line
     // running text (a sentence): the value reflows with it, so up to a line is fine
-    return Math.max(Math.min(own, right - xs), right - pp.left - gap);
+    return done(Math.max(Math.min(own, right - xs), right - pp.left - gap));
   }
   const blanksOnLine = para.cands.filter((k) => k.start >= lineStart && k.end <= lineEnd).length || 1;
   const slack = right - lineEndX - gap;
-  return own + Math.max(0, slack) / blanksOnLine;
+  return done(own + Math.max(0, slack) / blanksOnLine);
 }
 
 /** Length of a value in "average characters" of the place's font `placeFont` (width-based, so narrow and

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { DEFAULT_FALLBACK_MODEL } from "../ai/call";
 import { engine } from "../index";
+import { asEngineAnalysis } from "../template/analysis";
+import { findIssues } from "../review/issues";
 import { bySr, classList, documentsFor } from "./helpers/docs";
 import { oracleTemplate } from "./helpers/oracle";
 import { restoreAi, stubAi } from "./helpers/stub-ai";
@@ -22,7 +24,9 @@ test("overflow, missing, duplicate and extraPage are found", async () => {
   const pageCounts = documents.map(() => 1);
   const sr5 = bySr(sheet, documents, 5);
   pageCounts[documents.indexOf(sr5)] = 2;
-  const issues = engine.findIssues({ template: t.template, analysis: t.analysis, spreadsheet: sheet, matches, documents, pageCounts });
+  const input = { template: t.template, analysis: asEngineAnalysis(t.analysis), spreadsheet: sheet, matches, documents, pageCounts };
+  assert.equal(engine.findIssues(input).filter((i) => i.type === "duplicate").length, 0, "duplicates are off for now");
+  const issues = findIssues(input, { duplicates: true });
   const has = (type: string, sr: number, truthId: string) => issues.some((i) => i.type === type && i.documentId === bySr(sheet, documents, sr).id && i.placeId === place(truthId));
 
   assert.ok(has("overflow", 34, "exam_centre"), "Sr 34 long exam centre overflows");
@@ -37,10 +41,10 @@ test("overflow, missing, duplicate and extraPage are found", async () => {
 });
 
 test("fit removes an overflow that fits at the smallest size", async () => {
-  const { t, sheet, matches, documents, place } = await setup("ht04_last_year_filled");
+  const { t, sheet, matches, documents, place } = await setup("ht06_placeholders");
   const issues = engine.findIssues({ template: t.template, analysis: t.analysis, spreadsheet: sheet, matches, documents, pageCounts: documents.map(() => 1) });
   const name = issues.find((i) => i.type === "overflow" && i.placeId === place("student_name"));
-  assert.ok(name, "the long Sr 28 name overflows the value space");
+  assert.ok(name, "the long name overflows its place in the sentence");
   const fixed = await engine.fixIssues([name], documents, t.analysis);
   assert.deepEqual(fixed.value, [{ op: "fit_text", placeIds: [name.placeId], documentIds: [name.documentId] }]);
   assert.deepEqual(fixed.usage, [], "no AI needed");

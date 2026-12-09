@@ -239,6 +239,30 @@ function setJc(p: Element, align: "left" | "center" | "right") {
   setWAttr(ensureChildW(pPr, "jc", PPR_ORDER), "val", align === "left" ? "left" : align);
 }
 
+/**
+ * `style.wrap`: let a long value run onto a second line where the analysis found that clean: a fixed-height or
+ * no-wrap cell's row may grow; a value ending a one-line paragraph continues under itself (hanging indent).
+ */
+function letWrap(c: Internal, meta: AnalysisCandidate) {
+  const w = meta.wrap;
+  if (w?.kind === "row") {
+    const cell = c.cell ?? c.para?.cell;
+    if (!cell) return;
+    const h = childW(childW(cell.el.parentNode as Element, "trPr"), "trHeight");
+    if (h?.getAttributeNS(W_NS, "hRule") === "exact") setWAttr(h, "hRule", "atLeast");
+    const tcPr = childW(cell.el, "tcPr");
+    const noWrap = childW(tcPr, "noWrap");
+    if (noWrap) tcPr!.removeChild(noWrap);
+  } else if (w?.kind === "indent" && c.para) {
+    const p = c.para.el;
+    const pPr = childW(p, "pPr") ?? p.insertBefore(wEl(p.ownerDocument!, "pPr"), p.firstChild);
+    const ind = ensureChildW(pPr, "ind", PPR_ORDER);
+    for (const a of ["start", "firstLine", "firstLineChars", "hangingChars", "leftChars", "startChars"]) ind.removeAttributeNS(W_NS, a);
+    setWAttr(ind, "left", String(Math.round(w.indent)));
+    setWAttr(ind, "hanging", String(Math.max(0, Math.round(w.indent - w.firstX))));
+  }
+}
+
 /* ---------------------------------------------------------------- values */
 
 interface Ctx {
@@ -386,6 +410,7 @@ export async function fillDocument(input: FillInput): Promise<Uint8Array> {
       const c = internals.get(cid)!;
       const m = meta.get(cid)!;
       if (value === "" && c.blank) continue; // keep the blank line for handwriting
+      if (style?.wrap && value !== "") letWrap(c, m);
       if (c.scope === "cell") {
         fillCell(c.cell!, c, m, value, style, ctx);
         continue;

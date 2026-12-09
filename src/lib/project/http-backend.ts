@@ -2,7 +2,7 @@
  * The real back-end: talks to /api/* and uploads straight to object storage
  * with presigned URLs. One instance per project (`forProject`).
  */
-import type { ApiError, JobInfo, ProjectSnapshot, ReviewChange, ReviewPayload, UploadTicket } from "./api-types";
+import type { ApiError, FixRequestBody, FixSuggestionsResponse, JobInfo, ProjectSnapshot, ReviewChange, ReviewPayload, UploadTicket } from "./api-types";
 import { ExportLimitError, type CallOptions, type DocfitBackend, type ProjectSync, type ReadProgress } from "./backend";
 import { resolveValue } from "./derive";
 import { toFileMeta } from "./files";
@@ -321,10 +321,19 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
       return sync.watchPrepare(job, opts);
     },
 
+    async suggestFixes(issue, _current, opts) {
+      const { suggestions } = await api<FixSuggestionsResponse>(`${need()}/fix/suggestions`, {
+        method: "POST",
+        json: { issueId: issue.id },
+        signal: opts?.signal,
+      });
+      return suggestions;
+    },
+
     async fixIssues(issues, current, opts) {
       const { job } = await api<{ job: JobInfo | null }>(`${need()}/fix`, {
         method: "POST",
-        json: { issueIds: issues.map((i) => i.id) },
+        json: { issueIds: issues.map((i) => i.id), fix: opts?.fix } satisfies FixRequestBody,
         signal: opts?.signal,
       });
       if (!job) return current;

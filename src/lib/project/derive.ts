@@ -1,6 +1,8 @@
 import type {
   Column,
   FilledDocument,
+  FixKind,
+  FixSuggestion,
   Issue,
   IssueType,
   Match,
@@ -96,6 +98,26 @@ export const ISSUE_TITLES: Record<IssueType, string> = {
   extraPage: "Runs onto an extra page",
 };
 
+/** What each suggested fix is called in the issue card. */
+export const FIX_TITLES: Record<FixKind, string> = {
+  wrap: "Wrap text onto a second line",
+  shrink: "Make the text smaller",
+  shorten: "Use a shorter version",
+};
+
+/** One sentence saying what a suggested fix will do, before it is applied. */
+export function fixDetail(fix: FixSuggestion, place?: Place): string {
+  const placeName = place?.label.toLowerCase() ?? "detail";
+  switch (fix.kind) {
+    case "wrap":
+      return `This will keep the full ${placeName} visible without changing its content.`;
+    case "shrink":
+      return `The ${placeName} will fit on one line. Nothing is removed.`;
+    case "shorten":
+      return fix.value ? `It will read "${fix.value}".` : `A shorter version of the ${placeName} will be written.`;
+  }
+}
+
 /** Body copy for the issue card; `others` = other open issues of the same type. */
 export function issueBody(
   issue: Issue,
@@ -108,7 +130,7 @@ export function issueBody(
       : "";
   switch (issue.type) {
     case "overflow":
-      return `The ${placeName} is cut off at the edge of the page.${same}`;
+      return `The ${placeName} is too long for its space.${same}`;
     case "extraPage":
       return `This ${placeName} is so long that the document spills onto a second page.${same}`;
     case "missing":

@@ -1,5 +1,6 @@
 import type { JobInfo, ProjectSnapshot, ReviewChange, ReviewPayload } from "./api-types";
 import type {
+  FixSuggestion,
   AiReply,
   ApplyTo,
   ExportRequest,
@@ -104,11 +105,14 @@ export interface DocfitBackend {
     opts?: CallOptions<number>
   ): Promise<PreparedDocuments>;
 
-  /** Ask the AI to fix issues (e.g. shrink text to fit). Returns the updated documents. */
+  /** The ways this issue can be fixed, best first. Empty when only a person can fix it. */
+  suggestFixes(issue: Issue, current: PreparedDocuments, opts?: CallOptions): Promise<FixSuggestion[]>;
+
+  /** Fix issues with the chosen suggestion (none = the engine's own choice). Returns the updated documents. */
   fixIssues(
     issues: Issue[],
     current: PreparedDocuments,
-    opts?: CallOptions
+    opts?: CallOptions & { fix?: FixSuggestion }
   ): Promise<PreparedDocuments>;
 
   /** Free-form change request from the Ask AI panel. */

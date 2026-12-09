@@ -69,7 +69,7 @@ export async function projectSnapshot(project: Project, user: SessionUser): Prom
   const [sheet] = await db.select().from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
   let sheetFile: typeof files.$inferSelect | undefined;
   if (sheet && !sheet.data) [sheetFile] = await db.select().from(files).where(eq(files.id, sheet.fileId));
-  const [tpl] = await db.select({ data: templates.data, fileId: templates.fileId }).from(templates).where(eq(templates.projectId, project.id));
+  const [tpl] = await db.select({ data: templates.data, fileId: templates.fileId, analysis: templates.analysis }).from(templates).where(eq(templates.projectId, project.id));
   const [lastPrepare] = await db
     .select()
     .from(jobs)
@@ -93,7 +93,7 @@ export async function projectSnapshot(project: Project, user: SessionUser): Prom
             selectedId: sheet.suggestedSheetId ?? sheet.sheets[0]?.id ?? "",
           }
         : { status: "empty" },
-    template: tpl ? { status: "ready", data: withPreview(project, tpl.fileId, tpl.data) } : { status: "empty" },
+    template: tpl ? { status: "ready", data: withPreview(project, tpl.fileId, tpl.data, tpl.analysis) } : { status: "empty" },
     matches: await loadMatches(project.id),
     review: activePrepare ? null : review,
     prepareJob: activePrepare ? jobInfo(lastPrepare) : null,

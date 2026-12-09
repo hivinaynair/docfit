@@ -9,10 +9,10 @@ import { combineDocx } from "./fill/combine";
 import { fillDocument } from "./fill/fill";
 import { valuesForRow } from "./fill/values";
 import { matchFields } from "./match";
-import { fixIssues } from "./review/fix";
+import { fixIssues, suggestFixes } from "./review/fix";
 import { findIssues } from "./review/issues";
 import { readSheet, readSpreadsheet, setHeaderRow } from "./sheet/read";
-import { asEngineAnalysis } from "./template/analysis";
+import { asEngineAnalysis, placeLooks } from "./template/analysis";
 import { readTemplate } from "./template/read";
 
 export const engine: DocfitEngine = {
@@ -25,7 +25,9 @@ export const engine: DocfitEngine = {
   fillDocument: (input) => fillDocument({ ...input, analysis: asEngineAnalysis(input.analysis) }),
   combineDocx,
   findIssues: (input) => findIssues({ ...input, analysis: asEngineAnalysis(input.analysis) }),
-  fixIssues: (issues, documents, analysis) => fixIssues(issues, documents, asEngineAnalysis(analysis)),
+  placeLooks: (analysis) => placeLooks(asEngineAnalysis(analysis)),
+  suggestFixes: (issue, document, analysis) => suggestFixes(issue, document, asEngineAnalysis(analysis)),
+  fixIssues: (issues, documents, analysis, fix) => fixIssues(issues, documents, asEngineAnalysis(analysis), fix),
   chat,
 };
 

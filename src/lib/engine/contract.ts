@@ -18,8 +18,10 @@ import type {
   ApplyTo,
   FileMeta,
   FilledDocument,
+  FixSuggestion,
   Issue,
   Match,
+  PlaceLook,
   Spreadsheet,
   SpreadsheetReadResult,
   Template,
@@ -133,11 +135,21 @@ export interface DocfitEngine {
     pageCounts: number[];
   }): Issue[];
 
+  /** How the template itself prints each place's value with no style applied (font when known, pt sizes at
+   *  steps −3..+3, bold/italic/underline, alignment), keyed by place id. For the edit toolbar. */
+  placeLooks(analysis: TemplateAnalysis): Record<string, PlaceLook>;
+
   /* ---------------- AI edits ---------------- */
 
-  /** "Fix with AI": overflow → shrink first, then shorten with AI if still too long;
-   *  extraPage → shrink; missing/duplicate → no op (user decides). */
-  fixIssues(issues: Issue[], documents: FilledDocument[], analysis: TemplateAnalysis): Promise<WithUsage<EditOp[]>>;
+  /** The fixes that would really work for one issue, least destructive first (shrink, wrap, shorten with
+   *  the AI's shorter text in `value`). Empty for missing/duplicate. A failed AI call only leaves shorten out. */
+  suggestFixes(issue: Issue, document: FilledDocument, analysis: TemplateAnalysis): Promise<WithUsage<FixSuggestion[]>>;
+
+  /** "Fix with AI". No `fix`: overflow → shrink first, then shorten with AI if still too long; extraPage →
+   *  shrink; missing/duplicate → no op (user decides). With `fix`, only that kind: shrink → fit_text;
+   *  wrap → set_style { wrap: true }; shorten → set_value (`fix.value` as is when there is one issue, else AI).
+   *  Issues the kind cannot apply to are skipped. */
+  fixIssues(issues: Issue[], documents: FilledDocument[], analysis: TemplateAnalysis, fix?: FixSuggestion): Promise<WithUsage<EditOp[]>>;
 
   /** Ask AI chat turn: instruction → reply + edit ops (or a clarifying question). */
   chat(instruction: string, context: ChatContext): Promise<WithUsage<ChatResult>>;
