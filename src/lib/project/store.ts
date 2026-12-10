@@ -307,7 +307,8 @@ export function createProjectStore(
     /** Run a server save, counting it for the "Saving…" indicator. */
     /* "Couldn't save" stays up until a later save succeeds: a review save that failed is sent
        again (see persistReview), so the warning goes only once the server has everything. */
-    const track = <T,>(p: Promise<T>, onFail?: (e: unknown) => void): Promise<T | undefined> => {
+    /* `edits`: the save carries the user's own changes (review edits), which a 409 throws away. */
+    const track = <T,>(p: Promise<T>, opts: { onFail?: (e: unknown) => void; edits?: boolean } = {}): Promise<T | undefined> => {
       const bump = (d: number, failed?: boolean) => {
         const cur = get().sync;
         set({ sync: { ...cur, saving: Math.max(0, cur.saving + d), failed: failed ?? cur.failed } });
@@ -321,9 +322,9 @@ export function createProjectStore(
         (e) => {
           const already = get().sync.failed;
           bump(-1, true);
-          onFail?.(e);
+          opts.onFail?.(e);
           // Once is enough: the retries that follow fail quietly until one gets through.
-          if (!isAbort(e) && !steppedBack(e) && !already) set({ toast: "We couldn't save your last change. Check your connection and try again." });
+          if (!isAbort(e) && !steppedBack(e, opts.edits) && !already) set({ toast: "We couldn't save your last change. Check your connection and try again." });
           return undefined;
         }
       );
@@ -411,8 +412,11 @@ export function createProjectStore(
       }
       saveInFlight = true;
       let conflict = false;
-      void track(sync.saveReview(change), (e) => {
-        conflict = (e as { status?: number } | null)?.status === 409;
+      void track(sync.saveReview(change), {
+        edits: true,
+        onFail: (e) => {
+          conflict = (e as { status?: number } | null)?.status === 409;
+        },
       }).then((payload) => {
         saveInFlight = false;
         if (payload === undefined) {
@@ -509,7 +513,8 @@ export function createProjectStore(
      * The server moved the project back a step (it read the template again and the places
      * changed, or the documents are being prepared again): show what it has now.
      */
-    const steppedBack = (e: unknown): boolean => {
+    /* `lostEdits`: the rejected save carried the user's changes; they are gone, so say so. */
+    const steppedBack = (e: unknown, lostEdits = false): boolean => {
       const err = e as { status?: number; body?: { error?: string } | null } | null;
       const code = err?.body?.error;
       if (!sync || err?.status !== 409 || (code !== "no_matches" && code !== "not_prepared")) return false;
@@ -519,6 +524,7 @@ export function createProjectStore(
           hydrate(snap);
           resume();
           if (get().match.status === "idle") set({ toast: "We read your template again and its places changed. Match your columns again." });
+          else if (lostEdits) set({ toast: "Your documents were made again, so your last change wasn't kept. Make it again if you still need it." });
         })
         .catch(() => {});
       return true;
