@@ -4,7 +4,7 @@
  * headers/footers), starting on a new page, so nothing of the layout is lost.
  */
 import JSZip from "jszip";
-import { R_NS, W_NS, WP_NS, childW, descendantsW, elementChildren, ensureChildW, isW, parseXml, serializeXml, setWAttr, wAttr, wEl } from "../xml";
+import { PPR_ORDER, R_NS, W_NS, WP_NS, childW, descendantsW, elementChildren, ensureChildW, isW, parseXml, serializeXml, setWAttr, wAttr, wEl } from "../xml";
 import { DEVANAGARI_FONT, declareDevanagariFont } from "./fill";
 
 const W14_NS = "http://schemas.microsoft.com/office/word/2010/wordml";
@@ -189,6 +189,8 @@ export async function combineDocx(docs: Uint8Array[]): Promise<Uint8Array> {
 /**
  * Lists of every later document must start again at 1 (the same w:numId would continue the numbering
  * across students). Each document gets its own w:num per list, with a start override on every level.
+ * A paragraph numbered by its style (List Number) gets the list written on it, so it can point at its
+ * document's own w:num.
  */
 async function listRestarter(zip: JSZip): Promise<{ restart: (els: Element[]) => void; save: () => void } | null> {
   const f = zip.file("word/numbering.xml");
@@ -209,8 +211,34 @@ async function listRestarter(zip: JSZip): Promise<{ restart: (els: Element[]) =>
     const lvl = abs && elementChildren(abs).find((l) => isW(l, "lvl") && wAttr(l, "ilvl") === String(ilvl));
     return wAttr(childW(lvl, "start"), "val") ?? "1";
   };
+  const styleList = await styleNumbering(zip);
+  // the level a style's list uses: the style's own ilvl, else the list level linked to the style, else 0
+  const levelOf = (numId: string, styleId: string, ilvl: string | null) => {
+    if (ilvl) return ilvl;
+    const abs = abstracts.get(wAttr(childW(nums.get(numId), "abstractNumId"), "val") ?? "");
+    const lvl = abs && elementChildren(abs).find((l) => isW(l, "lvl") && wAttr(childW(l, "pStyle"), "val") === styleId);
+    return wAttr(lvl, "ilvl") ?? "0";
+  };
   return {
     restart(els: Element[]) {
+      for (const el of els)
+        for (const p of isW(el, "p") ? [el, ...descendantsW(el, "p")] : descendantsW(el, "p")) {
+          const pPr = childW(p, "pPr");
+          const direct = childW(pPr, "numPr");
+          if (childW(direct, "numId")) continue;
+          const styleId = wAttr(childW(pPr, "pStyle"), "val") ?? styleList.defaultId;
+          const list = styleId ? styleList.of(styleId) : null;
+          if (!list || !nums.has(list.numId)) continue;
+          const own = pPr ?? p.insertBefore(wEl(p.ownerDocument!, "pPr"), p.firstChild);
+          const numPr = direct ?? ensureChildW(own, "numPr", PPR_ORDER);
+          let ilvl = childW(numPr, "ilvl");
+          if (!ilvl) {
+            ilvl = numPr.insertBefore(wEl(p.ownerDocument!, "ilvl"), numPr.firstChild);
+            setWAttr(ilvl, "val", levelOf(list.numId, styleId!, list.ilvl));
+          }
+          const numId = numPr.insertBefore(wEl(p.ownerDocument!, "numId"), ilvl.nextSibling);
+          setWAttr(numId, "val", list.numId);
+        }
       const remap = new Map<string, string>();
       for (const el of els)
         for (const numId of Array.from(el.getElementsByTagNameNS(W_NS, "numId") as unknown as ArrayLike<Element>)) {
@@ -494,4 +522,36 @@ async function partCopier(base: JSZip) {
       for (const [path, rels] of notesRels) base.file(relsPath(path), relsXml(rels));
     },
   };
+}
+
+/** The list (numId, ilvl) each paragraph style gives its paragraphs, following basedOn. */
+async function styleNumbering(zip: JSZip): Promise<{ defaultId: string | null; of: (styleId: string) => { numId: string; ilvl: string | null } | null }> {
+  const xml = await zip.file("word/styles.xml")?.async("string");
+  const styles = new Map<string, Element>();
+  let defaultId: string | null = null;
+  if (xml)
+    for (const st of descendantsW(parseXml(xml), "style")) {
+      if (wAttr(st, "type") !== "paragraph") continue;
+      const id = wAttr(st, "styleId") ?? "";
+      styles.set(id, st);
+      if (wAttr(st, "default") === "1" || wAttr(st, "default") === "true") defaultId = id;
+    }
+  const memo = new Map<string, { numId: string; ilvl: string | null } | null>();
+  const of = (styleId: string) => {
+    if (memo.has(styleId)) return memo.get(styleId)!;
+    let numId: string | null = null;
+    let ilvl: string | null = null;
+    const seen = new Set<string>();
+    for (let id: string | null = styleId; id && !seen.has(id) && styles.has(id); id = wAttr(childW(styles.get(id)!, "basedOn"), "val")) {
+      seen.add(id);
+      const numPr = childW(childW(styles.get(id)!, "pPr"), "numPr");
+      numId ??= wAttr(childW(numPr, "numId"), "val");
+      ilvl ??= wAttr(childW(numPr, "ilvl"), "val");
+    }
+    // numId 0 switches numbering off
+    const list = numId && numId !== "0" ? { numId, ilvl } : null;
+    memo.set(styleId, list);
+    return list;
+  };
+  return { defaultId, of };
 }

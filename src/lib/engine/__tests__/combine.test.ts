@@ -158,3 +158,46 @@ test("page numbers restart in each document and 'of N' counts that document's pa
   }
   assert.equal(new Set(footers).size, 3);
 });
+
+test("lists numbered by their paragraph style restart in each document", async () => {
+  const styles = `${XML}<w:styles ${NS}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="ListNumber"><w:name w:val="List Number"/><w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:numId w:val="5"/></w:numPr></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Steps"><w:name w:val="Steps"/><w:basedOn w:val="ListNumber"/></w:style><w:style w:type="paragraph" w:styleId="ListNumber2"><w:name w:val="List Number 2"/><w:basedOn w:val="ListNumber"/></w:style></w:styles>`;
+  const lvl = (i: number, style = "") => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="decimal"/>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:lvlText w:val="%${i + 1}."/></w:lvl>`;
+  const numbering = `${XML}<w:numbering ${NS}><w:abstractNum w:abstractNumId="0">${lvl(0, "ListNumber")}${lvl(1, "ListNumber2")}</w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
+  const body =
+    P("Rules") +
+    P("Bring this card", '<w:pStyle w:val="ListNumber"/><w:keepNext/><w:jc w:val="left"/>') +
+    P("No phones", '<w:pStyle w:val="Steps"/>') + // numbering through basedOn
+    P("Sub point", '<w:pStyle w:val="ListNumber2"/>') + // level linked to the style in the list
+    `<w:tbl><w:tr><w:tc>${P("In a cell", '<w:pStyle w:val="ListNumber"/>')}</w:tc></w:tr></w:tbl>` +
+    P("Not numbered", '<w:pStyle w:val="ListNumber"/><w:numPr><w:numId w:val="0"/></w:numPr>') +
+    SECT();
+  const make = () =>
+    docx({
+      body,
+      parts: { "word/styles.xml": styles, "word/numbering.xml": numbering },
+      rels: [rel("rId1", "styles", "styles.xml"), rel("rId2", "numbering", "numbering.xml")],
+      types: [override("styles.xml", "styles"), override("numbering.xml", "numbering")],
+    });
+  const out = await open(await combineDocx([await make(), await make(), await make()]));
+  const doc = await out.text("word/document.xml");
+  const pPrOf = (text: string) => [...doc.matchAll(new RegExp(`<w:pPr>((?:(?!<w:pPr>).)*?)</w:pPr><w:r><w:t xml:space="preserve">${text}<`, "g"))].map((m) => m[1]);
+  const listOf = (pPr: string) => /<w:numPr><w:ilvl w:val="(\d)"\/><w:numId w:val="(\d+)"\/><\/w:numPr>/.exec(pPr)?.slice(1);
+
+  // the first document is as it was: its lists come from the styles
+  for (const text of ["Bring this card", "No phones", "Sub point", "In a cell"]) assert.ok(!pPrOf(text)[0].includes("numPr"), `${text} in document 1`);
+  const numIds = new Set<string>();
+  for (const d of [1, 2]) {
+    const lists = ["Bring this card", "No phones", "Sub point", "In a cell"].map((text) => listOf(pPrOf(text)[d]));
+    for (const l of lists) assert.ok(l, `document ${d + 1}: list written on the paragraph`);
+    assert.deepEqual(lists.map((l) => l![0]), ["0", "0", "1", "0"], "levels");
+    assert.equal(new Set(lists.map((l) => l![1])).size, 1, "one list per document");
+    assert.notEqual(lists[0]![1], "5");
+    numIds.add(lists[0]![1]);
+    // numPr in its place in pPr: after pStyle and keepNext, before jc
+    assert.match(pPrOf("Bring this card")[d], /^<w:pStyle w:val="ListNumber"\/><w:keepNext\/><w:numPr>.*<\/w:numPr><w:jc w:val="left"\/>$/);
+    assert.match(pPrOf("Not numbered")[d], /^<w:pStyle w:val="ListNumber"\/><w:numPr><w:numId w:val="0"\/><\/w:numPr>(<w:sectPr>|$)/, "numbering switched off stays off");
+  }
+  assert.equal(numIds.size, 2, "each later document has its own list");
+  const numberingOut = await out.text("word/numbering.xml");
+  for (const n of numIds) assert.match(numberingOut, new RegExp(`<w:num w:numId="${n}"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>`));
+});
