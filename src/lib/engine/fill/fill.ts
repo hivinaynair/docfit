@@ -341,6 +341,10 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
   const mods = styleMods(value, style, sz, base, ctx);
   const valueFont = style?.font ?? props.font;
   if (value === "") return [];
+  // "Name:____" has no gap before the line: the value gets one, as after "Name:" (label_colon)
+  const T = c.para!.text;
+  const gap = () => makeRun(doc, " ", rPr, { underline: null });
+  const needGap = (c.rule === "leader" || c.rule === "underline") && c.start > 0 && /[^\s(\[{"'“‘\/]/.test(T[c.start - 1]);
 
   if (c.rule === "leader") {
     const first = c.text.replace(/\s/g, "")[0];
@@ -357,6 +361,7 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
       if (before > 0) runs.unshift(makeRun(doc, lead.repeat(before), rPr));
       if (n - before > 0) runs.push(makeRun(doc, lead.repeat(n - before), rPr));
     }
+    if (needGap) runs.unshift(gap());
     return runs;
   }
   if (c.rule === "underline") {
@@ -370,10 +375,10 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
         if (n > 0) runs.push(makeRun(doc, " ".repeat(n), rPr, { underline: "single" }));
       }
     }
+    if (needGap) runs.unshift(gap());
     return runs;
   }
   if (fromLabel) {
-    const T = c.para!.text;
     const needSpace = c.start > 0 && !/\s/.test(T[c.start - 1]);
     return [makeRun(doc, (needSpace ? " " : "") + value, rPr, { ...mods, dropBold: style?.bold === undefined, underline: underlineOr(mods, null) })];
   }

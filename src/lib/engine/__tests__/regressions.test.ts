@@ -717,7 +717,7 @@ test("a value stays in the container of the text it replaces (content control, l
   assert.match(xml, /<w:sdtPr><w:text\/><\/w:sdtPr><w:sdtContent><w:r><w:t xml:space="preserve">Asha<\/w:t><\/w:r><\/w:sdtContent>/, "inside the control, plain");
   assert.ok(!/showingPlcHdr|dataBinding|PlaceholderText|808080/.test(xml));
   assert.ok(!/<w:hyperlink[^>]*>(?:(?!<\/w:hyperlink>).)*Asha/.test(xml), "not inside the link");
-  assert.match(texts(xml), /^Name: AshaClass: AshaAwarded to: AshaWebsite portalAsha_*$/);
+  assert.match(texts(xml), /^Name: AshaClass: AshaAwarded to: AshaWebsite portal Asha_*$/);
 });
 
 const fld = (instr: string, result: string) =>
@@ -809,4 +809,12 @@ test("dash lines and spaced underscores are blanks; \":-\" and \" - \" still sep
   const xml = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
   assert.match(texts(xml), /^Name: Asha-+$/);
   assert.match(xml, /<w:u w:val="dash"\/><\/w:rPr><w:t xml:space="preserve">Asha/);
+});
+
+test("a blank line with no gap before it gets a space before the value", async () => {
+  const bytes = await makeDocx(p(r("Name:__________  Class:........")) + p(r("Date of Birth"), r("          ", '<w:u w:val="single"/>')) + p(r("(______)")));
+  const an = await analyse(bytes);
+  const xml = await part(await fill(bytes, an, Object.fromEntries(ids(an).map((id) => [id, "Asha"]))));
+  const t = texts(xml);
+  assert.match(t, /^Name: Asha_*  Class: AshaDate of Birth Asha\s*\(Asha_*\)$/);
 });
