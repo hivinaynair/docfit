@@ -212,11 +212,24 @@ export async function buildExport(jobId: string): Promise<void> {
   const [sheet] = await db.select().from(spreadsheets).where(eq(spreadsheets.projectId, job.projectId));
   const missing = docs.filter((d) => !d.pdfKey || !d.docxKey);
   if (missing.length) throw new FatalError("Some documents are not ready yet");
+  // Files are named by what the documents say: a name corrected in Review, not the spreadsheet's old one.
+  const placeOf = new Map<string, string>();
+  if (input.format === "zip" && input.nameBy?.length) {
+    const list = await db.select().from(matches).where(eq(matches.projectId, job.projectId)).orderBy(asc(matches.position));
+    for (const m of list) if (m.source.kind === "column" && !placeOf.has(m.source.columnId)) placeOf.set(m.source.columnId, m.placeId);
+  }
+  const nameRow = (d: (typeof docs)[number]) => {
+    const row = sheet?.data?.rows[d.rowIndex] ?? {};
+    if (!placeOf.size) return row;
+    const out: Record<string, string> = { ...row };
+    for (const [columnId, placeId] of placeOf) if (typeof d.values[placeId] === "string") out[columnId] = d.values[placeId];
+    return out;
+  };
   const out = await buildExportFile({
     format: input.format,
     fileName: input.fileName,
     nameBy: input.nameBy,
-    docs: docs.map((d) => ({ docxKey: d.docxKey!, pdfKey: d.pdfKey!, row: sheet?.data?.rows[d.rowIndex] ?? {} })),
+    docs: docs.map((d) => ({ docxKey: d.docxKey!, pdfKey: d.pdfKey!, row: nameRow(d) })),
     onProgress: async (done) => {
       await db.update(jobs).set({ progress: done }).where(eq(jobs.id, jobId));
     },

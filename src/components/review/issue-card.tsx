@@ -20,8 +20,8 @@ const FIX_ICONS: Record<FixKind, LucideIcon> = { wrap: WrapText, shrink: AArrowD
 /**
  * Popover beside a highlighted problem. It says what each suggested fix will do
  * before it is applied; an issue nothing can fix for you gets "Edit by hand".
- * A missing detail has nothing to suggest and nothing to edit yet (the value is typed on the page
- * itself, or asked of the AI for every page): it is skipped, here or in every document it is missing from.
+ * A missing detail has nothing to suggest: the value is typed in on the page ("Type it in"), or it is
+ * skipped, here or in every document it is missing from.
  */
 export function IssueCard({
   issue,
@@ -30,6 +30,7 @@ export function IssueCard({
   sameType,
   samePlace = 1,
   duplicatePages,
+  sheetHasNone = false,
   fixes,
   fixing,
   style,
@@ -50,6 +51,8 @@ export function IssueCard({
   /** Open issues of this type on this same place, this one included: one per document. */
   samePlace?: number;
   duplicatePages?: number[];
+  /** A missing detail: the spreadsheet row really has nothing for it (not a value the user cleared). */
+  sheetHasNone?: boolean;
   /** Suggested fixes for this issue; "loading" (or not asked for yet) while they are on the way. */
   fixes?: FixSuggestion[] | "loading";
   fixing: boolean;
@@ -71,11 +74,15 @@ export function IssueCard({
   const [via, setVia] = useState<"one" | "all">("one");
 
   const title = ISSUE_TITLES[issue.type];
-  const body = issueBody(issue, { place, value, others: 0, duplicatePages });
   const missing = issue.type === "missing";
+  // Only blame the spreadsheet when its row has nothing there: the user may have cleared the value.
+  const body =
+    missing && !sheetHasNone
+      ? `The ${place?.label.toLowerCase() ?? "detail"} is empty on this one.`
+      : issueBody(issue, { place, value, others: 0, duplicatePages });
   const others = missing ? samePlace - 1 : sameType - 1;
   // Only issues a fix exists for wait for suggestions: the rest show "Edit by hand" straight away.
-  const loading = fixes === "loading" || (fixes === undefined && aiCanFix(issue.type));
+  const loading = aiCanFix(issue.type) && (fixes === "loading" || fixes === undefined);
   const list = Array.isArray(fixes) ? fixes : [];
   const index = list.length ? (shown.id === issue.id ? shown.index : 0) % list.length : 0;
   const fix: FixSuggestion | undefined = list[index];
@@ -222,7 +229,10 @@ export function IssueCard({
           </>
         ) : missing ? (
           <>
-            <Button variant="secondary" className={ACTION_MAIN} style={RING} onClick={onDismiss}>
+            <Button variant="secondary" className={ACTION_MAIN} style={RING} onClick={onEdit}>
+              Type it in
+            </Button>
+            <Button variant="secondary" className={ACTION_WRAP} onClick={onDismiss}>
               Skip this one
             </Button>
             {others > 0 && onDismissAll && (

@@ -20,6 +20,21 @@ const nextConfig: NextConfig = {
     if (!endpoint || process.env.STORAGE_VIA_APP === "false") return [];
     return { beforeFiles: [{ source: "/_storage/:path*", destination: `${endpoint}/:path*` }], afterFiles: [], fallback: [] };
   },
+  poweredByHeader: false,
+  // No other site may show this app inside a frame (clickjacking), and browsers take files as the type we say.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
   // The landing page's screenshots ask for 85.
   images: { qualities: [75, 85] },
   // Native / heavy server packages stay out of the bundle.

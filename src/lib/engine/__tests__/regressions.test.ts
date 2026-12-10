@@ -16,6 +16,7 @@ import { readSpreadsheet, setHeaderRow } from "../sheet/read";
 import { buildAnalysis, type EngineAnalysis } from "../template/analysis";
 import { measureCandidates } from "../template/capacity";
 import { analyzeXml } from "../template/detect";
+import { contentProblem } from "../template/read";
 import { analyzePackage, fingerprint, openDocx } from "../template/docx";
 import type { CandidateLabel } from "../template/label";
 import { pageGeometry } from "../template/layout";
@@ -701,4 +702,146 @@ test("an empty cell under a \"Label:\" cell is one place, not two", async () => 
   assert.deepEqual(an.places.map((x) => x.label), ["Amount in words:", "TOTAL NET PAYABLE"]);
   const out = await fill(await makeDocx(over + p() + sign + p()), an, { [an.places[0].id]: "Rupees Ten Only", [an.places[1].id]: "10" });
   assert.equal(texts(await part(out)), "Amount in words:Rupees Ten OnlyTOTAL NET PAYABLE₹10");
+});
+
+test("a value stays in the container of the text it replaces (content control, link, tracked insertion)", async () => {
+  const ins = `<w:p><w:ins w:id="1" w:author="A" w:date="2020-01-01T00:00:00Z">${r("Name: ")}</w:ins></w:p>`;
+  const plc = `<w:p>${r("Class: ")}<w:sdt><w:sdtPr><w:showingPlcHdr/><w:text/></w:sdtPr><w:sdtContent>${r("Click here.", '<w:rStyle w:val="PlaceholderText"/><w:color w:val="808080"/>')}</w:sdtContent></w:sdt></w:p>`;
+  const bound = `<w:p>${r("Awarded to: ")}<w:sdt><w:sdtPr><w:dataBinding w:xpath="/a[1]" w:storeItemID="{1}"/><w:text/></w:sdtPr><w:sdtContent>${r("[Student Name]")}</w:sdtContent></w:sdt></w:p>`;
+  const link = `<w:p>${r("Website ")}<w:hyperlink w:anchor="x">${r("portal")}</w:hyperlink>${r("__________")}</w:p>`;
+  const bytes = await makeDocx(ins + plc + bound + link);
+  const an = await analyse(bytes);
+  assert.equal(an.places.length, 4);
+  const xml = await part(await fill(bytes, an, Object.fromEntries(ids(an).map((id) => [id, "Asha"]))));
+  assert.match(xml, /<\/w:ins><w:r><w:t xml:space="preserve">Asha</, "after the tracked insertion, not in it");
+  assert.match(xml, /<w:sdtPr><w:text\/><\/w:sdtPr><w:sdtContent><w:r><w:t xml:space="preserve">Asha<\/w:t><\/w:r><\/w:sdtContent>/, "inside the control, plain");
+  assert.ok(!/showingPlcHdr|dataBinding|PlaceholderText|808080/.test(xml));
+  assert.ok(!/<w:hyperlink[^>]*>(?:(?!<\/w:hyperlink>).)*Asha/.test(xml), "not inside the link");
+  assert.match(texts(xml), /^Name: AshaClass: AshaAwarded to: AshaWebsite portal Asha_*$/);
+});
+
+const fld = (instr: string, result: string) =>
+  `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${instr}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${result}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+
+test("mail-merge IF: the condition's field is code, not a place; the IF result survives filling", async () => {
+  const iff = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> IF </w:instrText></w:r>${fld(" MERGEFIELD Gender ", r("«Gender»"))}<w:r><w:instrText xml:space="preserve"> = "M" "Sir" "Madam" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${r("Sir")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+  const bytes = await makeDocx(p(r("Dear "), iff, r(" "), fld(" MERGEFIELD Name ", r("«Name»")), r(",")));
+  const an = await analyse(bytes);
+  assert.deepEqual(an.candidates.map((c) => c.text), ["«Name»"]);
+  assert.equal(analyzeXml(`<w:document ${NS}><w:body>${p(r("Dear "), iff)}</w:body></w:document>`).plain.trim(), "Dear Sir");
+  const xml = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
+  assert.equal(texts(xml), "Dear «Gender»Sir Asha,"); // «Gender» is the cached result inside the IF's code, not printed
+  assert.match(xml, /MERGEFIELD Gender/);
+});
+
+test("DATE, PAGE, IF and REF results are not places; MERGEFIELD and FORMTEXT are", async () => {
+  const ftr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}>${p(r("Page "), fld(" PAGE ", r("1")), r(" of "), fld(" NUMPAGES ", r("1")))}</w:ftr>`;
+  const body =
+    p(r("Name: "), fld(' MERGEFIELD "Student Name" ', r("«Student Name»"))) +
+    p(r("Date: "), fld(' DATE \\@ "dd/MM/yyyy" ', r("01/01/2020"))) +
+    p(r("Roll No: "), fld(" FORMTEXT ", r("     "))) +
+    p(r("See section "), fld(" REF _Ref1 \\h ", r("4.2")), r(" for details."));
+  const an = await analyse(await makeDocx(body, { "word/footer1.xml": ftr }));
+  assert.deepEqual(an.candidates.map((c) => [c.hint, c.text]), [["Name", "«Student Name»"], ["Roll No", "     "]]);
+});
+
+test("zip bomb: a part that inflates past the cap is too large, even when its header lies", async () => {
+  const zip = await JSZip.loadAsync(readFileSync(join(TEMPLATES, "ht05_colon_only.docx")));
+  zip.file("word/document.xml", "<a>" + " ".repeat(70 * 1024 * 1024) + "</a>");
+  const honest = Buffer.from(await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
+  const o = await openDocx(new Uint8Array(honest), "docx");
+  assert.ok(!o.ok && o.problem === "tooLarge", o.ok ? "ok" : o.detail);
+  // the declared size (central directory and local header) says 100 bytes
+  const lying = Buffer.from(honest);
+  const name = Buffer.from("word/document.xml");
+  for (let i = 0; i < lying.length - 4; i++) {
+    const sig = lying.readUInt32LE(i);
+    if (sig === 0x02014b50 && lying.subarray(i + 46, i + 46 + name.length).equals(name)) lying.writeUInt32LE(100, i + 24);
+    if (sig === 0x04034b50 && lying.subarray(i + 30, i + 30 + name.length).equals(name)) lying.writeUInt32LE(100, i + 22);
+  }
+  const l = await openDocx(new Uint8Array(lying), "docx");
+  assert.ok(!l.ok && l.problem === "tooLarge", l.ok ? "ok" : l.detail);
+});
+
+test("document.xml with a UTF-8 byte order mark, or in UTF-16, is read and filled", async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-16" standalone="yes"?><w:document ${NS}><w:body>${p(r("Name: ______"))}${SECT}</w:body></w:document>`;
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, "utf16le")]);
+  const bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(xml.replace("UTF-16", "UTF-8"))]);
+  for (const body of [utf16, bom]) {
+    const zip = await JSZip.loadAsync(readFileSync(join(TEMPLATES, "ht05_colon_only.docx")));
+    zip.file("word/document.xml", body);
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+    const an = await analyse(bytes);
+    assert.equal(an.places.length, 1);
+    const out = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
+    assert.match(out, /^<\?xml version="1.0" encoding="UTF-8"/);
+    assert.match(texts(out), /^Name: Asha/);
+  }
+});
+
+test("a picture with a few {{placeholders}} is a template, not a scan", () => {
+  const doc = (...ps: string[]) => `<w:document ${NS}><w:body>${ps.join("")}</w:body></w:document>`;
+  const pic = "<w:p><w:r><w:drawing/></w:r></w:p>";
+  assert.equal(contentProblem(analyzeXml(doc(pic, p(r("{{Name}}")), p(r("{{Course}}"))))), null);
+  assert.equal(contentProblem(analyzeXml(doc(pic, p(r("Certificate"))))), "scan");
+});
+
+test("a cell holding a nested table is not one value; the inner table's cells are", async () => {
+  const tc = (inner: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+  const inner = `<w:tbl><w:tr>${tc(p(r("Inner A")))}${tc(p(r("x")))}</w:tr></w:tbl>`;
+  const bytes = await makeDocx(`<w:tbl><w:tr>${tc(p(r("Address")))}${tc(p(r("Line one")) + inner + p(r("tail")))}</w:tr></w:tbl>` + p());
+  const an = await analyse(bytes);
+  assert.deepEqual(an.candidates.map((c) => [c.rule, c.path]), [["table_value", "body/tbl[0]/tr[0]/tc[1]/tbl[0]/tr[0]/tc[1]"]]);
+  const xml = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
+  assert.equal(texts(xml), "AddressLine oneInner AAshatail");
+});
+
+test("dash lines and spaced underscores are blanks; \":-\" and \" - \" still separate", async () => {
+  const a = analyzeXml(`<w:document ${NS}><w:body>${p(r("Name: ----------"))}${p(r("Phone _ _ _ _ _ _"))}${p(r("Class :- 10"))}${p(r("Std - 8"))}</w:body></w:document>`);
+  assert.deepEqual(a.candidates.map((c) => [c.rule, c.hint, c.text]), [
+    ["leader", "Name", "----------"],
+    ["leader", "Phone", "_ _ _ _ _ _"],
+    ["label_colon", "Class", "10"],
+    ["label_colon", "Std", "8"],
+  ]);
+  const bytes = await makeDocx(p(r("Name: ----------------------")));
+  const an = await analyse(bytes);
+  const xml = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
+  assert.match(texts(xml), /^Name: Asha-+$/);
+  assert.match(xml, /<w:u w:val="dash"\/><\/w:rPr><w:t xml:space="preserve">Asha/);
+});
+
+test("a blank line with no gap before it gets a space before the value", async () => {
+  const bytes = await makeDocx(p(r("Name:__________  Class:........")) + p(r("Date of Birth"), r("          ", '<w:u w:val="single"/>')) + p(r("(______)")));
+  const an = await analyse(bytes);
+  const xml = await part(await fill(bytes, an, Object.fromEntries(ids(an).map((id) => [id, "Asha"]))));
+  const t = texts(xml);
+  assert.match(t, /^Name: Asha_*  Class: AshaDate of Birth Asha\s*\(Asha_*\)$/);
+});
+
+test("moved text (w:moveTo) is visible, moved-away text (w:moveFrom) is not", () => {
+  const mv = (tag: string, t: string) => `<w:${tag} w:id="1" w:author="A" w:date="2020-01-01T00:00:00Z">${r(t)}</w:${tag}>`;
+  const a = analyzeXml(`<w:document ${NS}><w:body>${p(r("Mother: "), mv("moveTo", "Sita Devi"))}${p(r("Father: "), mv("moveFrom", "Ramesh"))}</w:body></w:document>`);
+  assert.deepEqual(a.candidates.map((c) => [c.hint, c.text, c.blank]), [["Mother", "Sita Devi", false], ["Father", "", true]]);
+});
+
+test("labels in any script: CJK and Arabic label cells and \"Label：\" lines have places", async () => {
+  const tc = (inner: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+  const row = (label: string) => `<w:tr>${tc(p(r(label)))}${tc("<w:p/>")}</w:tr>`;
+  const tbl = `<w:tbl>${row("姓名:")}${row("电话")}${row("الاسم")}</w:tbl>`;
+  const an = await analyse(await makeDocx(tbl + p(r("Имя: Иван")) + p(r("城市："))));
+  assert.deepEqual(an.candidates.map((c) => [c.rule, c.hint]), [
+    ["table_empty", "姓名:"],
+    ["table_empty", "电话"],
+    ["table_empty", "الاسم"],
+    ["label_colon", "Имя"],
+    ["label_colon", "城市"],
+  ]);
+});
+
+test("capacity: each section's own page width and columns", async () => {
+  const cols = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="720" w:bottom="1440" w:left="720" w:header="708" w:footer="708" w:gutter="0"/><w:cols w:num="3" w:space="360"/></w:sectPr>';
+  const an = await analyse(await makeDocx(p(r("Name: ")) + `<w:p><w:pPr>${cols}</w:pPr></w:p>` + p(r("Class: "))));
+  const [a, b] = an.places.map((x) => x.capacity!);
+  assert.ok(a < b / 2, `3-column section ${a} vs full width ${b}`);
 });

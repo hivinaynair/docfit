@@ -23,6 +23,8 @@ import { engine } from "../engine";
 import { HttpError, isObject, isUuid, type Project } from "../http";
 import type { SessionUser } from "../session";
 import { recordAiUsage } from "../usage";
+import { config } from "../config";
+import { lockProject } from "./job-state";
 import { startRefill } from "./jobs";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
@@ -51,11 +53,15 @@ function cleanStyles(input: unknown): Record<string, TextStyle> {
 
 /** Longest value a place may hold (review edits, AI changes, chosen fixes). */
 const MAX_VALUE = 2000;
+/** Most places one change may name (a template has a few hundred at most). */
+const MAX_KEYS = 1000;
 
 function cleanValues(input: unknown): Record<string, string> {
   if (!input || typeof input !== "object") return {};
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(input as Record<string, unknown>)) out[k.slice(0, 100)] = String(v ?? "").slice(0, MAX_VALUE);
+  const entries = Object.entries(input as Record<string, unknown>);
+  if (entries.length > MAX_KEYS) throw new HttpError(400, "too_many_values");
+  for (const [k, v] of entries) out[k.slice(0, 100)] = String(v ?? "").slice(0, MAX_VALUE);
   return out;
 }
 
@@ -100,26 +106,36 @@ export async function saveReview(project: Project, user: SessionUser, change: Re
       affectsAll = true;
     }
   }
-  if (Array.isArray(change.dismissed)) statePatch.dismissed = change.dismissed.map(String).slice(0, 10000);
+  // (an issue id is "type:document:place")
+  if (Array.isArray(change.dismissed)) statePatch.dismissed = change.dismissed.map((d) => String(d).slice(0, 300)).slice(0, 10000);
 
   const changed: string[] = [];
   if (change.documents !== undefined && !Array.isArray(change.documents)) throw new HttpError(400, "bad_documents");
   if (change.documents?.some((d) => !isObject(d) || typeof d.id !== "string" || !isUuid(d.id))) throw new HttpError(400, "bad_documents");
+  if ((change.documents?.length ?? 0) > config.maxRows) throw new HttpError(400, "bad_documents");
   if (Array.isArray(change.documents) && change.documents.length) {
-    const ids = change.documents.map((d) => d.id);
-    const current = await db.select().from(documents).where(and(eq(documents.projectId, project.id), inArray(documents.id, ids)));
-    for (const c of change.documents) {
-      const d = current.find((x) => x.id === c.id);
-      if (!d) continue;
-      const values = c.values ? { ...d.values, ...cleanValues(c.values) } : d.values;
-      const styles = c.styles ? cleanStyles(c.styles) : d.styles;
-      if (same(values, d.values) && same(styles, d.styles)) continue;
-      await db
-        .update(documents)
-        .set({ values, styles, contentVersion: sql`${documents.contentVersion} + 1` })
-        .where(eq(documents.id, d.id));
-      changed.push(d.id);
-    }
+    const edits = change.documents.map((c) => ({ id: c.id, values: c.values ? cleanValues(c.values) : null, styles: c.styles ? cleanStyles(c.styles) : null }));
+    // Read and written under the project lock: an edit made while a fix (or another edit) is being
+    // saved is added to it, never written over it.
+    await db.transaction(async (tx) => {
+      await lockProject(tx, project.id);
+      const current = await tx
+        .select()
+        .from(documents)
+        .where(and(eq(documents.projectId, project.id), inArray(documents.id, edits.map((d) => d.id))));
+      for (const c of edits) {
+        const d = current.find((x) => x.id === c.id);
+        if (!d) continue;
+        const values = c.values ? { ...d.values, ...c.values } : d.values;
+        const styles = c.styles ?? d.styles;
+        if (same(values, d.values) && same(styles, d.styles)) continue;
+        await tx
+          .update(documents)
+          .set({ values, styles, contentVersion: sql`${documents.contentVersion} + 1` })
+          .where(eq(documents.id, d.id));
+        changed.push(d.id);
+      }
+    });
   }
   if (Object.keys(statePatch).length) await db.update(reviewStates).set(statePatch).where(eq(reviewStates.projectId, project.id));
   if (affectsAll) {
@@ -132,60 +148,65 @@ export async function saveReview(project: Project, user: SessionUser, change: Re
 /** Apply engine edit ops to stored state. Returns whether anything changed. */
 export async function applyEditOps(projectId: string, ops: EditOp[]): Promise<boolean> {
   if (!ops.length) return false;
-  const db = getDb();
-  const state = await ensureState(projectId);
-  const globalStyles = { ...state.globalStyles };
-  const labels = { ...state.labels };
-  const docs = await db.select().from(documents).where(eq(documents.projectId, projectId));
-  const byId = new Map(docs.map((d) => [d.id, { values: { ...d.values }, styles: { ...d.styles }, dirty: false }]));
-  let globalDirty = false;
+  await ensureState(projectId);
+  // Under the project lock, like review edits: what is read here cannot change before it is written back.
+  return getDb().transaction(async (db) => {
+    await lockProject(db, projectId);
+    const [state] = await db.select().from(reviewStates).where(eq(reviewStates.projectId, projectId));
+    if (!state) return false;
+    const globalStyles = { ...state.globalStyles };
+    const labels = { ...state.labels };
+    const docs = await db.select().from(documents).where(eq(documents.projectId, projectId));
+    const byId = new Map(docs.map((d) => [d.id, { values: { ...d.values }, styles: { ...d.styles }, dirty: false }]));
+    let globalDirty = false;
 
-  const styleDocs = (placeIds: string[], documentIds: string[] | "all", style: TextStyle) => {
-    if (documentIds === "all") {
-      for (const p of placeIds) globalStyles[p] = { ...globalStyles[p], ...style };
-      globalDirty = true;
-      return;
-    }
-    for (const id of documentIds) {
-      const d = byId.get(id);
-      if (!d) continue;
-      for (const p of placeIds) d.styles[p] = { ...d.styles[p], ...style };
-      d.dirty = true;
-    }
-  };
-
-  for (const op of ops) {
-    switch (op.op) {
-      case "set_style":
-        styleDocs(op.placeIds, op.documentIds, cleanStyles({ x: op.style }).x ?? {});
-        break;
-      case "fit_text":
-        styleDocs(op.placeIds, op.documentIds, { fit: true });
-        break;
-      case "set_value": {
-        const d = byId.get(op.documentId);
-        if (d) {
-          d.values[op.placeId] = String(op.value).slice(0, MAX_VALUE);
-          d.dirty = true;
-        }
-        break;
-      }
-      case "set_label":
-        labels[op.placeId] = String(op.label).slice(0, 200);
+    const styleDocs = (placeIds: string[], documentIds: string[] | "all", style: TextStyle) => {
+      if (documentIds === "all") {
+        for (const p of placeIds) globalStyles[p] = { ...globalStyles[p], ...style };
         globalDirty = true;
-        break;
-    }
-  }
+        return;
+      }
+      for (const id of documentIds) {
+        const d = byId.get(id);
+        if (!d) continue;
+        for (const p of placeIds) d.styles[p] = { ...d.styles[p], ...style };
+        d.dirty = true;
+      }
+    };
 
-  for (const [id, d] of byId) {
-    if (!d.dirty) continue;
-    await db.update(documents).set({ values: d.values, styles: d.styles, contentVersion: sql`${documents.contentVersion} + 1` }).where(eq(documents.id, id));
-  }
-  if (globalDirty) {
-    await db.update(reviewStates).set({ globalStyles, labels }).where(eq(reviewStates.projectId, projectId));
-    await db.update(documents).set({ contentVersion: sql`${documents.contentVersion} + 1` }).where(eq(documents.projectId, projectId));
-  }
-  return globalDirty || [...byId.values()].some((d) => d.dirty);
+    for (const op of ops) {
+      switch (op.op) {
+        case "set_style":
+          styleDocs(op.placeIds, op.documentIds, cleanStyles({ x: op.style }).x ?? {});
+          break;
+        case "fit_text":
+          styleDocs(op.placeIds, op.documentIds, { fit: true });
+          break;
+        case "set_value": {
+          const d = byId.get(op.documentId);
+          if (d) {
+            d.values[op.placeId] = String(op.value).slice(0, MAX_VALUE);
+            d.dirty = true;
+          }
+          break;
+        }
+        case "set_label":
+          labels[op.placeId] = String(op.label).slice(0, 200);
+          globalDirty = true;
+          break;
+      }
+    }
+
+    for (const [id, d] of byId) {
+      if (!d.dirty) continue;
+      await db.update(documents).set({ values: d.values, styles: d.styles, contentVersion: sql`${documents.contentVersion} + 1` }).where(eq(documents.id, id));
+    }
+    if (globalDirty) {
+      await db.update(reviewStates).set({ globalStyles, labels }).where(eq(reviewStates.projectId, projectId));
+      await db.update(documents).set({ contentVersion: sql`${documents.contentVersion} + 1` }).where(eq(documents.projectId, projectId));
+    }
+    return globalDirty || [...byId.values()].some((d) => d.dirty);
+  });
 }
 
 async function loadFilled(projectId: string, globalStyles: Record<string, TextStyle>, ids?: string[]): Promise<FilledDocument[]> {
@@ -207,6 +228,9 @@ async function loadTemplateRow(projectId: string) {
   return tpl;
 }
 
+/** Most issues one "fix" may take (every document of the largest project, many places each). */
+const MAX_FIX_ISSUES = 100_000;
+
 /** "Fix with AI" for some issues. */
 export async function fixIssues(
   project: Project,
@@ -219,10 +243,12 @@ export async function fixIssues(
   const fix = cleanFix(fixInput, issueIds.length);
   const state = await ensureState(project.id);
   const db = getDb();
-  const rows = await db
-    .select()
-    .from(issuesTable)
-    .where(and(eq(issuesTable.projectId, project.id), inArray(issuesTable.id, issueIds.map(String))));
+  // (asked for in parts: one query takes only so many values)
+  const ids = [...new Set(issueIds.map(String))];
+  if (ids.length > MAX_FIX_ISSUES) throw new HttpError(400, "bad_issues");
+  const rows: (typeof issuesTable.$inferSelect)[] = [];
+  for (let i = 0; i < ids.length; i += 5000)
+    rows.push(...(await db.select().from(issuesTable).where(and(eq(issuesTable.projectId, project.id), inArray(issuesTable.id, ids.slice(i, i + 5000))))));
   const list: Issue[] = rows.map((i) => ({ id: i.id, type: i.type, documentId: i.documentId, placeId: i.placeId }));
   if (!list.length) return { job: null };
   const tpl = await loadTemplateRow(project.id);

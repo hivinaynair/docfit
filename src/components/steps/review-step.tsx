@@ -22,7 +22,7 @@ import { ProjectToast } from "@/components/shell/toast";
 import { Button, IconButton } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useActions, useProject, useProjectNav } from "@/lib/project/context";
-import { buildPages, docStyles, firstPageOf, openIssuesOf } from "@/lib/project/derive";
+import { buildPages, docStyles, firstPageOf, openIssuesOf, resolveValue } from "@/lib/project/derive";
 import type { ReviewData } from "@/lib/project/store";
 import type { PlaceLook, TextStyle } from "@/lib/project/types";
 
@@ -177,14 +177,15 @@ function SaveDraftButton() {
 function SaveStatus() {
   const { saving, failed } = useProject((s) => s.sync);
   // Saving happens on its own; say so only while it's under way or when it failed.
-  const state = failed ? ([CloudAlert, "Couldn't save", "text-issue"] as const) : saving > 0 ? ([LoaderCircle, "Saving…", "text-text-2"] as const) : null;
+  // After a failure the change is sent again: "Saving…" while that try is on its way.
+  const state = saving > 0 ? ([LoaderCircle, "Saving…", "text-text-2"] as const) : failed ? ([CloudAlert, "Couldn't save", "text-issue"] as const) : null;
   return (
     <span role="status" aria-live="polite" className={`flex items-center gap-1.5 text-[13px] leading-5 font-medium whitespace-nowrap ${state ? "mr-2" : ""} ${state?.[2] ?? ""}`}>
       {state && (
         <>
           {(() => {
             const Icon = state[0];
-            return <Icon size={16} strokeWidth={1.8} aria-hidden className={!failed ? "animate-spin" : undefined} />;
+            return <Icon size={16} strokeWidth={1.8} aria-hidden className={saving > 0 ? "animate-spin" : undefined} />;
           })()}
           {state[1]}
         </>
@@ -271,6 +272,13 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const ui = useProject((s) => s.reviewUi);
   const template = useProject((s) => s.template);
   const places = template.status === "ready" ? template.data.places : [];
+  const matches = useProject((s) => (s.match.status === "review" ? s.match.matches : null));
+  const sheet = useProject((s) => s.spreadsheet);
+  // Places meant to get a value: an empty one can still be typed in on the page.
+  const fillable = useMemo(
+    () => (matches ?? []).filter((m) => m.source.kind === "column" || m.source.kind === "join" || (m.source.kind === "text" && !!m.source.text)).map((m) => m.placeId),
+    [matches]
+  );
 
   const pages = useMemo(() => buildPages(review.documents), [review.documents]);
   const open = useMemo(() => openIssuesOf(review.issues, review.dismissed), [review.issues, review.dismissed]);
@@ -450,6 +458,31 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
     if (id && (id !== ui.activeIssueId || !ui.issueCard)) hoverTimer.current = setTimeout(() => showIssue(id), HOVER_MS);
   };
 
+  // A missing detail blames the spreadsheet only when its row really has nothing for that place.
+  const issueSource = issue?.type === "missing" ? matches?.find((m) => m.placeId === issue.placeId)?.source : undefined;
+  const issueRow = issueDoc && sheet.status === "ready" ? sheet.data.rows[issueDoc.rowIndex] : undefined;
+  const sheetHasNone =
+    !!issueSource && !!issueRow && (issueSource.kind === "column" || issueSource.kind === "join") && !resolveValue(issueSource, issueRow).trim();
+  // Grouped formatting changes wait a moment before they're sent: send them when the page is hidden
+  // or closed, and ask before leaving while a change hasn't reached the server.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === "hidden") a.flushSaves();
+    };
+    const leave = (e: BeforeUnloadEvent) => {
+      a.flushSaves();
+      if (a.hasUnsavedChanges()) e.preventDefault();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", a.flushSaves);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", a.flushSaves);
+      window.removeEventListener("beforeunload", leave);
+    };
+  }, [a]);
+
   const sameType = issue ? open.filter((i) => i.type === issue.type).length : 0;
   const samePlace = issue ? open.filter((i) => i.type === issue.type && i.placeId === issue.placeId).length : 0;
   const duplicatePages =
@@ -566,6 +599,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                       onAspect={i === 0 ? setAspect : undefined}
                       onIssueHover={onIssueHover}
                       onIssueOpen={showIssue}
+                      fillable={fillable}
                       {...edit}
                     />
                   ) : (
@@ -613,6 +647,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                       sameType={sameType}
                       samePlace={samePlace}
                       duplicatePages={duplicatePages}
+                      sheetHasNone={sheetHasNone}
                       fixes={ui.fixes[issue.id]}
                       fixing={ui.fixing}
                       style={{ left: cardLeft, top: cardTop }}

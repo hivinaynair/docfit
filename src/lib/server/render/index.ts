@@ -132,10 +132,28 @@ export function getBatchRenderer(): RenderDocxBatch {
   return batchRenderer;
 }
 
-/** Convert many documents; large inputs are split into service-sized chunks. */
+/** The render service refuses requests over 100 MB; a batch stays well under it. */
+const MAX_BATCH_BYTES = 40 * 1024 * 1024;
+
+/**
+ * Convert many documents; large inputs are split into service-sized chunks: by count, and by size
+ * (documents made from a PDF form carry a picture of every page, several MB each).
+ */
 export async function renderDocxBatch(docs: Uint8Array[], chunk = 25): Promise<RenderedPdf[]> {
   const out: RenderedPdf[] = [];
-  for (let i = 0; i < docs.length; i += chunk) out.push(...(await getBatchRenderer()(docs.slice(i, i + chunk))));
+  let batch: Uint8Array[] = [];
+  let bytes = 0;
+  const flush = async () => {
+    if (batch.length) out.push(...(await getBatchRenderer()(batch)));
+    batch = [];
+    bytes = 0;
+  };
+  for (const d of docs) {
+    if (batch.length >= chunk || (batch.length && bytes + d.length > MAX_BATCH_BYTES)) await flush();
+    batch.push(d);
+    bytes += d.length;
+  }
+  await flush();
   return out;
 }
 

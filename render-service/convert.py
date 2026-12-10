@@ -140,6 +140,13 @@ def _form_pdf(data: bytes, soffice: str) -> bytes | None:
 
 
 def _pdf_to_docx(data: bytes, soffice: str = "soffice") -> bytes:
+    # pages turned with /Rotate are unturned first: both converters read them wrong otherwise
+    try:
+        import pdf_form
+
+        data = pdf_form.upright(data)
+    except Exception:
+        pass
     form = _form_pdf(data, soffice)
     if form is not None:
         return form

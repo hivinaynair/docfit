@@ -4,9 +4,9 @@
  * never brought back, a finished one is never cancelled, and the side effects
  * tied to a change (export allowance refunds and counts) happen exactly once.
  */
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../db";
-import { jobs, type JobType } from "../db/schema";
+import { jobs, reviewStates, type JobType } from "../db/schema";
 import { countExport, recordExportDocuments, refundExport } from "../usage";
 
 export type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
@@ -20,10 +20,14 @@ export async function lockProject(tx: Tx, projectId: string) {
 }
 
 type Period = { quotaPeriod?: string };
+/** A prepare remembers when the documents it will replace were made ready (see startPrepare). */
+type Before = { preparedBefore?: string | null };
 
 /**
  * Moves active jobs to "cancelled" or "failed". Refunds the export allowance a
- * stopped export had reserved. Returns the workflow run ids to cancel (after commit).
+ * stopped export had reserved. A prepare stopped while still queued has replaced
+ * nothing: the documents of the prepare before it are ready as they were, and are
+ * marked so again. Returns the workflow run ids to cancel (after commit).
  */
 export async function stopJobs(
   tx: Tx,
@@ -35,6 +39,9 @@ export async function stopJobs(
   if (where.projectId) conds.push(eq(jobs.projectId, where.projectId));
   if (where.jobId) conds.push(eq(jobs.id, where.jobId));
   if (where.types) conds.push(inArray(jobs.type, where.types));
+  // (row locks: a prepare cannot start replacing documents between this read and the update)
+  const active = await tx.select({ id: jobs.id, status: jobs.status }).from(jobs).where(and(...conds)).for("update");
+  const queued = new Set(active.filter((j) => j.status === "queued").map((j) => j.id));
   const stopped = await tx
     .update(jobs)
     .set(status === "failed" ? { status, error: (error ?? "Failed").slice(0, 500) } : { status })
@@ -43,6 +50,12 @@ export async function stopJobs(
   for (const j of stopped) {
     const period = (j.input as Period | null)?.quotaPeriod;
     if (j.type === "export" && period) await refundExport(tx, j.userId, period);
+    const before = (j.input as Before | null)?.preparedBefore;
+    if (j.type === "prepare" && queued.has(j.id) && before)
+      await tx
+        .update(reviewStates)
+        .set({ preparedAt: new Date(before) })
+        .where(and(eq(reviewStates.projectId, j.projectId), isNull(reviewStates.preparedAt)));
   }
   return stopped.map((j) => j.runId).filter((r): r is string => !!r);
 }

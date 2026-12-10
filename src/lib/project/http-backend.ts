@@ -132,7 +132,7 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
   const files = new Map<string, File>();
   const fileKey = (f: FileMeta) => `${f.name}\u0000${f.size}`;
   let queue: Promise<unknown> = Promise.resolve();
-  /** Review saves go out one at a time, in order. */
+  /** Saves go out one at a time, in order; calls that need the saved matches (prepare) wait their turn too. */
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
     const run = queue.then(fn, fn);
     queue = run.catch(() => {});
@@ -193,7 +193,9 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
     removeTemplate: () => api(`${need()}/template`, { method: "DELETE" }),
     saveReview: (change: ReviewChange) =>
       serial(async () => {
-        const { job } = await api<{ job: JobInfo | null }>(`${need()}/review`, { method: "PATCH", json: change });
+        // keepalive: a save sent as the page is closed still arrives (the browser allows up to 64 KB).
+        const keepalive = JSON.stringify(change).length < 60_000;
+        const { job } = await api<{ job: JobInfo | null }>(`${need()}/review`, { method: "PATCH", json: change, keepalive });
         if (!job) return null;
         await waitForJob(job);
         return fetchReview();
@@ -302,7 +304,8 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
       let matches: Match[];
       try {
         opts?.onProgress?.({ done: 0, preview: {} });
-        ({ matches } = await api<{ matches: Match[] }>(`${need()}/match`, { method: "POST", signal: opts?.signal }));
+        // After any match save still on its way, so a late save can't undo what this one finds.
+        ({ matches } = await serial(() => api<{ matches: Match[] }>(`${need()}/match`, { method: "POST", signal: opts?.signal })));
       } finally {
         clearInterval(timer);
       }
@@ -317,7 +320,9 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
     },
 
     async prepareDocuments(_input, opts) {
-      const { job } = await api<{ job: JobInfo }>(`${need()}/prepare`, { method: "POST", signal: opts?.signal });
+      // A match changed just before "Continue" must reach the server first: saved after, it would
+      // reset the documents being made.
+      const { job } = await serial(() => api<{ job: JobInfo }>(`${need()}/prepare`, { method: "POST", signal: opts?.signal }));
       return sync.watchPrepare(job, opts);
     },
 
@@ -330,16 +335,19 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
       return suggestions;
     },
 
-    async fixIssues(issues, current, opts) {
-      const { job } = await api<{ job: JobInfo | null }>(`${need()}/fix`, {
-        method: "POST",
-        json: { issueIds: issues.map((i) => i.id), fix: opts?.fix } satisfies FixRequestBody,
-        signal: opts?.signal,
-      });
-      if (!job) return current;
-      await waitForJob(job, undefined, opts?.signal);
-      return prepared(await fetchReview());
-    },
+    // In turn with the saves: edits made before the fix reach the server first, and the fix's
+    // copy of the documents is read before any edit made while it runs is saved.
+    fixIssues: (issues, current, opts) =>
+      serial(async () => {
+        const { job } = await api<{ job: JobInfo | null }>(`${need()}/fix`, {
+          method: "POST",
+          json: { issueIds: issues.map((i) => i.id), fix: opts?.fix } satisfies FixRequestBody,
+          signal: opts?.signal,
+        });
+        if (!job) return current;
+        await waitForJob(job, undefined, opts?.signal);
+        return prepared(await fetchReview());
+      }),
 
     async askAi(prompt, context, opts): Promise<AiReply> {
       const { reply, job } = await api<{ reply: AiReply; job: JobInfo | null }>(`${need()}/ask`, {

@@ -8,12 +8,23 @@ import type { ExportFormat } from "@/lib/project/types";
 import { engine } from "./engine";
 import { getStorage } from "./storage";
 
+/** Names Windows keeps for devices: a file called "CON.pdf" cannot be created there. */
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
+
 export function safeFileName(name: string, fallback = "Docfit export") {
-  const clean = name
-    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120);
+  // cut by character, not by code unit: half an emoji is not text (and cannot be stored)
+  const chars = Array.from(
+    name
+      .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "")
+      .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+  let clean = chars.slice(0, 120).join("").trim();
+  while (new TextEncoder().encode(clean).length > 200) clean = Array.from(clean).slice(0, -1).join("").trim();
+  // no hidden files (".name"), nothing ending in a dot or space (Windows drops those)
+  clean = clean.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
+  if (RESERVED.test(clean.split(".")[0])) clean = `_${clean}`;
   return clean || fallback;
 }
 
@@ -37,13 +48,16 @@ export async function buildExportFile(input: {
 
   if (input.format === "zip") {
     const zip = new JSZip();
-    const used = new Map<string, number>();
+    // every name given out so far: a second "A" is "A (2)", unless a student is really called that
+    const used = new Set<string>();
+    const cell = (row: Record<string, string>, id: string) => (Object.hasOwn(row, id) && typeof row[id] === "string" ? row[id].trim() : "");
     for (let i = 0; i < input.docs.length; i++) {
       const d = input.docs[i];
-      const stem = safeFileName(input.nameBy.map((id) => (d.row[id] ?? "").trim()).filter(Boolean).join(" "), `Document ${i + 1}`);
-      const n = (used.get(stem.toLowerCase()) ?? 0) + 1;
-      used.set(stem.toLowerCase(), n);
-      zip.file(`${n > 1 ? `${stem} (${n})` : stem}.pdf`, await storage.get(d.pdfKey), { compression: "STORE" });
+      const stem = safeFileName(input.nameBy.map((id) => cell(d.row, id)).filter(Boolean).join(" "), `Document ${i + 1}`);
+      let name = stem;
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = `${stem} (${n})`;
+      used.add(name.toLowerCase());
+      zip.file(`${name}.pdf`, await storage.get(d.pdfKey), { compression: "STORE" });
       if ((i + 1) % every === 0) await input.onProgress(i + 1);
     }
     const bytes = await zip.generateAsync({ type: "uint8array" });

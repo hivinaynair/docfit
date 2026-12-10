@@ -15,7 +15,8 @@ export function contentProblem(a: Analysis): "scan" | "looksLikeSpreadsheet" | n
   const visible = a.plain.replace(/\s+/g, "");
   const images = descendantsW(a.body, "drawing").length + descendantsW(a.body, "pict").length;
   if (visible.length === 0) return "scan";
-  if (images > 0 && visible.length < 40) return "scan";
+  // a picture with little text is a scanned page, unless that text has places ({{Name}} over a certificate background)
+  if (images > 0 && visible.length < 40 && a.candidates.length === 0) return "scan";
   if (looksLikeSpreadsheet(a, visible.length)) return "looksLikeSpreadsheet";
   return null;
 }

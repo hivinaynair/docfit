@@ -16,7 +16,7 @@ import type {
 /* ------------------------------ Matching ------------------------------ */
 
 /** Nothing to put in: no source chosen, or "same text" with no text (older matches). */
-export const isEmptySource = (s: MatchSource) => s.kind === "none" || (s.kind === "text" && !s.text);
+export const isEmptySource = (s: MatchSource) => s.kind === "none" || (s.kind === "text" && !s.text.trim());
 
 export function matchStatus(m: Match): MatchStatus {
   if (isEmptySource(m.source)) return "empty";

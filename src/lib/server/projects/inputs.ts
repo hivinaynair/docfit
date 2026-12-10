@@ -3,9 +3,9 @@
  */
 import { and, eq } from "drizzle-orm";
 import type { UploadTicket } from "@/lib/project/api-types";
-import { isCfb, isEncryptedOoxml, isPdf } from "@/lib/engine/sniff";
+import { isCfb, isEncryptedOoxml, isPdf, isZip } from "@/lib/engine/sniff";
 import { extOf } from "@/lib/project/files";
-import type { FileMeta, Match, Spreadsheet, SpreadsheetReadResult, Template, TemplateReadResult } from "@/lib/project/types";
+import type { FileMeta, Match, MatchSource, Spreadsheet, SpreadsheetReadResult, Template, TemplateReadResult } from "@/lib/project/types";
 import { config } from "../config";
 import { getDb } from "../db";
 import { files, matches, projects, spreadsheets, templates, type FileKind } from "../db/schema";
@@ -17,6 +17,7 @@ import type { SessionUser } from "../session";
 import { getStorage } from "../storage";
 import { recordAiUsage } from "../usage";
 import { keys, previewKey, withPreview } from "./keys";
+import { lockProject } from "./job-state";
 import { loadMatches, resetDownstream } from "./state";
 
 const TYPES: Record<string, string> = {
@@ -111,18 +112,27 @@ export async function readSpreadsheet(project: Project, fileId: string): Promise
   const { file, bytes, meta } = await receiveUpload(project, fileId, "spreadsheet");
   const result = await engine.readSpreadsheet(bytes, meta);
   const db = getDb();
-  const [old] = await db.select({ fileId: spreadsheets.fileId }).from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
   if (result.kind === "problem") {
     await dropFile(file.id);
     return { result, projectName: project.name };
+  }
+  // Refused before anything is replaced: the spreadsheet in use and its matches stay as they are.
+  if (result.kind === "ok" && result.spreadsheet.rows.length > config.maxRows) {
+    await dropFile(file.id);
+    checkRows(result.spreadsheet);
   }
   await resetDownstream(project, "files");
   const values =
     result.kind === "ok"
       ? { fileId: file.id, sheetId: null, headerRow: result.spreadsheet.headerRow, data: result.spreadsheet, sheets: null, suggestedSheetId: null }
       : { fileId: file.id, sheetId: null, headerRow: null, data: null, sheets: result.sheets, suggestedSheetId: result.suggestedSheetId };
-  if (result.kind === "ok") checkRows(result.spreadsheet);
-  await db.insert(spreadsheets).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: spreadsheets.projectId, set: values });
+  // Under the project lock: of two uploads at once, the later one sees (and removes) the earlier one's file.
+  const old = await db.transaction(async (tx) => {
+    await lockProject(tx, project.id);
+    const [old] = await tx.select({ fileId: spreadsheets.fileId }).from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
+    await tx.insert(spreadsheets).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: spreadsheets.projectId, set: values });
+    return old;
+  });
   if (old && old.fileId !== file.id) await dropFile(old.fileId);
   const projectName = result.kind === "ok" ? await nameFromFile(project, meta.name) : project.name;
   return { result, projectName };
@@ -151,11 +161,13 @@ export async function setHeaderRow(project: Project, row: number) {
   const { row: sheet, bytes, meta } = await currentSheetFile(project);
   if (!sheet.data) throw new HttpError(409, "no_sheet");
   if (!Number.isInteger(row) || row < 1 || row > 1000) throw new HttpError(400, "bad_row");
-  const sheetId = sheet.sheetId ?? sheet.sheets?.[0]?.id ?? "0";
+  // The sheet in use: the one picked, else the only one with data (which need not be the file's first sheet).
+  const sheetId = sheet.sheetId ?? sheet.data.sheetId ?? sheet.data.sheetName;
   const data = await engine.setHeaderRow(bytes, meta, sheetId, row);
   checkRows(data);
   await resetDownstream(project, "files");
-  await getDb().update(spreadsheets).set({ headerRow: row, data }).where(eq(spreadsheets.projectId, project.id));
+  // (the row really used: one past the end of the sheet is brought back to its last row)
+  await getDb().update(spreadsheets).set({ headerRow: data.headerRow, data }).where(eq(spreadsheets.projectId, project.id));
   return data;
 }
 
@@ -172,6 +184,7 @@ const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordpro
 /** Older Word files (.doc), RTF and PDFs are turned into a .docx first and used from then on. */
 function needsConversion(bytes: Uint8Array, ext: string) {
   if (isEncryptedOoxml(bytes)) return false; // a password-protected .docx: let the reader say so
+  if (isZip(bytes)) return false; // a .docx saved under another name ("letter.doc"): read as it is
   return isPdf(bytes) || isCfb(bytes) || ["doc", "pdf", "rtf"].includes(ext);
 }
 
@@ -237,6 +250,8 @@ export async function readTemplate(project: Project, user: SessionUser, fileId: 
     await getDb().update(files).set({ size: bytes.length, contentType: DOCX_CONTENT_TYPE }).where(eq(files.id, file.id));
     // The file keeps its own name; the engine reads it as the .docx it now is.
     meta = { ...meta, ext: "docx" };
+  } else if (isZip(bytes) && ["doc", "rtf", "pdf"].includes(meta.ext)) {
+    meta = { ...meta, ext: "docx" };
   }
   // Reading renders the template once (to count pages); keep that PDF for the preview.
   let pdf: Uint8Array | null = null;
@@ -255,10 +270,15 @@ export async function readTemplate(project: Project, user: SessionUser, fileId: 
     ? await secondLook(project, user, bytes, shown, { template: value.result.template, analysis: value.analysis })
     : { template: value.result.template, analysis: value.analysis };
   const db = getDb();
-  const [old] = await db.select({ fileId: templates.fileId }).from(templates).where(eq(templates.projectId, project.id));
   await resetDownstream(project, "files");
   const values = { fileId: file.id, data: checked.template, analysis: checked.analysis };
-  await db.insert(templates).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: templates.projectId, set: values });
+  // Under the project lock, as for spreadsheets: two uploads at once leave no file behind.
+  const old = await db.transaction(async (tx) => {
+    await lockProject(tx, project.id);
+    const [old] = await tx.select({ fileId: templates.fileId }).from(templates).where(eq(templates.projectId, project.id));
+    await tx.insert(templates).values({ projectId: project.id, ...values }).onConflictDoUpdate({ target: templates.projectId, set: values });
+    return old;
+  });
   if (old && old.fileId !== file.id) await dropFile(old.fileId);
   if (pdf) await getStorage().put(previewKey(file.storageKey), pdf, "application/pdf").catch(() => {});
   return { kind: "ok", template: withPreview(project, file.id, checked.template, checked.analysis) };
@@ -296,6 +316,9 @@ function placeShape(analysis: unknown) {
  * the places changed, matches and everything after them are reset (as when the
  * template is replaced) and "reset" is returned; the caller tells the user to
  * match again. A failed re-read keeps the old analysis (the fill still checks it).
+ * The AI's second look runs again too, as on upload: without it the places it had dropped would
+ * come back and count as a change. Of the two readings (with and without it) the one whose places
+ * are the stored ones is kept, so matches are only reset when both differ.
  */
 export async function refreshStaleTemplate(project: Project, user: SessionUser): Promise<"fresh" | "updated" | "reset"> {
   const db = getDb();
@@ -306,15 +329,25 @@ export async function refreshStaleTemplate(project: Project, user: SessionUser):
     if (!file) return "fresh";
     const bytes = await getStorage().get(file.storageKey);
     // Stored templates are always .docx (older formats were converted on upload).
-    const { value, usage } = await engine.readTemplate(bytes, { name: file.name, size: bytes.length, ext: "docx" }, renderDocx);
+    let pdf: Uint8Array | null = null;
+    const { value, usage } = await engine.readTemplate(bytes, { name: file.name, size: bytes.length, ext: "docx" }, async (docx) => {
+      const r = await renderDocx(docx);
+      pdf = r.pdf;
+      return r;
+    });
     await recordAiUsage(user.id, project.id, "rereadTemplate", usage);
     if (value.result.kind !== "ok" || !value.analysis) return "fresh";
-    const same = placeShape(value.analysis) === placeShape(tpl.analysis);
+    const plain = { template: value.result.template, analysis: value.analysis };
+    const shown: Uint8Array | null = pdf;
+    const checked = shown ? await secondLook(project, user, bytes, shown, plain) : plain;
+    const before = placeShape(tpl.analysis);
+    const kept = placeShape(checked.analysis) === before || placeShape(plain.analysis) !== before ? checked : plain;
+    const same = placeShape(kept.analysis) === before;
     if (!same) await resetDownstream(project, "files");
     // Only if nobody replaced the template meanwhile.
     await db
       .update(templates)
-      .set({ data: value.result.template, analysis: value.analysis })
+      .set({ data: kept.template, analysis: kept.analysis })
       .where(and(eq(templates.projectId, project.id), eq(templates.fileId, tpl.fileId)));
     return same ? "updated" : "reset";
   } catch (e) {
@@ -366,7 +399,13 @@ function validMatch(m: unknown, placeIds: Set<string>, columnIds: Set<string>): 
     case "column":
       return columnIds.has(s.columnId);
     case "join":
-      return Array.isArray(s.columnIds) && s.columnIds.every((c) => columnIds.has(c)) && (s.separator === "space" || s.separator === "comma" || s.separator === "none");
+      return (
+        Array.isArray(s.columnIds) &&
+        s.columnIds.length >= 1 &&
+        s.columnIds.length <= 20 &&
+        s.columnIds.every((c) => columnIds.has(c)) &&
+        (s.separator === "space" || s.separator === "comma" || s.separator === "none")
+      );
     case "text":
       return typeof s.text === "string" && s.text.length <= 2000;
     case "blank":
@@ -377,17 +416,34 @@ function validMatch(m: unknown, placeIds: Set<string>, columnIds: Set<string>): 
   }
 }
 
+/** Only the fields a match has (whatever else the request carried is not stored). "Same text" of spaces alone is a blank. */
+function cleanMatch(m: Match): Match {
+  const s = m.source;
+  const source: MatchSource =
+    s.kind === "column"
+      ? { kind: "column", columnId: s.columnId }
+      : s.kind === "join"
+        ? { kind: "join", columnIds: [...s.columnIds], separator: s.separator }
+        : s.kind === "text"
+          ? s.text && !s.text.trim()
+            ? { kind: "blank" }
+            : { kind: "text", text: s.text }
+          : { kind: s.kind };
+  return { placeId: m.placeId, source, unsure: m.unsure };
+}
+
 /** The user's edits on the Match step. Changing what fills a place invalidates prepared documents. */
 export async function saveMatches(project: Project, list: unknown) {
   if (!Array.isArray(list)) throw new HttpError(400, "bad_matches");
   const { spreadsheet, template } = await loadInputs(project);
   const placeIds = new Set(template.places.map((p) => p.id));
   const columnIds = new Set(spreadsheet.columns.map((c) => c.id));
-  if (!list.every((m) => validMatch(m, placeIds, columnIds))) throw new HttpError(400, "bad_matches");
+  if (list.length > placeIds.size || !list.every((m) => validMatch(m, placeIds, columnIds))) throw new HttpError(400, "bad_matches");
   if (new Set(list.map((m: Match) => m.placeId)).size !== list.length) throw new HttpError(400, "bad_matches");
+  list = (list as Match[]).map(cleanMatch);
   const before = await loadMatches(project.id);
   const sourcesChanged =
-    JSON.stringify((before ?? []).map((m) => [m.placeId, m.source])) !== JSON.stringify(list.map((m: Match) => [m.placeId, m.source]));
+    JSON.stringify((before ?? []).map((m) => [m.placeId, m.source])) !== JSON.stringify((list as Match[]).map((m) => [m.placeId, m.source]));
   await writeMatches(project.id, list as Match[]);
   if (sourcesChanged) await resetDownstream(project, "matches");
 }

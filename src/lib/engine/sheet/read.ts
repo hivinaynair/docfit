@@ -50,16 +50,25 @@ function loadWorkbook(bytes: Uint8Array, file: FileMeta): RawSheet[] {
   if (bytes.length > MAX_SHEET_BYTES) throw new SheetProblemError("tooLarge");
   if (bytes.length === 0) throw new SheetProblemError("empty");
   if (isEncryptedOoxml(bytes)) throw new SheetProblemError("locked");
+  const asText = (delimiter?: string): RawSheet[] => [
+    { id: "0", name: file.name.replace(/\.[^.]+$/, "") || "Sheet1", cells: parseCsv(bytes, delimiter), hiddenRows: new Set(), hidden: false },
+  ];
   if (e === "csv" || e === "tsv" || e === "txt") {
     if (isZip(bytes) || isCfb(bytes) || isPdf(bytes)) throw new SheetProblemError("wrongType");
-    return [{ id: "0", name: file.name.replace(/\.[^.]+$/, "") || "Sheet1", cells: parseCsv(bytes), hiddenRows: new Set(), hidden: false }];
+    return asText(e === "tsv" ? "\t" : undefined);
   }
   if (isPdf(bytes)) throw new SheetProblemError("wrongType");
-  if (!isZip(bytes) && !isCfb(bytes)) throw new SheetProblemError(e === "xls" ? "readFailed" : "wrongType");
+  // Many portals export ".xls" files that are really a web page table, Excel 2003 XML or tab-separated text.
+  const plain = !isZip(bytes) && !isCfb(bytes);
+  if (plain && e !== "xls") throw new SheetProblemError("wrongType");
+  const markup = plain && /^(\ufeff)?\s*</.test(new TextDecoder("utf-8").decode(bytes.subarray(0, 200)).replace(/\0/g, ""));
+  if (plain && !markup) return asText();
   let wb: XLSX.WorkBook;
   try {
-    wb = XLSX.read(bytes, { type: "array", cellDates: false, cellNF: true, cellText: true, cellFormula: false, cellHTML: false, sheetStubs: false, WTF: false, cellStyles: true });
+    // (raw for markup: a table cell's text is kept as written, so "007" stays "007")
+    wb = XLSX.read(bytes, { type: "array", cellDates: false, cellNF: true, cellText: true, cellFormula: false, cellHTML: false, sheetStubs: false, WTF: false, cellStyles: true, raw: markup });
   } catch (err) {
+    if (plain) throw new SheetProblemError("readFailed");
     const msg = String((err as Error)?.message ?? err).toLowerCase();
     if (msg.includes("password") || msg.includes("encrypt")) throw new SheetProblemError("locked");
     if (isZip(bytes) && !msg.includes("workbook")) throw new SheetProblemError("readFailed");
@@ -81,6 +90,9 @@ function sheetCells(ws: XLSX.WorkSheet | undefined): string[][] {
   const range = { e: { r: -1, c: -1 } };
   for (const k of Object.keys(ws)) {
     if (k[0] === "!") continue;
+    // a formula filled far down the sheet shows nothing in the rows without data: those are not rows
+    const c = ws[k] as XLSX.CellObject;
+    if ((c.v === undefined || c.v === null || c.v === "") && !c.w) continue;
     const at = XLSX.utils.decode_cell(k);
     if (at.r > range.e.r) range.e.r = at.r;
     if (at.c > range.e.c) range.e.c = at.c;
@@ -109,11 +121,40 @@ function sheetCells(ws: XLSX.WorkSheet | undefined): string[][] {
 /** Excel's built-in short date (numFmtId 14) shows in the computer's date order; SheetJS prints it US-style
  *  ("3/14/11"). Docfit's users write dates day first, so show it as dd/mm/yyyy. */
 const SHORT_DATE = XLSX.SSF.get_table()[14];
+const SHORT_DATE_TIME = XLSX.SSF.get_table()[22];
 const LOCALE_DATE_FMT = "dd/mm/yyyy";
+
+/**
+ * SheetJS cannot print Indian digit grouping ("#,##,##0.00") or some currency formats and falls back to
+ * the bare number: 1234567.5 for a cell Excel shows as "₹ 12,34,567.50". Print those here: grouping,
+ * decimals and the text around the number, from the first section of the format.
+ */
+function formatNumber(v: number, z: string): string | null {
+  const fmt = z
+    .split(";")[0]
+    .replace(/\[\$([^\]-]*)(-[0-9A-Fa-f]+)?\]/g, "$1")
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/"([^"]*)"/g, "$1")
+    .replace(/_.|\*.|\\/g, "");
+  const m = /[#0][#0,]*(\.[0#]+)?/.exec(fmt);
+  if (!m || /[%Ee?/]/.test(fmt) || /[dmyhs]/i.test(fmt.replace(m[0], "").replace(/rs\.?/i, ""))) return null;
+  const decimals = (m[1] ?? "").replace(/[^0]/g, "").length;
+  const [whole, frac] = Math.abs(v).toFixed(decimals).split(".");
+  let grouped = whole;
+  if (/#,##,##/.test(m[0])) grouped = whole.length > 3 ? whole.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + whole.slice(-3) : whole;
+  else if (m[0].includes(",")) grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return fmt.slice(0, m.index) + (v < 0 ? "-" : "") + grouped + (frac ? "." + frac : "") + fmt.slice(m.index + m[0].length);
+}
 
 function displayText(cell: XLSX.CellObject): string {
   let s: string;
-  if (cell.t === "n" && typeof cell.v === "number" && cell.z === SHORT_DATE) s = XLSX.SSF.format(LOCALE_DATE_FMT, cell.v);
+  let own: string | null = null;
+  // the format was not applied (no text, or the bare number): print it ourselves when we can
+  if (cell.t === "n" && typeof cell.v === "number" && typeof cell.z === "string" && cell.z !== "General" && (cell.w === undefined || String(cell.w) === String(cell.v)))
+    own = formatNumber(cell.v, cell.z);
+  if (own !== null) s = own;
+  else if (cell.t === "n" && typeof cell.v === "number" && cell.z === SHORT_DATE) s = XLSX.SSF.format(LOCALE_DATE_FMT, cell.v);
+  else if (cell.t === "n" && typeof cell.v === "number" && cell.z === SHORT_DATE_TIME) s = XLSX.SSF.format(`${LOCALE_DATE_FMT} h:mm`, cell.v);
   // General shows long whole numbers (Aadhaar, phone) in E-notation and drops digits: print every digit
   else if (cell.t === "n" && typeof cell.v === "number" && Number.isSafeInteger(cell.v) && /E[+-]/i.test(String(cell.w ?? "")) && (!cell.z || cell.z === "General"))
     s = String(cell.v);
@@ -121,7 +162,7 @@ function displayText(cell: XLSX.CellObject): string {
   else if (cell.v === undefined || cell.v === null) s = "";
   else if (cell.t === "b") s = cell.v ? "TRUE" : "FALSE";
   else s = String(cell.v);
-  return s.replace(/\r\n?/g, "\n").replace(/[ \t ]+$/g, "").replace(/^[ \t ]+/g, "");
+  return s.replace(/[\u200b\ufeff]/g, "").replace(/\r\n?/g, "\n").replace(/[ \t ]+$/g, "").replace(/^[ \t ]+/g, "");
 }
 
 /** Drop trailing empty rows and columns. */
@@ -143,33 +184,97 @@ function trimGrid(rows: string[][]): string[][] {
 const nonEmpty = (r: string[]) => r.filter((v) => v !== "").length;
 const looksNumeric = (v: string) => /^[\s₹$€£+-]*[\d,.\s/:-]+%?$/.test(v);
 
+/** A label: short, has a letter, not a number or date. */
+const isLabel = (v: string) => v.length <= 40 && /\p{L}/u.test(v) && !looksNumeric(v);
+const INLINE_DETAIL = /^([^:：]{1,40}?)\s*[:：]\s*(\S[\s\S]*)$/;
+
+/** A row that reads, all of it, as label and value pairs: "Pay Month | Nov 2026", or "Class: 10 B" in one cell. */
+function readsAsPairs(row: string[]): boolean {
+  const vals = row.filter((v) => v !== "");
+  if (!vals.length || vals.length > 8) return false;
+  let i = 0;
+  while (i < vals.length) {
+    const inline = INLINE_DETAIL.exec(vals[i]);
+    if (inline && isLabel(inline[1])) i += 1;
+    else if (isLabel(vals[i]) && i + 1 < vals.length) i += 2;
+    else return false;
+  }
+  return true;
+}
+
+/**
+ * Columns where `row` holds text over numbers (or a number over text) in the rows under it: what sets
+ * column names apart from the records below them.
+ */
+function contrast(cells: string[][], at: number): number {
+  const row = cells[at];
+  const below = cells.slice(at + 1).filter((r) => nonEmpty(r) > 0).slice(0, 6);
+  if (below.length < 2) return 0;
+  let n = 0;
+  row.forEach((v, c) => {
+    if (v === "") return;
+    const under = below.map((r) => r[c] ?? "").filter((x) => x !== "");
+    if (under.length < 2) return;
+    const numeric = under.filter(looksNumeric).length / under.length;
+    if (looksNumeric(v) ? numeric <= 0.2 : numeric >= 0.8) n++;
+  });
+  return n;
+}
+
 /** 1-based header row: the first row that looks like column names of the table below it. */
 export function detectHeaderRow(cells: string[][]): number {
   const scan = cells.slice(0, HEADER_SCAN_ROWS);
   if (!scan.length) return 1;
   const widest = Math.max(...scan.map(nonEmpty));
+  const wide = (row: string[]) => nonEmpty(row) >= Math.max(2, Math.ceil(widest * 0.6));
+  /** Wide enough, mostly short text, mostly different values: the shape of a row of column names. */
+  const shaped = (row: string[]) => {
+    if (!wide(row)) return false;
+    const vals = row.filter((v) => v !== "");
+    if (vals.filter((v) => !looksNumeric(v) && v.length <= 60).length / vals.length < 0.8) return false;
+    // a header can repeat a name ("Name" … "Name"); mostly repeated values are not column names
+    return new Set(vals.map((v) => v.toLowerCase())).size >= vals.length / 2;
+  };
+  // column names that are years, day numbers or codes ("Name | 2024 | 2025"): numbers over text below
+  let numbered = -1;
   for (let i = 0; i < scan.length; i++) {
     const row = scan[i];
+    if (!shaped(row)) {
+      const vals = row.filter((v) => v !== "");
+      if (
+        numbered < 0 &&
+        wide(row) &&
+        vals.some((v) => !looksNumeric(v)) &&
+        vals.every((v) => !looksNumeric(v) || /^\d{1,4}$/.test(v)) &&
+        new Set(vals).size === vals.length &&
+        !readsAsPairs(row) &&
+        contrast(cells, i) > 0
+      )
+        numbered = i;
+      continue;
+    }
     const n = nonEmpty(row);
-    if (n < Math.max(2, Math.ceil(widest * 0.6))) continue;
-    const vals = row.filter((v) => v !== "");
-    const textual = vals.filter((v) => !looksNumeric(v) && v.length <= 60).length;
-    if (textual / vals.length < 0.8) continue;
-    // a header can repeat a name ("Name" … "Name"); mostly repeated values are not column names
-    if (new Set(vals.map((v) => v.toLowerCase())).size < vals.length / 2) continue;
     // the next non-empty row should be data in (roughly) the same columns
-    const next = cells.slice(i + 1).find((r) => nonEmpty(r) > 0);
+    const nextAt = cells.findIndex((r, k) => k > i && nonEmpty(r) > 0);
+    const next = nextAt < 0 ? undefined : cells[nextAt];
     if (next && nonEmpty(next) < Math.max(1, Math.floor(n * 0.4))) continue;
-    return i + 1;
+    // details written above the table ("Pay Month | Nov 2026") have this shape too: when a row after
+    // them is the one that stands over records as column names do, this row is not the header
+    if (readsAsPairs(row) && contrast(cells, i) === 0) {
+      const names = (r: string[], at: number) => shaped(r) && contrast(cells, at) > 0;
+      let j = i + 1;
+      while (j < scan.length && (nonEmpty(scan[j]) === 0 || (readsAsPairs(scan[j]) && !names(scan[j], j)))) j++;
+      if (j < scan.length && names(scan[j], j)) continue;
+    }
+    return numbered >= 0 ? numbered + 1 : i + 1;
   }
+  if (numbered >= 0) return numbered + 1;
   return Math.max(0, scan.findIndex((r) => nonEmpty(r) > 0)) + 1;
 }
 
 const colLetter = (i: number) => XLSX.utils.encode_col(i);
 
 const MAX_DETAILS = 20;
-/** A label: short, has a letter, not a number or date. */
-const isLabel = (v: string) => v.length <= 40 && /\p{L}/u.test(v) && !looksNumeric(v);
 
 /**
  * Details written once above the table: "Pay Month | Nov 2026" in two cells, or "Class: 10 B" in one.
@@ -190,7 +295,7 @@ function detailsAbove(cells: string[][], headerRow: number, hidden: Set<number>)
     let i = 0;
     while (i < at.length) {
       const v = row[at[i]];
-      const inline = /^([^:：]{1,40}?)\s*[:：]\s*(\S[\s\S]*)$/.exec(v);
+      const inline = INLINE_DETAIL.exec(v);
       if (inline && isLabel(inline[1])) {
         found.push({ cell: XLSX.utils.encode_cell({ r, c: at[i] }), name: inline[1], value: inline[2] });
         i += 1;
@@ -208,20 +313,28 @@ function detailsAbove(cells: string[][], headerRow: number, hidden: Set<number>)
 function buildSpreadsheet(raw: RawSheet, file: FileMeta, sheetCount: number, headerRow: number, suggested: number): Spreadsheet {
   const cells = raw.cells;
   const header = cells[headerRow - 1] ?? [];
-  const width = Math.max(0, ...cells.map((r) => r.length));
+  const width = cells.reduce((w, r) => Math.max(w, r.length), 0);
   const dataRows = cells.slice(headerRow);
   const columns: Column[] = [];
-  const seen = new Map<string, number>();
+  // names as written in the sheet are taken first, so "Name (2)" made up for a second "Name" never
+  // collides with a column that is really called that
+  const written = new Set(header.map((v) => (v ?? "").replace(/\s+/g, " ").trim().toLowerCase()).filter(Boolean));
+  const used = new Set<string>();
+  const unique = (name: string) => {
+    let out = name;
+    for (let n = 2; used.has(out.toLowerCase()); n++) {
+      out = `${name} (${n})`;
+      while (written.has(out.toLowerCase()) && !used.has(out.toLowerCase())) out = `${name} (${++n})`;
+    }
+    used.add(out.toLowerCase());
+    return out;
+  };
   for (let c = 0; c < width; c++) {
     let name = (header[c] ?? "").replace(/\s+/g, " ").trim();
     const hasData = dataRows.some((r) => (r[c] ?? "") !== "");
     if (!name && !hasData) continue;
     if (!name) name = `Column ${colLetter(c)}`;
-    const k = name.toLowerCase();
-    const n = (seen.get(k) ?? 0) + 1;
-    seen.set(k, n);
-    if (n > 1) name = `${name} (${n})`;
-    columns.push({ id: colLetter(c), name });
+    columns.push({ id: colLetter(c), name: unique(name) });
   }
   const idx = columns.map((col) => XLSX.utils.decode_col(col.id));
   const rows: Record<string, string>[] = [];
@@ -249,17 +362,13 @@ function buildSpreadsheet(raw: RawSheet, file: FileMeta, sheetCount: number, hea
   if (rows.length > MAX_DATA_ROWS) throw new SheetProblemError("tooLarge");
   // details above the table become columns of their own, with the same value on every record
   for (const d of detailsAbove(cells, headerRow, raw.hiddenRows)) {
-    let name = d.name.replace(/\s+/g, " ").trim();
-    const k = name.toLowerCase();
-    const n = (seen.get(k) ?? 0) + 1;
-    seen.set(k, n);
-    if (n > 1) name = `${name} (${n})`;
-    columns.push({ id: d.cell, name, fixed: true });
+    columns.push({ id: d.cell, name: unique(d.name.replace(/\s+/g, " ").trim()), fixed: true });
     for (const rec of rows) rec[d.cell] = d.value;
   }
   const sheet: Spreadsheet = {
     file,
     sheetName: raw.name,
+    sheetId: raw.id,
     sheetCount,
     headerRow,
     suggestedHeaderRow: suggested,
@@ -278,15 +387,21 @@ const FOOTER_RE =
 
 /**
  * Indexes (into `rows`) of the total / signature lines at the bottom of the table. Conservative: only rows
- * after the last student, and only (a) rows whose first filled cell starts with a total/signature word, or
- * (b) rows with one or two filled cells that come after such a line or after an empty row, when students
- * normally fill four cells or more.
+ * after the last student, and only (a) rows whose first filled cell starts with a total/signature word and
+ * that are not filled in like a record (a staff list has "Principal" in its first column), or (b) rows with
+ * one or two filled cells that come after such a line or after an empty row, when students normally fill
+ * four cells or more; after an empty row alone, a row filled in the way records are (its first column, and
+ * numbers where the records have numbers) is a record with details missing, and stays.
  */
 function footerRows(rows: string[][], idx: number[], hidden: (i: number) => boolean): Set<number> {
   const filled = (r: string[]) => idx.filter((c) => (r[c] ?? "") !== "").length;
   const counts = rows.map(filled).filter((n) => n > 0).sort((a, b) => a - b);
   // upper quartile: the footer lines themselves must not pull the "normal" row down
   const typical = counts.length ? counts[Math.floor(counts.length * 0.75)] : 0;
+  const full = rows.filter((r) => filled(r) >= Math.max(1, typical));
+  /** Whether full rows mostly hold a number in this column. */
+  const numericCol = new Map(idx.map((c) => [c, full.filter((r) => looksNumeric(r[c] ?? "")).length > full.length / 2]));
+  const recordLike = (r: string[]) => (r[idx[0]] ?? "") !== "" && idx.every((c) => (r[c] ?? "") === "" || looksNumeric(r[c]) === numericCol.get(c));
   // walk down; a real student row clears what was taken for a footer above it, so only trailing lines stay
   let out = new Set<number>();
   let footer = false;
@@ -297,8 +412,9 @@ function footerRows(rows: string[][], idx: number[], hidden: (i: number) => bool
       gap = true;
       continue;
     }
-    const first = idx.map((c) => rows[i][c] ?? "").find((v) => v !== "") ?? "";
-    if (FOOTER_RE.test(first) || ((footer || gap) && n <= 2 && typical >= 4)) {
+    const vals = idx.map((c) => rows[i][c] ?? "").filter((v) => v !== "");
+    const worded = FOOTER_RE.test(vals[0] ?? "") && (n < typical || vals.slice(1).every(looksNumeric));
+    if (worded || ((footer || gap) && n <= 2 && typical >= 4 && (footer || !recordLike(rows[i])))) {
       out.add(i);
       footer = true;
     } else {
@@ -314,11 +430,12 @@ function looksLikeTemplate(cells: string[][]): boolean {
   const vals = cells.flat().filter((v) => v !== "");
   if (!vals.length) return false;
   const prose = vals.filter((v) => v.split(/\s+/).length >= 6 || v.length >= 50).length;
-  // a table: some row with 3+ cells followed by 2+ rows that fill at least 2 of the same columns
+  // a table: some row with 2+ cells followed by 2+ rows that fill at least 2 of the same columns
+  // (a list of names and addresses is two columns of long text, and still a table)
   let table = false;
   for (let i = 0; i < Math.min(cells.length, HEADER_SCAN_ROWS) && !table; i++) {
     const cols = cells[i].map((v, c) => (v !== "" ? c : -1)).filter((c) => c >= 0);
-    if (cols.length < 3) continue;
+    if (cols.length < 2) continue;
     const below = cells.slice(i + 1).filter((r) => cols.filter((c) => (r[c] ?? "") !== "").length >= 2);
     table = below.length >= 2;
   }

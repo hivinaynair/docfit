@@ -25,11 +25,16 @@ export function FileProblem({
   onPrimary,
   onSecondary,
   onDropFile,
+  keptName,
+  onKeep,
 }: {
   copy: ProblemCopy;
   onPrimary: () => void;
   onSecondary?: () => void;
   onDropFile?: (file: File) => void;
+  /** The file the step had before this one: offered as the way back. */
+  keptName?: string;
+  onKeep?: () => void;
 }) {
   const [over, setOver] = useState(false);
   return (
@@ -66,6 +71,11 @@ export function FileProblem({
             </Button>
           )}
         </div>
+        {keptName && onKeep && (
+          <Button variant="ghost" className="max-w-full" onClick={onKeep}>
+            <span className="truncate">{`Keep using ${keptName}`}</span>
+          </Button>
+        )}
       </div>
       {copy.note && (
         <div className="df-note">
