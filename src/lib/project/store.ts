@@ -234,6 +234,10 @@ export interface ProjectActions {
   redo(): void;
   /** Send any grouped edits now and wait until every save has finished. False if one failed. */
   saveDraft(): Promise<boolean>;
+  /** Send any grouped edits now, without waiting (the page is being hidden or closed). */
+  flushSaves(): void;
+  /** Whether some change has not reached the server yet (grouped, on its way, or failed). */
+  hasUnsavedChanges(): boolean;
 
   // Step 5
   openExport(): void;
@@ -1218,6 +1222,11 @@ export function createProjectStore(
         while (get().sync.saving > 0 && Date.now() - t0 < 30_000) await new Promise((r) => setTimeout(r, 150));
         return get().sync.saving === 0 && !get().sync.failed;
       },
+      flushSaves: () => {
+        flushPending();
+        if (unsavedBase) retrySave();
+      },
+      hasUnsavedChanges: () => !!pendingBase || !!unsavedBase || get().sync.saving > 0,
       undo: () => {
         flushPending();
         const { history, review } = get();

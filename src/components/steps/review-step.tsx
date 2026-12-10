@@ -463,6 +463,26 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   const issueRow = issueDoc && sheet.status === "ready" ? sheet.data.rows[issueDoc.rowIndex] : undefined;
   const sheetHasNone =
     !!issueSource && !!issueRow && (issueSource.kind === "column" || issueSource.kind === "join") && !resolveValue(issueSource, issueRow).trim();
+  // Grouped formatting changes wait a moment before they're sent: send them when the page is hidden
+  // or closed, and ask before leaving while a change hasn't reached the server.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === "hidden") a.flushSaves();
+    };
+    const leave = (e: BeforeUnloadEvent) => {
+      a.flushSaves();
+      if (a.hasUnsavedChanges()) e.preventDefault();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", a.flushSaves);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", a.flushSaves);
+      window.removeEventListener("beforeunload", leave);
+    };
+  }, [a]);
+
   const sameType = issue ? open.filter((i) => i.type === issue.type).length : 0;
   const samePlace = issue ? open.filter((i) => i.type === issue.type && i.placeId === issue.placeId).length : 0;
   const duplicatePages =

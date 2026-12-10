@@ -193,7 +193,9 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
     removeTemplate: () => api(`${need()}/template`, { method: "DELETE" }),
     saveReview: (change: ReviewChange) =>
       serial(async () => {
-        const { job } = await api<{ job: JobInfo | null }>(`${need()}/review`, { method: "PATCH", json: change });
+        // keepalive: a save sent as the page is closed still arrives (the browser allows up to 64 KB).
+        const keepalive = JSON.stringify(change).length < 60_000;
+        const { job } = await api<{ job: JobInfo | null }>(`${need()}/review`, { method: "PATCH", json: change, keepalive });
         if (!job) return null;
         await waitForJob(job);
         return fetchReview();
