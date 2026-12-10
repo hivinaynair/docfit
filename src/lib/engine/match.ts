@@ -42,9 +42,14 @@ export function sampleRows(sheet: Spreadsheet): string[][] {
   return picked.map(({ r }) => sheet.columns.map((c) => r[c.id] ?? ""));
 }
 
+/** A cell as the prompt's table shows it: one line, no column separator, not too long. */
+const promptCell = (s: string, max = 40) => s.replace(/\s+/g, " ").replace(/\|/g, "/").slice(0, max);
+/** A column name as the prompt shows it (the AI answers with this text: see validateMatches). */
+const promptName = (s: string) => promptCell(s, 80);
+
 export function matchPrompt(analysis: EngineAnalysis, sheet: Spreadsheet): string {
-  const cell = (s: string) => s.replace(/\s+/g, " ").replace(/\|/g, "/").slice(0, 40);
-  const table = [sheet.columns.map((c) => c.name), ...sampleRows(sheet)].map((r) => "| " + r.map(cell).join(" | ") + " |").join("\n");
+  const line = (r: string[]) => "| " + r.join(" | ") + " |";
+  const table = [line(sheet.columns.map((c) => promptName(c.name))), ...sampleRows(sheet).map((r) => line(r.map((v) => promptCell(v))))].join("\n");
   const places = analysis.places
     .map((p) => {
       const printed = p.printedLabel && p.printedLabel !== p.label ? `; printed as "${p.printedLabel}"` : "";
@@ -65,7 +70,9 @@ export function validateMatches(out: z.infer<typeof MatchSchema>, analysis: Engi
     ids,
   );
   if (p) return p;
-  const colByName = new Map(sheet.columns.map((c) => [norm(c.name), c.id]));
+  // by its name, and by its name as the prompt showed it (cut short, "|" replaced)
+  const colByName = new Map<string, string>();
+  for (const c of sheet.columns) for (const k of [norm(c.name), norm(promptName(c.name))]) if (!colByName.has(k)) colByName.set(k, c.id);
   const byId = new Map(out.matches.map((m) => [m.place_id, m]));
   const result: Match[] = [];
   for (const place of analysis.places) {

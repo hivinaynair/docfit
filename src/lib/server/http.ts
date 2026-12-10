@@ -20,8 +20,12 @@ export class HttpError extends Error {
   }
 }
 
+/** A JSON answer. It holds one person's data: no browser or proxy keeps a copy. */
 export function json(data: unknown, init?: number | ResponseInit) {
-  return Response.json(data, typeof init === "number" ? { status: init } : init);
+  const o: ResponseInit = typeof init === "number" ? { status: init } : (init ?? {});
+  const headers = new Headers(o.headers);
+  if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
+  return Response.json(data, { ...o, headers });
 }
 
 function errorResponse(e: unknown) {
