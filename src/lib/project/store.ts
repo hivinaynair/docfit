@@ -405,7 +405,7 @@ export function createProjectStore(
     };
     const persistReview = (prev: ReviewData, next: ReviewData) => {
       if (!sync) return;
-      if (saveInFlight) {
+      if (saveInFlight || fixRunning) {
         unsentBase ??= prev;
         return;
       }
@@ -451,6 +451,55 @@ export function createProjectStore(
         void _s;
         persistReview(base, cur);
       });
+    };
+
+    /* While a fix runs, edits wait (like during a save): the fix's result replaces the documents,
+       then what the user changed meanwhile is put back on top and sent as one save. */
+    let fixRunning = false;
+    /** The fixed documents, keeping each value and style the user changed while the fix ran. */
+    const keepEdits = (start: FilledDocument[], fixed: FilledDocument[], local: FilledDocument[]) => {
+      const before = new Map(start.map((d) => [d.id, d]));
+      const mine = new Map(local.map((d) => [d.id, d]));
+      const pick = <T,>(was: Record<string, T>, now: Record<string, T>, out: Record<string, T>) => {
+        const res = { ...out };
+        for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
+          if (same(was[k], now[k])) continue;
+          if (k in now) res[k] = now[k];
+          else delete res[k];
+        }
+        return res;
+      };
+      return fixed.map((f) => {
+        const s = before.get(f.id);
+        const l = mine.get(f.id);
+        if (!s || !l || (same(s.values, l.values) && same(s.styles, l.styles))) return f;
+        return { ...f, values: pick(s.values, l.values, f.values), styles: pick(s.styles, l.styles, f.styles) };
+      });
+    };
+    const runFix = async (list: Issue[], fix: FixSuggestion | undefined, failed: string) => {
+      const r = get().review;
+      if (r.status !== "ready") return;
+      fixRunning = true;
+      let fixedDocs: FilledDocument[] | null = null;
+      try {
+        const res = await backend.fixIssues(list, { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }, { fix });
+        fixedDocs = res.documents;
+        commitReview(
+          (d) => ({ ...d, documents: keepEdits(r.documents, res.documents, d.documents), issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }),
+          { persist: false }
+        );
+      } catch {
+        set({ toast: failed });
+      }
+      fixRunning = false;
+      // Send what was changed during the fix, measured from what the server now has.
+      const held = unsentBase;
+      unsentBase = null;
+      const cur = get().review;
+      if (!held || cur.status !== "ready") return;
+      const { status: _s, ...now } = cur;
+      void _s;
+      persistReview(fixedDocs ? { ...held, documents: fixedDocs } : held, now);
     };
 
     const readyReview = (p: ReviewPayload): ReviewSlot => ({
@@ -1061,12 +1110,7 @@ export function createProjectStore(
         if (!issue) return;
         const index = openIssues().findIndex((i) => i.id === issueId);
         set({ reviewUi: { ...get().reviewUi, fixing: true } });
-        try {
-          const res = await backend.fixIssues([issue], { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }, { fix });
-          commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }), { persist: false });
-        } catch {
-          set({ toast: "We couldn't fix that. Try again." });
-        }
+        await runFix([issue], fix, "We couldn't fix that. Try again.");
         // The pages changed, so the suggestions are worked out again.
         set({ reviewUi: { ...get().reviewUi, fixing: false, fixes: {} } });
         afterIssuesChanged(index);
@@ -1076,13 +1120,8 @@ export function createProjectStore(
         if (r.status !== "ready") return;
         const list = openIssues().filter((i) => i.type === type);
         set({ reviewUi: { ...get().reviewUi, fixing: true } });
-        try {
-          // A shorter wording belongs to one value: for the others it is worked out per place.
-          const res = await backend.fixIssues(list, { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }, { fix: fix && { kind: fix.kind } });
-          commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }), { persist: false });
-        } catch {
-          set({ toast: "We couldn't fix those. Try again." });
-        }
+        // A shorter wording belongs to one value: for the others it is worked out per place.
+        await runFix(list, fix && { kind: fix.kind }, "We couldn't fix those. Try again.");
         set({ reviewUi: { ...get().reviewUi, fixing: false, fixes: {} } });
         afterIssuesChanged(0);
       },

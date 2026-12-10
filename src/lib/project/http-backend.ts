@@ -335,16 +335,19 @@ export function createHttpBackend(projectId?: string): DocfitBackend {
       return suggestions;
     },
 
-    async fixIssues(issues, current, opts) {
-      const { job } = await api<{ job: JobInfo | null }>(`${need()}/fix`, {
-        method: "POST",
-        json: { issueIds: issues.map((i) => i.id), fix: opts?.fix } satisfies FixRequestBody,
-        signal: opts?.signal,
-      });
-      if (!job) return current;
-      await waitForJob(job, undefined, opts?.signal);
-      return prepared(await fetchReview());
-    },
+    // In turn with the saves: edits made before the fix reach the server first, and the fix's
+    // copy of the documents is read before any edit made while it runs is saved.
+    fixIssues: (issues, current, opts) =>
+      serial(async () => {
+        const { job } = await api<{ job: JobInfo | null }>(`${need()}/fix`, {
+          method: "POST",
+          json: { issueIds: issues.map((i) => i.id), fix: opts?.fix } satisfies FixRequestBody,
+          signal: opts?.signal,
+        });
+        if (!job) return current;
+        await waitForJob(job, undefined, opts?.signal);
+        return prepared(await fetchReview());
+      }),
 
     async askAi(prompt, context, opts): Promise<AiReply> {
       const { reply, job } = await api<{ reply: AiReply; job: JobInfo | null }>(`${need()}/ask`, {
