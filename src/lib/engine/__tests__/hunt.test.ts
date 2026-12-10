@@ -58,6 +58,6 @@ test("template: a line of dashes across the page is a divider, not a blank", asy
   const { analyzeXml } = await import("../template/detect");
   const p = (t: string) => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
   const xml = `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p("SUNRISE SCHOOL")}${p("-".repeat(50))}${p("Name: ---------------")}<w:sectPr/></w:body></w:document>`;
-  const leaders = analyzeXml(xml).candidates.filter((c) => c.type === "leader");
+  const leaders = analyzeXml(xml).candidates.filter((c) => c.rule === "leader");
   assert.equal(leaders.length, 1);
 });
