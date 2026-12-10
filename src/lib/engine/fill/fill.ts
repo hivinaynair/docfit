@@ -6,7 +6,7 @@ import type { TextStyle } from "@/lib/project/types";
 import type { AnalysisCandidate, EngineAnalysis } from "../template/analysis";
 import { valueLength, valueRunSource } from "../template/capacity";
 import { paragraphAtoms, type Atom, type Cell, type Internal } from "../template/detect";
-import { analyzePackage, fingerprint, openDocx } from "../template/docx";
+import { analyzePackage, fingerprint, openDocx, readXmlPart } from "../template/docx";
 import { runProps, textWidthTw, type DocStyles } from "../template/layout";
 import {
   PPR_ORDER,
@@ -203,7 +203,45 @@ interface RangeSource {
   atoms: Atom[];
 }
 
-/** Replace [s, e) of a paragraph's text with new runs. */
+const contains = (outer: Node, n: Node | null) => {
+  for (; n; n = n.parentNode) if (n === outer) return true;
+  return false;
+};
+
+/** Climb from `run` to the ancestor right under `p`, but stay inside a wrapper that also holds `keep`. */
+function outerAnchor(p: Element, run: Element, keep: Element | undefined): Node {
+  let n: Node = run;
+  while (n.parentNode && n.parentNode !== p && !(keep && contains(n.parentNode, keep))) n = n.parentNode;
+  return n;
+}
+
+/** The inline content control (w:sdt) that holds `n` inside paragraph `p`, if any. */
+function sdtOf(p: Element, n: Node): Element | null {
+  for (let x = n.parentNode; x && x !== p; x = x.parentNode) if (isW(x, "sdt")) return x as Element;
+  return null;
+}
+
+/** A content control showing its placeholder: its run looks like the prompt (gray PlaceholderText), not like a value. */
+function placeholderRPr(sdt: Element, rPr: Element | null): Element | null {
+  const sdtPr = childW(sdt, "sdtPr");
+  if (!childW(sdtPr, "showingPlcHdr")) return rPr;
+  const own = childW(sdtPr, "rPr");
+  if (own) return own.cloneNode(true) as Element;
+  if (!rPr) return null;
+  for (const st of childrenW(rPr, "rStyle")) if (wAttr(st, "val") === "PlaceholderText") rPr.removeChild(st);
+  removeChildrenW(rPr, "color");
+  return rPr;
+}
+
+/** The control now holds a real value: not the placeholder, and not bound to data Word would write back over it. */
+function settleSdt(sdt: Element) {
+  const sdtPr = childW(sdt, "sdtPr");
+  if (!sdtPr) return;
+  removeChildrenW(sdtPr, "showingPlcHdr");
+  removeChildrenW(sdtPr, "dataBinding");
+}
+
+/** Replace [s, e) of a paragraph's text with new runs, where the replaced text was (same container). */
 function replaceRange(p: Element, s: number, e: number, build: (src: RangeSource) => Element[]): void {
   splitAt(p, e);
   if (s !== e) splitAt(p, s);
@@ -211,26 +249,36 @@ function replaceRange(p: Element, s: number, e: number, build: (src: RangeSource
   const removed = atoms.filter((a) => a.start >= s && a.end <= e && a.start < a.end);
   const lastBefore = [...atoms].reverse().find((a) => a.end <= s && !removed.includes(a));
   const firstAfter = atoms.find((a) => a.start >= e && !removed.includes(a));
+  const sdt = removed[0] ? sdtOf(p, removed[0].run) : null;
+  let inRange = removed[0] ? (childW(removed[0].run, "rPr")?.cloneNode(true) as Element | null) ?? null : null;
+  if (sdt) inRange = placeholderRPr(sdt, inRange);
   const src: RangeSource = {
-    inRange: removed[0] ? (childW(removed[0].run, "rPr")?.cloneNode(true) as Element | null) ?? null : null,
+    inRange,
     before: lastBefore ? (childW(lastBefore.run, "rPr")?.cloneNode(true) as Element | null) ?? null : null,
     atoms: removed,
   };
   const runs = build(src);
-  for (const a of removed) {
-    a.node.parentNode?.removeChild(a.node);
-    if (!hasContent(a.run)) a.run.parentNode?.removeChild(a.run);
-  }
-  if (lastBefore && lastBefore.run.parentNode) {
-    let anchor: Node = lastBefore.run;
+  if (removed[0]) {
+    // in place of the first removed run: inside the same content control, hyperlink or tracked change
+    const at = removed[0].run;
+    for (const r of runs) at.parentNode!.insertBefore(r, at);
+    if (sdt && runs.length) settleSdt(sdt);
+  } else if (lastBefore && lastBefore.run.parentNode) {
+    // nothing replaced (value after "Label:"): next to the label, not inside the label's link or tracked change
+    let anchor: Node = outerAnchor(p, lastBefore.run, firstAfter?.run);
     for (const r of runs) {
       anchor.parentNode!.insertBefore(r, anchor.nextSibling);
       anchor = r;
     }
   } else if (firstAfter && firstAfter.run.parentNode) {
-    for (const r of runs) firstAfter.run.parentNode.insertBefore(r, firstAfter.run);
+    const at = outerAnchor(p, firstAfter.run, undefined);
+    for (const r of runs) at.parentNode!.insertBefore(r, at);
   } else {
     for (const r of runs) p.appendChild(r);
+  }
+  for (const a of removed) {
+    a.node.parentNode?.removeChild(a.node);
+    if (!hasContent(a.run)) a.run.parentNode?.removeChild(a.run);
   }
 }
 
@@ -293,10 +341,16 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
   const mods = styleMods(value, style, sz, base, ctx);
   const valueFont = style?.font ?? props.font;
   if (value === "") return [];
+  // "Name:____" has no gap before the line: the value gets one, as after "Name:" (label_colon)
+  const T = c.para!.text;
+  const gap = () => makeRun(doc, " ", rPr, { underline: null });
+  const needGap = (c.rule === "leader" || c.rule === "underline") && c.start > 0 && /[^\s(\[{"'“‘\/]/.test(T[c.start - 1]);
 
   if (c.rule === "leader") {
-    const lead = c.text.replace(/\s/g, "")[0] === "_" ? "_" : ".";
-    const runs: Element[] = [makeRun(doc, value, rPr, { ...mods, underline: underlineOr(mods, lead === "_" ? "single" : "dotted") })];
+    const first = c.text.replace(/\s/g, "")[0];
+    const lead = first === "_" || /[-–—]/.test(first) ? first : ".";
+    const line = lead === "_" ? "single" : lead === "." ? "dotted" : "dash";
+    const runs: Element[] = [makeRun(doc, value, rPr, { ...mods, underline: underlineOr(mods, line) })];
     const leaderW = textWidthTw(c.text, base, props.font);
     const valueW = textWidthTw(value, sz, valueFont);
     const charW = textWidthTw(lead, base, props.font);
@@ -307,6 +361,7 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
       if (before > 0) runs.unshift(makeRun(doc, lead.repeat(before), rPr));
       if (n - before > 0) runs.push(makeRun(doc, lead.repeat(n - before), rPr));
     }
+    if (needGap) runs.unshift(gap());
     return runs;
   }
   if (c.rule === "underline") {
@@ -320,10 +375,10 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
         if (n > 0) runs.push(makeRun(doc, " ".repeat(n), rPr, { underline: "single" }));
       }
     }
+    if (needGap) runs.unshift(gap());
     return runs;
   }
   if (fromLabel) {
-    const T = c.para!.text;
     const needSpace = c.start > 0 && !/\s/.test(T[c.start - 1]);
     return [makeRun(doc, (needSpace ? " " : "") + value, rPr, { ...mods, dropBold: style?.bold === undefined, underline: underlineOr(mods, null) })];
   }
@@ -352,6 +407,10 @@ function fillCell(cell: Cell, c: Internal, meta: AnalysisCandidate, value: strin
   for (const ch of Array.from(p.childNodes)) if (!isW(ch, "pPr")) p.removeChild(ch);
   if (value !== "") p.appendChild(makeRun(doc, value, rPr, mods));
   if (style?.align) setJc(p, style.align);
+  // a cell must end with a paragraph (a nested table left in it would otherwise end it)
+  let last = tc.lastChild;
+  while (last && last.nodeType !== 1) last = last.previousSibling;
+  if (isW(last, "tbl")) tc.appendChild(wEl(doc, "p"));
 }
 
 /* ---------------------------------------------------------------- labels */
@@ -499,7 +558,7 @@ function unwrapMergeFields(doc: Document): void {
     parent.removeChild(fs);
   }
   // complex fields: begin, instrText…, separate, result runs, end
-  const stack: { parts: Element[]; instr: string }[] = [];
+  const stack: { parts: Element[]; instr: string; result: boolean }[] = [];
   for (const el of Array.from(doc.getElementsByTagNameNS(W_NS, "*") as unknown as ArrayLike<Element>)) {
     if (el.localName === "instrText") {
       const f = stack[stack.length - 1];
@@ -509,13 +568,16 @@ function unwrapMergeFields(doc: Document): void {
       }
     } else if (el.localName === "fldChar") {
       const t = wAttr(el, "fldCharType");
-      if (t === "begin") stack.push({ parts: [el], instr: "" });
+      if (t === "begin") stack.push({ parts: [el], instr: "", result: false });
       else if (stack.length) {
         const f = stack[stack.length - 1];
         f.parts.push(el);
+        if (t === "separate") f.result = true;
         if (t === "end") {
           stack.pop();
-          if (isMerge(f.instr)) f.parts.forEach(dropFrom);
+          // a merge field inside another field's instruction (IF «Gender» = "M" ...) is part of that
+          // field's code, not a place: unwrapping it would rewrite the code
+          if (isMerge(f.instr) && stack.every((o) => o.result)) f.parts.forEach(dropFrom);
         }
       }
     }
@@ -526,7 +588,7 @@ function unwrapMergeFields(doc: Document): void {
 async function dropMailMerge(zip: import("jszip")): Promise<void> {
   const f = zip.file("word/settings.xml");
   if (!f) return;
-  const xml = await f.async("string");
+  const xml = await readXmlPart(f);
   if (!xml.includes("mailMerge")) return;
   const doc = parseXml(xml);
   for (const el of Array.from(doc.getElementsByTagNameNS(W_NS, "mailMerge") as unknown as ArrayLike<Element>)) el.parentNode?.removeChild(el);
@@ -537,7 +599,7 @@ async function dropMailMerge(zip: import("jszip")): Promise<void> {
 export async function declareDevanagariFont(zip: import("jszip")): Promise<void> {
   const f = zip.file("word/fontTable.xml");
   if (!f) return;
-  const doc = parseXml(await f.async("string"));
+  const doc = parseXml(await readXmlPart(f));
   const root = doc.documentElement;
   for (let n = root.firstChild; n; n = n.nextSibling) if (isW(n, "font") && wAttr(n as Element, "name") === DEVANAGARI_FONT) return;
   const font = wEl(doc, "font");

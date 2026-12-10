@@ -49,6 +49,7 @@ export interface Atom {
   runIndex: number;
   underline: boolean;
   field?: string; // merge field name if inside a MERGEFIELD result
+  computed?: boolean; // inside the result of another field (DATE, PAGE, IF...): Word prints it, never a place
 }
 
 export interface Para {
@@ -150,9 +151,10 @@ export function labelLike(s: string, maxWords = 8): boolean {
   const t = collapse(s).replace(/^(\(?[0-9ivx]{1,4}[.)]|\(?[a-h][.)])\s*/i, "");
   // bilingual labels ("वडिलांचे / पालकाचे नाव / Father’s Name") are long: count words without the "/" separators
   const words = t.split(" ").filter((w) => w !== "/" && w !== "|");
-  const bilingual = /[\u0900-\u0DFF]/.test(t) && /[A-Za-z]/.test(t);
+  const bilingual = /(?![A-Za-z\u00C0-\u024F])\p{L}/u.test(t) && /[A-Za-z]/.test(t);
   if (!t || t.length > (bilingual ? 90 : 60)) return false;
-  if (!/[A-Za-z\u0900-\u0DFF]/.test(t)) return false;
+  // any script: 姓名, الاسم, Имя, Όνομα are labels too
+  if (!/\p{L}/u.test(t)) return false;
   return words.length <= (bilingual ? maxWords + 6 : maxWords);
 }
 
@@ -187,11 +189,9 @@ class Walker {
     this.paras.push(para);
     const boxes: Element[] = [];
     let pos = 0;
-    // complex-field state
-    let fieldDepth = 0;
-    let fieldInstr = "";
-    let fieldPhase: "instr" | "result" | null = null;
-    let fieldName: string | undefined;
+    // complex fields, innermost last. Text shows only where every open field is in its result; only a
+    // MERGEFIELD (or FORMTEXT) result is a place: DATE, PAGE, REF, IF... print computed text.
+    const fields: { instr: string; result: boolean; name?: string }[] = [];
 
     const visitRun = (r: Element, simpleField?: string) => {
       const runIndex = para.runs.length;
@@ -202,28 +202,23 @@ class Walker {
         if (c.namespaceURI === W_NS) {
           if (ln === "fldChar") {
             const t = wAttr(c, "fldCharType");
-            if (t === "begin") {
-              fieldDepth++;
-              if (fieldDepth === 1) {
-                fieldInstr = "";
-                fieldPhase = "instr";
-                fieldName = undefined;
-              }
-            } else if (t === "separate" && fieldDepth === 1) {
-              fieldPhase = "result";
-              const m = /MERGEFIELD\s+"?([^\s"\\]+)/i.exec(fieldInstr);
-              fieldName = m ? m[1] : undefined;
-            } else if (t === "end") {
-              fieldDepth = Math.max(0, fieldDepth - 1);
-              if (fieldDepth === 0) {
-                fieldPhase = null;
-                fieldName = undefined;
-              }
-            }
+            const f = fields[fields.length - 1];
+            if (t === "begin") fields.push({ instr: "", result: false });
+            else if (t === "separate" && f) {
+              f.result = true;
+              const m = /^\s*MERGEFIELD\s+"?([^\s"\\]+)/i.exec(f.instr);
+              f.name = m ? m[1] : /^\s*FORMTEXT\b/i.test(f.instr) ? "" : undefined;
+            } else if (t === "end") fields.pop();
             continue;
           }
           if (ln === "instrText") {
-            if (fieldPhase === "instr") fieldInstr += c.textContent ?? "";
+            const f = fields[fields.length - 1];
+            if (f && !f.result) f.instr += c.textContent ?? "";
+            continue;
+          }
+          if (!fields.every((f) => f.result)) {
+            // instruction text (e.g. a nested field's result inside an IF's condition) is never printed
+            if (ln === "drawing" || ln === "pict" || ln === "object") collectTextboxes(c, boxes);
             continue;
           }
           let text: string | null = null;
@@ -251,7 +246,8 @@ class Walker {
             node: c,
             runIndex,
             underline: ul,
-            field: simpleField ?? (fieldPhase === "result" ? fieldName ?? "" : undefined),
+            field: simpleField ?? fields[fields.length - 1]?.name,
+            computed: simpleField === undefined && fields.length > 0 && fields[fields.length - 1].name === undefined ? true : undefined,
           });
           pos += text.length;
         } else if (c.namespaceURI === MC_NS && ln === "AlternateContent") {
@@ -282,6 +278,7 @@ class Walker {
           }
           case "hyperlink":
           case "ins":
+          case "moveTo":
           case "smartTag":
           case "customXml":
           case "dir":
@@ -294,7 +291,7 @@ class Walker {
             break;
           }
           default:
-            break; // pPr, del, bookmarks, proofErr...
+            break; // pPr, del, moveFrom, bookmarks, proofErr...
         }
       }
     };
@@ -434,13 +431,15 @@ function inlineCandidates(para: Para): Internal[] {
   // rule 1: underscore leaders (date masks like __/__/____ merged) and dot leaders
   // date masks first (__/__/____, ..../..../........): one place, not one per segment
   for (const m of T.matchAll(/_{2,}(?:[ \t]*[\/\-.][ \t]*_{2,})+|_{3,}/g)) add("leader", m.index!, m.index! + m[0].length, true);
+  // spaced underscores "_ _ _ _" and dash lines "----------" are blanks too
+  for (const m of T.matchAll(/_(?: _){2,}|[-–—]{4,}/g)) add("leader", m.index!, m.index! + m[0].length, true);
   for (const m of T.matchAll(/\.{2,}(?:[ \t]*[\/\-][ \t]*\.{2,})+/g)) add("leader", m.index!, m.index! + m[0].length, true);
   for (const m of T.matchAll(/[.…](?:[.… ]*[.…])?/g)) {
     let s = m.index!;
     let txt = m[0];
     // "No. ........" — the abbreviation dot belongs to the label, not to the leader
     const ab = /^\.( +)(?=[.…])/.exec(txt);
-    if (ab && /[A-Za-z]/.test(T[s - 1] ?? "")) {
+    if (ab && /\p{L}/u.test(T[s - 1] ?? "")) {
       s += ab[0].length;
       txt = txt.slice(ab[0].length);
     }
@@ -473,7 +472,8 @@ function inlineCandidates(para: Para): Internal[] {
 
   // rule 4: text after "Label:" / "Label :-" / "Label -"
   labelColon(para, T, out);
-  return out;
+  // a computed field's result is rewritten by Word when it updates the field
+  return out.filter((c) => !atomsIn(c.start, c.end).some((a) => a.computed));
 }
 
 function firstOfField(atoms: Atom[], i: number): number {
@@ -489,18 +489,19 @@ interface Sep {
 
 function findSeps(T: string): Sep[] {
   const seps: Sep[] = [];
-  const re = /\s*:\s*[-–—]+|\s*:|\s[-–—]+(?=\s|$)/g;
+  // ":-" and " - " separate; a longer dash run is a blank line, not part of the separator
+  const re = /\s*[:：]\s*[-–—]{1,2}(?![-–—])|\s*[:：]|\s[-–—]{1,2}(?=\s|$)/g;
   for (const m of T.matchAll(re)) {
     const s = m.index!;
     const e = s + m[0].length;
     const before = T[s - 1] ?? "";
     const after = T[e] ?? "";
-    if (m[0].trim().startsWith(":")) {
-      if (/\d/.test(T[s + m[0].indexOf(":") - 1] ?? "") && /\d/.test(after)) continue; // 10:30
+    if (/^[:：]/.test(m[0].trim())) {
+      if (/\d/.test(T[s + m[0].search(/[:：]/) - 1] ?? "") && /\d/.test(after)) continue; // 10:30
       if (T.slice(e, e + 2) === "//") continue; // http://
     } else {
       // dash separator: require something label-like before it on the same line
-      if (!/[A-Za-z)]/.test(before)) continue;
+      if (!/[\p{L})]/u.test(before)) continue;
     }
     seps.push({ s, e });
   }
@@ -655,8 +656,8 @@ function tableCandidates(table: Table) {
         }
         return;
       }
-      // non-empty value cell right of a label cell
-      if (left && leftText && labelLike(leftText) && !isEmpty(left) && t.length <= 80 && !/[:：]\s*$/.test(t)) {
+      // non-empty value cell right of a label cell; a cell holding a table is layout, not one value
+      if (left && leftText && labelLike(leftText) && !isEmpty(left) && t.length <= 80 && !/[:：]\s*$/.test(t) && !cell.blocks.some((b) => b.type === "tbl")) {
         if (headerLike && cell.row === 0) return; // header row cells are labels themselves
         table.cands.push({ rule: "table_value", scope: "cell", cell, start: 0, end: 0, text: collapse(t), blank: false, underlined: false, hint: collapse(leftText) });
       }
@@ -665,8 +666,8 @@ function tableCandidates(table: Table) {
 }
 
 // ---------------------------------------------------------------- main analysis
-/** Version of the candidate rules (3: candidates carry flow/wrap; 4: and the value's own look; 5: a "Label:" over an empty cell is one place); stored analyses made by another version are re-checked candidate by candidate at fill time. */
-export const DETECTOR_VERSION = 5;
+/** Version of the candidate rules (3: candidates carry flow/wrap; 4: and the value's own look; 5: a "Label:" over an empty cell is one place; 6: field codes and computed fields, containers, more blank shapes, any script's labels); stored analyses made by another version are re-checked candidate by candidate at fill time. */
+export const DETECTOR_VERSION = 6;
 
 /** Parts besides word/document.xml that can hold places (headers, footers, foot/endnotes). */
 export const EXTRA_PART_RE = /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/;
@@ -690,7 +691,7 @@ export function analyzeXml(xml: string, opts: { part?: string; idOffset?: number
     for (const c of p.cands) {
       if (!c.hint) {
         const seg = p.text.slice(prevEnd, c.start).split(/[\t\n]| {2,}/).pop() ?? "";
-        const h = collapse(seg.replace(/\s*(:-|:|–|-)\s*$/, ""));
+        const h = collapse(seg.replace(/\s*(:-|:|：|–|-)\s*$/, ""));
         if (h && labelLike(h)) c.hint = h;
         else if (!h && p.cell) c.hint = cellLabel(p.cell);
       }
