@@ -702,3 +702,19 @@ test("an empty cell under a \"Label:\" cell is one place, not two", async () => 
   const out = await fill(await makeDocx(over + p() + sign + p()), an, { [an.places[0].id]: "Rupees Ten Only", [an.places[1].id]: "10" });
   assert.equal(texts(await part(out)), "Amount in words:Rupees Ten OnlyTOTAL NET PAYABLE₹10");
 });
+
+test("a value stays in the container of the text it replaces (content control, link, tracked insertion)", async () => {
+  const ins = `<w:p><w:ins w:id="1" w:author="A" w:date="2020-01-01T00:00:00Z">${r("Name: ")}</w:ins></w:p>`;
+  const plc = `<w:p>${r("Class: ")}<w:sdt><w:sdtPr><w:showingPlcHdr/><w:text/></w:sdtPr><w:sdtContent>${r("Click here.", '<w:rStyle w:val="PlaceholderText"/><w:color w:val="808080"/>')}</w:sdtContent></w:sdt></w:p>`;
+  const bound = `<w:p>${r("Awarded to: ")}<w:sdt><w:sdtPr><w:dataBinding w:xpath="/a[1]" w:storeItemID="{1}"/><w:text/></w:sdtPr><w:sdtContent>${r("[Student Name]")}</w:sdtContent></w:sdt></w:p>`;
+  const link = `<w:p>${r("Website ")}<w:hyperlink w:anchor="x">${r("portal")}</w:hyperlink>${r("__________")}</w:p>`;
+  const bytes = await makeDocx(ins + plc + bound + link);
+  const an = await analyse(bytes);
+  assert.equal(an.places.length, 4);
+  const xml = await part(await fill(bytes, an, Object.fromEntries(ids(an).map((id) => [id, "Asha"]))));
+  assert.match(xml, /<\/w:ins><w:r><w:t xml:space="preserve">Asha</, "after the tracked insertion, not in it");
+  assert.match(xml, /<w:sdtPr><w:text\/><\/w:sdtPr><w:sdtContent><w:r><w:t xml:space="preserve">Asha<\/w:t><\/w:r><\/w:sdtContent>/, "inside the control, plain");
+  assert.ok(!/showingPlcHdr|dataBinding|PlaceholderText|808080/.test(xml));
+  assert.ok(!/<w:hyperlink[^>]*>(?:(?!<\/w:hyperlink>).)*Asha/.test(xml), "not inside the link");
+  assert.match(texts(xml), /^Name: AshaClass: AshaAwarded to: AshaWebsite portalAsha_*$/);
+});

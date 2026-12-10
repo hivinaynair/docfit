@@ -203,7 +203,45 @@ interface RangeSource {
   atoms: Atom[];
 }
 
-/** Replace [s, e) of a paragraph's text with new runs. */
+const contains = (outer: Node, n: Node | null) => {
+  for (; n; n = n.parentNode) if (n === outer) return true;
+  return false;
+};
+
+/** Climb from `run` to the ancestor right under `p`, but stay inside a wrapper that also holds `keep`. */
+function outerAnchor(p: Element, run: Element, keep: Element | undefined): Node {
+  let n: Node = run;
+  while (n.parentNode && n.parentNode !== p && !(keep && contains(n.parentNode, keep))) n = n.parentNode;
+  return n;
+}
+
+/** The inline content control (w:sdt) that holds `n` inside paragraph `p`, if any. */
+function sdtOf(p: Element, n: Node): Element | null {
+  for (let x = n.parentNode; x && x !== p; x = x.parentNode) if (isW(x, "sdt")) return x as Element;
+  return null;
+}
+
+/** A content control showing its placeholder: its run looks like the prompt (gray PlaceholderText), not like a value. */
+function placeholderRPr(sdt: Element, rPr: Element | null): Element | null {
+  const sdtPr = childW(sdt, "sdtPr");
+  if (!childW(sdtPr, "showingPlcHdr")) return rPr;
+  const own = childW(sdtPr, "rPr");
+  if (own) return own.cloneNode(true) as Element;
+  if (!rPr) return null;
+  for (const st of childrenW(rPr, "rStyle")) if (wAttr(st, "val") === "PlaceholderText") rPr.removeChild(st);
+  removeChildrenW(rPr, "color");
+  return rPr;
+}
+
+/** The control now holds a real value: not the placeholder, and not bound to data Word would write back over it. */
+function settleSdt(sdt: Element) {
+  const sdtPr = childW(sdt, "sdtPr");
+  if (!sdtPr) return;
+  removeChildrenW(sdtPr, "showingPlcHdr");
+  removeChildrenW(sdtPr, "dataBinding");
+}
+
+/** Replace [s, e) of a paragraph's text with new runs, where the replaced text was (same container). */
 function replaceRange(p: Element, s: number, e: number, build: (src: RangeSource) => Element[]): void {
   splitAt(p, e);
   if (s !== e) splitAt(p, s);
@@ -211,26 +249,36 @@ function replaceRange(p: Element, s: number, e: number, build: (src: RangeSource
   const removed = atoms.filter((a) => a.start >= s && a.end <= e && a.start < a.end);
   const lastBefore = [...atoms].reverse().find((a) => a.end <= s && !removed.includes(a));
   const firstAfter = atoms.find((a) => a.start >= e && !removed.includes(a));
+  const sdt = removed[0] ? sdtOf(p, removed[0].run) : null;
+  let inRange = removed[0] ? (childW(removed[0].run, "rPr")?.cloneNode(true) as Element | null) ?? null : null;
+  if (sdt) inRange = placeholderRPr(sdt, inRange);
   const src: RangeSource = {
-    inRange: removed[0] ? (childW(removed[0].run, "rPr")?.cloneNode(true) as Element | null) ?? null : null,
+    inRange,
     before: lastBefore ? (childW(lastBefore.run, "rPr")?.cloneNode(true) as Element | null) ?? null : null,
     atoms: removed,
   };
   const runs = build(src);
-  for (const a of removed) {
-    a.node.parentNode?.removeChild(a.node);
-    if (!hasContent(a.run)) a.run.parentNode?.removeChild(a.run);
-  }
-  if (lastBefore && lastBefore.run.parentNode) {
-    let anchor: Node = lastBefore.run;
+  if (removed[0]) {
+    // in place of the first removed run: inside the same content control, hyperlink or tracked change
+    const at = removed[0].run;
+    for (const r of runs) at.parentNode!.insertBefore(r, at);
+    if (sdt && runs.length) settleSdt(sdt);
+  } else if (lastBefore && lastBefore.run.parentNode) {
+    // nothing replaced (value after "Label:"): next to the label, not inside the label's link or tracked change
+    let anchor: Node = outerAnchor(p, lastBefore.run, firstAfter?.run);
     for (const r of runs) {
       anchor.parentNode!.insertBefore(r, anchor.nextSibling);
       anchor = r;
     }
   } else if (firstAfter && firstAfter.run.parentNode) {
-    for (const r of runs) firstAfter.run.parentNode.insertBefore(r, firstAfter.run);
+    const at = outerAnchor(p, firstAfter.run, undefined);
+    for (const r of runs) at.parentNode!.insertBefore(r, at);
   } else {
     for (const r of runs) p.appendChild(r);
+  }
+  for (const a of removed) {
+    a.node.parentNode?.removeChild(a.node);
+    if (!hasContent(a.run)) a.run.parentNode?.removeChild(a.run);
   }
 }
 
