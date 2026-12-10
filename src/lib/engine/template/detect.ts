@@ -277,6 +277,7 @@ class Walker {
           }
           case "hyperlink":
           case "ins":
+          case "moveTo":
           case "smartTag":
           case "customXml":
           case "dir":
@@ -289,7 +290,7 @@ class Walker {
             break;
           }
           default:
-            break; // pPr, del, bookmarks, proofErr...
+            break; // pPr, del, moveFrom, bookmarks, proofErr...
         }
       }
     };

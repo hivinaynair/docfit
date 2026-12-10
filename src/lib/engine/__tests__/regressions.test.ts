@@ -818,3 +818,9 @@ test("a blank line with no gap before it gets a space before the value", async (
   const t = texts(xml);
   assert.match(t, /^Name: Asha_*  Class: AshaDate of Birth Asha\s*\(Asha_*\)$/);
 });
+
+test("moved text (w:moveTo) is visible, moved-away text (w:moveFrom) is not", () => {
+  const mv = (tag: string, t: string) => `<w:${tag} w:id="1" w:author="A" w:date="2020-01-01T00:00:00Z">${r(t)}</w:${tag}>`;
+  const a = analyzeXml(`<w:document ${NS}><w:body>${p(r("Mother: "), mv("moveTo", "Sita Devi"))}${p(r("Father: "), mv("moveFrom", "Ramesh"))}</w:body></w:document>`);
+  assert.deepEqual(a.candidates.map((c) => [c.hint, c.text, c.blank]), [["Mother", "Sita Devi", false], ["Father", "", true]]);
+});
