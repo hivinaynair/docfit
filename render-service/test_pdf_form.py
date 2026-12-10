@@ -237,4 +237,12 @@ named = [(b["label"]["text"], b["head"]["text"] if b["head"] else None) for b in
 passed &= check("a sign before the line is not the blank's name", sorted(named) == [("Library fee", None), ("Rs.", "NET PAY"), ("Total", None), ("Tuition fee", None)])
 doc.close()
 
+# a very large page: its picture is drawn smaller, so memory stays bounded
+doc = pymupdf.open()
+short_labels(doc.new_page(width=3000, height=3000))
+pix = pdf_form._background(doc[0])
+passed &= check("a very large page's picture stays within the pixel budget", pix.width * pix.height <= pdf_form.MAX_PIXELS and pix.width > 1000)
+passed &= check("and the page still converts", b"word/media/page1" in pdf_form.to_docx(doc.tobytes()))
+doc.close()
+
 sys.exit(0 if passed else 1)

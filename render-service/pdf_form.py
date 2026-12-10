@@ -24,6 +24,7 @@ except ImportError:  # older PyMuPDF
     import fitz as pymupdf  # type: ignore
 
 PX = 2  # background picture: pixels per point
+MAX_PIXELS = 16_000_000  # ...fewer on a page so large that would take more memory (A4 at PX is 2 million)
 MAX_PICTURE = 1_500_000  # bytes; a page that is mostly photograph goes in as JPEG instead
 # Fewer drawn blanks than this and the page is a letter with a line or two, not a form: pdf2docx keeps
 # its paragraphs flowing, which matters more there.
@@ -428,14 +429,14 @@ def _frame(x: float, y: float, width: float) -> str:
     return f'<w:framePr w:w="{tw(width)}" w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="{tw(x)}" w:y="{tw(y)}"/>'
 
 
-def _ink(pix, x: float, y: float, label: dict | None, dark: int, head: dict | None = None) -> dict:
+def _ink(pix, scale: float, x: float, y: float, label: dict | None, dark: int, head: dict | None = None) -> dict:
     """The look of what gets written on a blank: the label's font; dark ink on a light page, the label's
     own colour on a dark one. After a currency sign the amount is written as large as the sign, in the
     font of the heading over it (the sign itself often comes from a symbol font)."""
     base = dict(label["runs"][-1]) if label else {"font": "Arial", "size": 9.5, "color": dark, "bold": False}
     if label is not None and label["text"] in CURRENCY:
         base["font"] = head["runs"][-1]["font"] if head else "Arial"
-    px, py = min(pix.width - 1, max(0, int(x * PX))), min(pix.height - 1, max(0, int(y * PX)))
+    px, py = min(pix.width - 1, max(0, int(x * scale))), min(pix.height - 1, max(0, int(y * scale)))
     r, g, b = pix.pixel(px, py)[:3]
     light = 0.299 * r + 0.587 * g + 0.114 * b > 140
     sign = label is not None and label["text"] in CURRENCY
@@ -490,6 +491,7 @@ def _page_xml(page, info: dict, pix, rid: str, n: int) -> str:
             if 0.299 * (c >> 16) + 0.587 * (c >> 8 & 255) + 0.114 * (c & 255) < 90:
                 colors[c] = colors.get(c, 0) + len(r["text"])
     dark = max(colors, key=colors.get) if colors else 0x111827
+    scale = pix.width / page.rect.width  # pixels per point of the background picture
     items: list[tuple[float, float, str]] = []
     used = {id(b[k]) for b in blanks for k in ("label", "above", "head") if b[k] is not None}
 
@@ -503,7 +505,7 @@ def _page_xml(page, info: dict, pix, rid: str, n: int) -> str:
     # nothing is drawn, so an unfilled blank looks as it did, and what is filled in sits on the drawn line
     for b in blanks:
         label, above = b["label"], b["above"]
-        ink = _ink(pix, (b["x0"] + b["x1"]) / 2, b["y"] - 4, label or above, dark, b["head"])
+        ink = _ink(pix, scale, (b["x0"] + b["x1"]) / 2, b["y"] - 4, label or above, dark, b["head"])
         need = ink["size"] * 1.2
         if label:
             top = min(label["y0"], b["y"] - need)
@@ -548,7 +550,7 @@ def _page_xml(page, info: dict, pix, rid: str, n: int) -> str:
                     out.append((f'<w:p><w:pPr>{_line(cell[0], before(cell))}<w:ind w:left="{tw(max(0, cell[0]["x0"] - xs[ci]))}"/></w:pPr>{"".join(_runs(x) for x in cell)}</w:p>', v))
                 else:
                     near = next((row[k][0] for k in range(ci - 1, -1, -1) if row[k]), None)
-                    ink = _ink(pix, (xs[ci] + xs[ci + 1]) / 2, (ys[ri] + ys[ri + 1]) / 2, near, dark)
+                    ink = _ink(pix, scale, (xs[ci] + xs[ci + 1]) / 2, (ys[ri] + ys[ri + 1]) / 2, near, dark)
                     if near:
                         ink["bold"] = near["runs"][-1]["bold"]
                     pad = right.get(ci)
@@ -579,7 +581,8 @@ def _background(page):
     for s in _segments(page):
         page.add_redact_annot(pymupdf.Rect(s["x0"], s["y0"], s["x1"], s["y1"]), fill=False)
     page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
-    return page.get_pixmap(matrix=pymupdf.Matrix(PX, PX), alpha=False)
+    scale = min(PX, (MAX_PIXELS / max(1, page.rect.width * page.rect.height)) ** 0.5)
+    return page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
 
 
 def _picture(pix) -> tuple[str, bytes]:
