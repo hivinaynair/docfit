@@ -24,7 +24,7 @@ except ImportError:  # older PyMuPDF
     import fitz as pymupdf  # type: ignore
 
 PX = 2  # background picture: pixels per point
-MAX_PIXELS = 16_000_000  # ...fewer on a page so large that would take more memory (A4 at PX is 2 million)
+MAX_PIXELS = 16_000_000  # ...but no more pixels than this on a very large page, to bound memory (A4 is 2 million)
 MAX_PICTURE = 1_500_000  # bytes; a page that is mostly photograph goes in as JPEG instead
 # Fewer drawn blanks than this and the page is a letter with a line or two, not a form: pdf2docx keeps
 # its paragraphs flowing, which matters more there.
