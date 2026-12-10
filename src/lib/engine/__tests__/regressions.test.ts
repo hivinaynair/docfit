@@ -743,3 +743,37 @@ test("DATE, PAGE, IF and REF results are not places; MERGEFIELD and FORMTEXT are
   const an = await analyse(await makeDocx(body, { "word/footer1.xml": ftr }));
   assert.deepEqual(an.candidates.map((c) => [c.hint, c.text]), [["Name", "«Student Name»"], ["Roll No", "     "]]);
 });
+
+test("zip bomb: a part that inflates past the cap is too large, even when its header lies", async () => {
+  const zip = await JSZip.loadAsync(readFileSync(join(TEMPLATES, "ht05_colon_only.docx")));
+  zip.file("word/document.xml", "<a>" + " ".repeat(70 * 1024 * 1024) + "</a>");
+  const honest = Buffer.from(await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
+  const o = await openDocx(new Uint8Array(honest), "docx");
+  assert.ok(!o.ok && o.problem === "tooLarge", o.ok ? "ok" : o.detail);
+  // the declared size (central directory and local header) says 100 bytes
+  const lying = Buffer.from(honest);
+  const name = Buffer.from("word/document.xml");
+  for (let i = 0; i < lying.length - 4; i++) {
+    const sig = lying.readUInt32LE(i);
+    if (sig === 0x02014b50 && lying.subarray(i + 46, i + 46 + name.length).equals(name)) lying.writeUInt32LE(100, i + 24);
+    if (sig === 0x04034b50 && lying.subarray(i + 30, i + 30 + name.length).equals(name)) lying.writeUInt32LE(100, i + 22);
+  }
+  const l = await openDocx(new Uint8Array(lying), "docx");
+  assert.ok(!l.ok && l.problem === "tooLarge", l.ok ? "ok" : l.detail);
+});
+
+test("document.xml with a UTF-8 byte order mark, or in UTF-16, is read and filled", async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-16" standalone="yes"?><w:document ${NS}><w:body>${p(r("Name: ______"))}${SECT}</w:body></w:document>`;
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, "utf16le")]);
+  const bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(xml.replace("UTF-16", "UTF-8"))]);
+  for (const body of [utf16, bom]) {
+    const zip = await JSZip.loadAsync(readFileSync(join(TEMPLATES, "ht05_colon_only.docx")));
+    zip.file("word/document.xml", body);
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+    const an = await analyse(bytes);
+    assert.equal(an.places.length, 1);
+    const out = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
+    assert.match(out, /^<\?xml version="1.0" encoding="UTF-8"/);
+    assert.match(texts(out), /^Name: Asha/);
+  }
+});

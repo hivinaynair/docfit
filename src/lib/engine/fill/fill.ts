@@ -6,7 +6,7 @@ import type { TextStyle } from "@/lib/project/types";
 import type { AnalysisCandidate, EngineAnalysis } from "../template/analysis";
 import { valueLength, valueRunSource } from "../template/capacity";
 import { paragraphAtoms, type Atom, type Cell, type Internal } from "../template/detect";
-import { analyzePackage, fingerprint, openDocx } from "../template/docx";
+import { analyzePackage, fingerprint, openDocx, readXmlPart } from "../template/docx";
 import { runProps, textWidthTw, type DocStyles } from "../template/layout";
 import {
   PPR_ORDER,
@@ -577,7 +577,7 @@ function unwrapMergeFields(doc: Document): void {
 async function dropMailMerge(zip: import("jszip")): Promise<void> {
   const f = zip.file("word/settings.xml");
   if (!f) return;
-  const xml = await f.async("string");
+  const xml = await readXmlPart(f);
   if (!xml.includes("mailMerge")) return;
   const doc = parseXml(xml);
   for (const el of Array.from(doc.getElementsByTagNameNS(W_NS, "mailMerge") as unknown as ArrayLike<Element>)) el.parentNode?.removeChild(el);
@@ -588,7 +588,7 @@ async function dropMailMerge(zip: import("jszip")): Promise<void> {
 export async function declareDevanagariFont(zip: import("jszip")): Promise<void> {
   const f = zip.file("word/fontTable.xml");
   if (!f) return;
-  const doc = parseXml(await f.async("string"));
+  const doc = parseXml(await readXmlPart(f));
   const root = doc.documentElement;
   for (let n = root.firstChild; n; n = n.nextSibling) if (isW(n, "font") && wAttr(n as Element, "name") === DEVANAGARI_FONT) return;
   const font = wEl(doc, "font");
