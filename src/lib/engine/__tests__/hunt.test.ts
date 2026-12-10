@@ -61,3 +61,12 @@ test("template: a line of dashes across the page is a divider, not a blank", asy
   const leaders = analyzeXml(xml).candidates.filter((c) => c.rule === "leader");
   assert.equal(leaders.length, 1);
 });
+
+test("template: a title joined by a long dash keeps both halves; \"Name - Ram\" is still a filled-in blank", async () => {
+  const { analyzeXml } = await import("../template/detect");
+  const p = (t: string) => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
+  const doc = (t: string) => `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p(t)}<w:sectPr/></w:body></w:document>`;
+  assert.equal(analyzeXml(doc("Greenfield School — Admission Form 2026")).candidates.length, 0);
+  assert.equal(analyzeXml(doc("Name - Ram Kumar")).candidates.length, 1);
+  assert.equal(analyzeXml(doc("Name – Ram Kumar")).candidates.length, 1);
+});

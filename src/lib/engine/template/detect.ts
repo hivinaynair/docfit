@@ -504,6 +504,9 @@ function findSeps(T: string): Sep[] {
     } else {
       // dash separator: require something label-like before it on the same line
       if (!/[\p{L})]/u.test(before)) continue;
+      // a long dash with text after it joins the two halves of a title ("Greenfield School — Admission
+      // Form 2026"); typed forms use "-" or Word's "–" before a value
+      if (m[0].includes("—") && /\S/.test(T.slice(e))) continue;
     }
     seps.push({ s, e });
   }
