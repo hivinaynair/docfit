@@ -49,39 +49,56 @@ def _font(name: str) -> str:
 def _segments(page) -> list[dict]:
     """Pieces of text that sit together on a line: {x0, y0, x1, y1, size, runs}."""
     out = []
+    lines: list[list] = []  # [baseline, x0, x1, spans, merged]
     for block in page.get_text("dict")["blocks"]:
         if block["type"] != 0:
             continue
         for line in block["lines"]:
             dx, dy = line.get("dir", (1, 0))
-            if abs(dx - 1) > 0.01 or abs(dy) > 0.01:
+            if abs(dx - 1) > 0.01 or abs(dy) > 0.01 or not line["spans"]:
                 continue  # turned text stays in the picture
-            seg = None
-            for span in line["spans"]:
-                text = span["text"]
-                if not text.strip():
-                    if seg and text:
-                        seg["runs"][-1]["text"] += " "
-                    continue
-                x0, y0, x1, y1 = span["bbox"]
-                run = {
-                    "text": text,
-                    "font": _font(span["font"]),
-                    "size": span["size"],
-                    "bold": bool(span["flags"] & 16) or "bold" in span["font"].lower(),
-                    "italic": bool(span["flags"] & 2),
-                    "color": span["color"],
-                    "width": x1 - x0,
-                }
-                if seg and x0 - seg["x1"] <= 1.5 * span["size"]:
-                    if x0 - seg["x1"] > 0.25 * span["size"] and not seg["runs"][-1]["text"].endswith(" ") and not text.startswith(" "):
-                        seg["runs"][-1]["text"] += " "
-                    seg["runs"].append(run)
-                    seg["x1"], seg["y0"], seg["y1"] = x1, min(seg["y0"], y0), max(seg["y1"], y1)
-                    seg["size"] = max(seg["size"], span["size"])
-                else:
-                    seg = {"x0": x0, "y0": y0, "x1": x1, "y1": y1, "size": span["size"], "runs": [run]}
-                    out.append(seg)
+            base, x0, x1 = line["spans"][0]["origin"][1], line["bbox"][0], line["bbox"][2]
+            # a sign the font lacks, set in another font over a space left for it ("Amount (₹)"), comes as
+            # a line of its own lying inside the other: one line again, read left to right
+            into = next((l for l in lines if abs(l[0] - base) <= 1 and x0 < l[2] - 0.5 and x1 > l[1] + 0.5), None)
+            if into:
+                into[1], into[2] = min(into[1], x0), max(into[2], x1)
+                into[3] += line["spans"]
+                into[4] = True
+            else:
+                lines.append([base, x0, x1, list(line["spans"]), False])
+    for _, _, _, spans, merged in lines:
+        if merged:
+            spans.sort(key=lambda s: s["bbox"][0])
+        inked = [s["bbox"] for s in spans if s["text"].strip()]
+        seg = None
+        for span in spans:
+            if merged and not span["text"].strip() and any(b[0] < span["bbox"][2] - 1 and b[2] > span["bbox"][0] + 1 for b in inked):
+                continue  # the space left for a sign drawn over it
+            text = span["text"]
+            if not text.strip():
+                if seg and text:
+                    seg["runs"][-1]["text"] += " "
+                continue
+            x0, y0, x1, y1 = span["bbox"]
+            run = {
+                "text": text,
+                "font": _font(span["font"]),
+                "size": span["size"],
+                "bold": bool(span["flags"] & 16) or "bold" in span["font"].lower(),
+                "italic": bool(span["flags"] & 2),
+                "color": span["color"],
+                "width": x1 - x0,
+            }
+            if seg and x0 - seg["x1"] <= 1.5 * span["size"]:
+                if x0 - seg["x1"] > 0.25 * span["size"] and not seg["runs"][-1]["text"].endswith(" ") and not text.startswith(" "):
+                    seg["runs"][-1]["text"] += " "
+                seg["runs"].append(run)
+                seg["x1"], seg["y0"], seg["y1"] = x1, min(seg["y0"], y0), max(seg["y1"], y1)
+                seg["size"] = max(seg["size"], span["size"])
+            else:
+                seg = {"x0": x0, "y0": y0, "x1": x1, "y1": y1, "size": span["size"], "runs": [run]}
+                out.append(seg)
     for seg in out:
         seg["runs"][-1]["text"] = seg["runs"][-1]["text"].rstrip()
         seg["runs"][0]["text"] = seg["runs"][0]["text"].lstrip()
@@ -92,11 +109,13 @@ def _segments(page) -> list[dict]:
 def _rules(page) -> list[dict]:
     """Thin horizontal lines, solid or dotted: {y, x0, x1, cuts}. Pieces touching end to end are one
     rule, and `cuts` are the joints between them (a table's row line, drawn column by column)."""
-    segs, dots = [], []
+    segs, dots, uprights = [], [], []
     for g in page.get_drawings():
         r = g["rect"]
         if r.width >= 12 and r.height <= 1.6:
             segs.append((r.y0 + r.height / 2, r.x0, r.x1))
+        elif r.height >= 12 and r.width <= 1.6:
+            uprights.append((r.x0 + r.width / 2, r.y0, r.y1))
         elif r.width <= 2.5 and r.height <= 2.5:
             dots.append((round(r.y0 + r.height / 2, 1), r.x0, r.x1))
     dots.sort()
@@ -129,18 +148,34 @@ def _rules(page) -> list[dict]:
             else:
                 last = {"y": y, "x0": x0, "x1": x1, "cuts": []}
                 rules.append(last)
+    # a table drawn with one stroke per row line (LibreOffice, Word's PDF export) has its columns only
+    # in the upright lines: where one meets a row line is a cut as well. A line closed at both ends by
+    # upright ones is the border of a box, not a line to write on.
+    for r in rules:
+        meet = [x for x, y0, y1 in uprights if y0 - 2 <= r["y"] <= y1 + 2 and r["x0"] - 3 <= x <= r["x1"] + 3]
+        for x in meet:
+            if r["x0"] + 3 < x < r["x1"] - 3 and all(abs(x - c) > 3 for c in r["cuts"]):
+                r["cuts"].append(x)
+        r["cuts"].sort()
+        r["box"] = any(abs(x - r["x0"]) <= 3 for x in meet) and any(abs(x - r["x1"]) <= 3 for x in meet)
     return rules
 
 
 def _grids(rules: list[dict], segments: list[dict]) -> list[dict]:
     """Tables drawn as row lines cut at the columns: {xs, ys, cells[row][col] = [segments]}. Only those
     with an empty box beside a label are kept; the rest stay as plain text."""
-    groups: dict[tuple, list[dict]] = {}
+    # row lines with the same joints, give or take a border's width (outer lines often run a little longer)
+    groups: list[tuple[list[float], list[dict]]] = []
     for r in rules:
         if r["cuts"]:
-            groups.setdefault(tuple(round(x) for x in [r["x0"], *r["cuts"], r["x1"]]), []).append(r)
+            at = [r["x0"], *r["cuts"], r["x1"]]
+            group = next((g for g in groups if len(g[0]) == len(at) and all(abs(a - b) <= 2 for a, b in zip(g[0], at))), None)
+            if group:
+                group[1].append(r)
+            else:
+                groups.append((at, [r]))
     grids = []
-    for key, rows in groups.items():
+    for _, rows in groups:
         if len(rows) < 2:
             continue
         rows.sort(key=lambda r: r["y"])
@@ -151,13 +186,16 @@ def _grids(rules: list[dict], segments: list[dict]) -> list[dict]:
         boxed = lambda s: any(xs[i] - 2 <= s["x0"] and s["x1"] <= xs[i + 1] + 2 for i in range(len(xs) - 1))
         # the rows above the first line and below the last have no line of their own: they are rows
         # only when what is written there sits inside the columns (not a heading over the table)
+        # (a table closed by its border has none: what is over or under it is not in it)
         for top, bottom in ((ys[0] - step, ys[0]), (ys[-1], ys[-1] + step)):
+            if rows[0 if bottom == ys[0] else -1]["box"]:
+                continue
             band = [s for s in segments if inside(s, top, bottom)]
             if band and all(boxed(s) for s in band):
                 ys[:] = [top, *ys] if bottom == ys[0] else [*ys, bottom]
         # the headings over the first row, each within its own column, are the table's top row
         heads = [s for s in segments if s["y1"] <= ys[0] + 1 and ys[0] - s["y1"] < step and xs[0] - 2 <= s["x0"] and s["x1"] <= xs[-1] + 2]
-        if len(heads) >= 2 and all(any(xs[i] - 2 <= s["x0"] and s["x1"] <= xs[i + 1] + 2 for i in range(len(xs) - 1)) for s in heads):
+        if len(heads) >= 2 and not rows[0]["box"] and all(any(xs[i] - 2 <= s["x0"] and s["x1"] <= xs[i + 1] + 2 for i in range(len(xs) - 1)) for s in heads):
             middle = statistics.median((s["y0"] + s["y1"]) / 2 for s in heads)
             if max(s["y1"] for s in heads) - min(s["y0"] for s in heads) < 2 * max(s["size"] for s in heads):
                 ys.insert(0, 2 * middle - ys[0])
@@ -210,7 +248,8 @@ def _blank_lines(page, rules: list[dict], segments: list[dict], taken: set[int])
                     label = nearest
             if label is None and below and not over:
                 continue
-        above = None if label else max(over, key=lambda s: s["y1"], default=None)
+        # the border of a box or table is not a line to write over: what is written over it is inside
+        above = None if label or r["box"] else max(over, key=lambda s: s["y1"], default=None)
         if label is None and (above is None or y - above["y1"] < 0.9 * min(above["size"], 11)):
             continue  # nothing names it, or no room to write between the text and the line (an underline)
         if any(b["label"] is label and label is not None or b["above"] is above and above is not None for b in out):
@@ -295,9 +334,9 @@ def _runs(seg: dict) -> str:
     return "".join(f'<w:r>{_rpr(r, _tracking(r))}<w:t xml:space="preserve">{escape(r["text"])}</w:t></w:r>' for r in seg["runs"])
 
 
-def _line(seg: dict) -> str:
+def _line(seg: dict, before: float = 0) -> str:
     height = max(seg["y1"] - seg["y0"], seg["size"] * 1.15)
-    return f'<w:spacing w:before="0" w:after="0" w:line="{tw(height)}" w:lineRule="exact"/>'
+    return f'<w:spacing w:before="{tw(before)}" w:after="0" w:line="{tw(height)}" w:lineRule="exact"/>'
 
 
 def _frame(x: float, y: float, width: float) -> str:
@@ -330,8 +369,8 @@ def _text_cell(seg: dict, left: float) -> str:
     return f'<w:p><w:pPr>{_line(seg)}<w:ind w:left="{tw(max(0, left))}"/></w:pPr>{_runs(seg)}</w:p>'
 
 
-def _empty_cell(ink: dict, align: str = "") -> str:
-    return f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{tw(ink["size"] * 1.15)}" w:lineRule="exact"/>{align}{_rpr(ink)}</w:pPr></w:p>'
+def _empty_cell(ink: dict, align: str = "", before: float = 0) -> str:
+    return f'<w:p><w:pPr><w:spacing w:before="{tw(before)}" w:after="0" w:line="{tw(ink["size"] * 1.15)}" w:lineRule="exact"/>{align}{_rpr(ink)}</w:pPr></w:p>'
 
 
 def _table(x: float, y: float, widths: list[float], rows: list[tuple[float, list[tuple[str, str]]]]) -> str:
@@ -410,11 +449,18 @@ def _page_xml(page, info: dict, pix, rid: str, n: int) -> str:
         rows = []
         for ri, row in enumerate(cells):
             out = []
+            # text at the top of a tall row (a table with padding, rows left room to write) stays at the
+            # top, and so does what is written beside it; otherwise everything is centred in the row
+            inked = [s for cell in row for s in cell]
+            gap = min((s["y0"] for s in inked), default=0) - ys[ri]
+            top = bool(inked) and (ys[ri + 1] - max(s["y1"] for s in inked)) - gap > max(4, 0.5 * max(s["size"] for s in inked))
+            v = "top" if top else "center"
+            before = lambda c: max(0, c[0]["y0"] - ys[ri]) if top else 0
             for ci, cell in enumerate(row):
                 if cell and hugs(cell[0], ci):
-                    out.append((f'<w:p><w:pPr>{_line(cell[0])}<w:ind w:right="{tw(xs[ci + 1] - cell[-1]["x1"])}"/><w:jc w:val="right"/></w:pPr>{"".join(_runs(x) for x in cell)}</w:p>', "center"))
+                    out.append((f'<w:p><w:pPr>{_line(cell[0], before(cell))}<w:ind w:right="{tw(xs[ci + 1] - cell[-1]["x1"])}"/><w:jc w:val="right"/></w:pPr>{"".join(_runs(x) for x in cell)}</w:p>', v))
                 elif cell:
-                    out.append((f'<w:p><w:pPr>{_line(cell[0])}<w:ind w:left="{tw(max(0, cell[0]["x0"] - xs[ci]))}"/></w:pPr>{"".join(_runs(x) for x in cell)}</w:p>', "center"))
+                    out.append((f'<w:p><w:pPr>{_line(cell[0], before(cell))}<w:ind w:left="{tw(max(0, cell[0]["x0"] - xs[ci]))}"/></w:pPr>{"".join(_runs(x) for x in cell)}</w:p>', v))
                 else:
                     near = next((row[k][0] for k in range(ci - 1, -1, -1) if row[k]), None)
                     ink = _ink(pix, (xs[ci] + xs[ci + 1]) / 2, (ys[ri] + ys[ri + 1]) / 2, near, dark)
@@ -422,7 +468,7 @@ def _page_xml(page, info: dict, pix, rid: str, n: int) -> str:
                         ink["bold"] = near["runs"][-1]["bold"]
                     pad = right.get(ci)
                     align = f'<w:ind w:right="{tw(pad)}"/><w:jc w:val="right"/>' if pad is not None else f'<w:ind w:left="{tw(min(10, (xs[ci + 1] - xs[ci]) * 0.08))}"/>'
-                    out.append((_empty_cell(ink, align), "center"))
+                    out.append((_empty_cell(ink, align, gap if top else 0), v))
             rows.append((ys[ri + 1] - ys[ri], out))
         items.append((ys[0], xs[0], _table(xs[0], ys[0], [b - a for a, b in zip(xs, xs[1:])], rows)))
 
@@ -517,9 +563,31 @@ MOVED = 4.0  # points a word may sit away from where it was
 MAX_MOVED = 0.02  # share of words allowed to; more and the rebuild is not trusted
 
 
+def _holds(big: tuple, small: tuple) -> bool:
+    return small[4] in big[4] and big[0] - MOVED <= small[0] and small[2] <= big[2] + MOVED and abs(big[1] - small[1]) <= MOVED
+
+
+def _unmatched(want: list, got: list) -> int:
+    """Words of `want` with no word of `got` where they are: the same word within MOVED points, or a
+    word there that holds it or that it holds (text set in two fonts, "(₹)", is read as one word or several)."""
+    by_text: dict[str, list] = {}
+    for g in got:
+        by_text.setdefault(g[4], []).append(g)
+    off = 0
+    for w in want:
+        same = by_text.get(w[4], [])
+        hit = next((g for g in same if abs(g[0] - w[0]) <= MOVED and abs(g[1] - w[1]) <= MOVED), None)
+        if hit is not None:
+            same.remove(hit)
+        elif not any(_holds(g, w) or _holds(w, g) for g in got):
+            off += 1
+    return off
+
+
 def same_layout(original: bytes, rendered: bytes) -> bool:
     """True when the rebuilt .docx, rendered back to PDF, has the original's pages with every word where
-    it was. Fonts differ a little between machines, so a few words a few points off still pass."""
+    it was, and no word the original does not show. Fonts differ a little between machines, so a few
+    words a few points off still pass."""
     a = pymupdf.open(stream=original, filetype="pdf")
     b = pymupdf.open(stream=rendered, filetype="pdf")
     try:
@@ -527,17 +595,9 @@ def same_layout(original: bytes, rendered: bytes) -> bool:
             return False
         total = off = 0
         for pa, pb in zip(a, b):
-            got: dict[str, list[tuple[float, float]]] = {}
-            for w in pb.get_text("words"):
-                got.setdefault(w[4], []).append((w[0], w[1]))
-            want: dict[str, list[tuple[float, float]]] = {}
-            for w in pa.get_text("words"):
-                want.setdefault(w[4], []).append((w[0], w[1]))
-            for text, places in want.items():
-                there = sorted(got.get(text, []))
-                total += len(places)
-                off += max(0, len(places) - len(there))
-                off += sum(1 for (x, y), (gx, gy) in zip(sorted(places), there) if abs(x - gx) > MOVED or abs(y - gy) > MOVED)
+            want, got = pa.get_text("words"), pb.get_text("words")
+            total += max(len(want), len(got))
+            off += _unmatched(want, got) + _unmatched(got, want)
         return total > 0 and off <= MAX_MOVED * total
     finally:
         a.close()

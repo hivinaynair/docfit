@@ -124,4 +124,24 @@ passed &= check("answer lines wider than their labels are blanks; rules across t
 passed &= check("so a simple form is a form", pdf_form.is_form(doc))
 doc.close()
 
+# a table as LibreOffice and Word print it: one stroke per row line, the columns only in upright lines
+def stroked_table(page):
+    ys = [100 + 37 * i for i in range(5)]
+    for y in ys:
+        page.draw_line((56, y), (365, y), width=0.5)
+    for x in (56, 164, 365):
+        page.draw_line((x, ys[0]), (x, ys[-1]), width=0.5)
+    for i, lab in enumerate(["Student name", "Date of birth", "Father's name", "Address"]):
+        page.insert_text((61, ys[i] + 15), lab, fontsize=11)
+
+
+doc = pymupdf.open(stream=make(stroked_table), filetype="pdf")
+info = pdf_form._read(doc[0])
+shape = [[" ".join(s["text"] for s in c) for c in row] for row in info["grids"][0]["cells"]] if len(info["grids"]) == 1 else None
+passed &= check("a table drawn with upright column lines is a table, an empty cell beside each label", shape == [["Student name", ""], ["Date of birth", ""], ["Father's name", ""], ["Address", ""]])
+passed &= check("and its row lines are not lines to write over", info["blanks"] == [])
+doc.close()
+xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(make(stroked_table)))).read("word/document.xml").decode()
+passed &= check("text at the top of a tall row stays at the top", xml.count('<w:vAlign w:val="top"/>') == 8)
+
 sys.exit(0 if passed else 1)
