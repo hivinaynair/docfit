@@ -172,3 +172,123 @@ test("details above the table become fixed columns", async () => {
   s = await read(table);
   assert.deepEqual(fixedOf(s), []);
 });
+
+/* ---------------------------------------------------------------- found by breaking it (Dec 2026) */
+
+const enc = (s: string) => new TextEncoder().encode(s);
+async function readText(name: string, text: string | Uint8Array) {
+  const b = typeof text === "string" ? enc(text) : text;
+  const r = await engine.readSpreadsheet(b, meta(name, b));
+  assert.equal(r.kind, "ok", `${name} is read`);
+  if (r.kind !== "ok") throw new Error("not ok");
+  return r.spreadsheet;
+}
+const names = (s: Spreadsheet) => s.columns.map((c) => c.name);
+
+test("delimiter: tabs win over the commas inside addresses; .tsv is always tabs", async () => {
+  const text = "Name\tAddress\nRam\tFlat 2, MG Road, Shanti Nagar, Pune\nSita\tHouse 5, Camp, Near Depot, Pune\n";
+  for (const file of ["list.csv", "list.tsv"]) {
+    const s = await readText(file, text);
+    assert.deepEqual(names(s), ["Name", "Address"]);
+    assert.equal(s.rows.length, 2);
+    assert.equal(s.rows[0][col(s, "Address")], "Flat 2, MG Road, Shanti Nagar, Pune");
+  }
+  const semi = await readText("fees.csv", "Name;Fee;Fine\nRam;1,5;2,5\nSita;3,5;4,5\n");
+  assert.deepEqual(names(semi), ["Name", "Fee", "Fine"]);
+  assert.equal(semi.rows[0][col(semi, "Fee")], "1,5");
+});
+
+test("header row: column names that are years or day numbers; details above a narrow table", async () => {
+  const years = await readText("marks.csv", "Name,2024,2025,2026\nRam,A,B,C\nSita,B,C,A\n");
+  assert.equal(years.headerRow, 1);
+  assert.equal(years.rows.length, 2, "the first student is not taken for column names");
+  const register = await readText("att.csv", "Attendance Nov 2026\nName,1,2,3,4,5\nRam,P,P,A,P,P\nSita,P,A,P,P,P\n");
+  assert.equal(register.headerRow, 2);
+  assert.deepEqual(names(register), ["Name", "1", "2", "3", "4", "5"]);
+  // a list with no column names at all keeps every row (the title stays the "header")
+  const bare = await readText("bare.csv", "Class list\n1,Ram,10,A\n2,Sita,10,B\n3,Gita,10,A\n");
+  assert.equal(bare.rows.length, 3);
+  const pay = await readText("pay.csv", "Pay Month,Nov 2026,\nName,Basic,HRA\nRam,10000,2000\nSita,12000,2400\n");
+  assert.equal(pay.headerRow, 2);
+  assert.deepEqual(names(pay), ["Name", "Basic", "HRA", "Pay Month"]);
+  assert.equal(pay.rows[0][pay.columns[3].id], "Nov 2026");
+  const two = await readText("two.csv", "School,ABC High School\nClass,10 B\nName,Roll\nRam,1\nSita,2\n");
+  assert.equal(two.headerRow, 3);
+  assert.equal(two.rows.length, 2);
+  // column names over text-only records still read as the header
+  const text = await readText("text.csv", "Name,City\nRam,Pune\nSita,Delhi\nGita,Nashik\n");
+  assert.equal(text.headerRow, 1);
+  assert.equal(text.rows.length, 3);
+});
+
+test("bottom rows: records with details missing and a staff list are kept; totals are not", async () => {
+  const sparse = await readText("s.csv", "Roll,Name,Maths,English,Science\n1,Ram,50,60,70\n2,Sita,55,65,75\n\n3,Gita,,,\n4,Mohan,,,\n");
+  assert.equal(sparse.rows.length, 4);
+  assert.deepEqual(sparse.skippedRows, []);
+  const staff = await readText("staff.csv", "Designation,Name,Phone,Email\nTeacher,Ram,98,a@x\nTeacher,Sita,97,b@x\nClass Teacher,Gita,96,c@x\nPrincipal,Mohan,95,d@x\n");
+  assert.equal(staff.rows.length, 4);
+  const note = await readText("n.csv", "Name,Roll,Class,Section\nRam,1,10,A\nNote Ram,2,10,B\n");
+  assert.equal(note.rows.length, 2);
+  const totals = await readText("t.csv", "Roll,Name,Maths,English\n1,Ram,50,60\n2,Sita,55,65\nTotal,,105,125\n\nClass Teacher,,,Principal\n");
+  assert.equal(totals.rows.length, 2);
+  assert.deepEqual(totals.skippedRows.map((r) => r.reason), ["total", "total"]);
+});
+
+test("two columns of long text are a list, not a document", async () => {
+  const s = await readText("a.csv", "Name,Address\nRam Kumar,Flat 2 Shanti Nagar near bus stand Pune 411001\nSita Devi,House 5 Camp area behind the depot Pune 411002\nGita Rao,Plot 9 Sector 4 opposite the school Nashik 422001\n");
+  assert.equal(s.rows.length, 3);
+});
+
+test("column names made up for repeats never clash with a written one", async () => {
+  const s = await readText("d.csv", "Name,Name,Name (2),name\nA,B,C,D\nE,F,G,H\n");
+  assert.equal(new Set(names(s).map((n) => n.toLowerCase())).size, 4);
+  assert.equal(names(s)[0], "Name");
+  assert.equal(names(s)[2], "Name (2)");
+});
+
+test("text: UTF-16 without a BOM, zero-width spaces, a very long file", async () => {
+  const u16 = new Uint8Array(Buffer.from("Name,City\nRam,Pune\nSita,Delhi\n", "utf16le"));
+  const s = await readText("u.csv", u16);
+  assert.deepEqual(names(s), ["Name", "City"]);
+  assert.equal(s.rows[0][col(s, "City")], "Pune");
+  const z = await readText("z.csv", "Na​me,Roll\nRam​,01\nSita,02\n");
+  assert.deepEqual(names(z), ["Name", "Roll"]);
+  assert.equal(z.rows[0][col(z, "Name")], "Ram");
+  const big = enc("Name,Roll\n" + Array.from({ length: 200_000 }, (_, i) => `S${i},${i}`).join("\n"));
+  const r = await engine.readSpreadsheet(big, meta("big.csv", big));
+  assert.deepEqual(r, { kind: "problem", problem: "tooLarge" });
+});
+
+test(".xls that is really a web page table or tab-separated text", async () => {
+  const html = await readText("export.xls", "<html><body><table><tr><th>Name</th><th>Roll</th><th>City</th></tr><tr><td>Ram</td><td>01</td><td>Pune</td></tr><tr><td>Sita</td><td>02</td><td>Delhi</td></tr></table></body></html>");
+  assert.deepEqual(names(html), ["Name", "Roll", "City"]);
+  assert.equal(html.rows[0][col(html, "Roll")], "01", "leading zero kept");
+  const tsv = await readText("export.xls", "Name\tRoll\tCity\nRam\t01\tPune\nSita\t02\tDelhi\n");
+  assert.equal(tsv.rows[1][col(tsv, "Roll")], "02");
+});
+
+test("xlsx: a formula filled far down is not rows; Indian and rupee number formats are printed", async () => {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["Roll", "Name", "Pay", "Net", "Fee"],
+    [1, "Ram", 1234567.5, 1234567.5, 1234567.5],
+    [2, "Sita", 50000, -2500, 99],
+  ]);
+  ws["C2"].z = ws["C3"].z = "#,##,##0.00";
+  ws["D2"].z = ws["D3"].z = "[$₹-4009] #,##,##0.00";
+  ws["E2"].z = ws["E3"].z = "₹ #,##0.00";
+  for (let r = 3; r < 10_100; r++) ws[XLSX.utils.encode_cell({ r, c: 4 })] = { t: "s", v: "", f: `IF(B${r + 1}="","",C${r + 1})` };
+  ws["!ref"] = "A1:E10100";
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Pay");
+  const b = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+  const r = await engine.readSpreadsheet(b, meta("pay.xlsx", b));
+  assert.equal(r.kind, "ok");
+  if (r.kind !== "ok") return;
+  const s = r.spreadsheet;
+  assert.equal(s.rows.length, 2);
+  assert.equal(s.rows[0][col(s, "Pay")], "12,34,567.50");
+  assert.equal(s.rows[0][col(s, "Net")], "₹ 12,34,567.50");
+  assert.equal(s.rows[1][col(s, "Net")], "₹ -2,500.00");
+  assert.equal(s.rows[0][col(s, "Fee")], "₹ 1,234,567.50");
+  assert.equal(s.rows[1][col(s, "Fee")], "₹ 99.00");
+});
