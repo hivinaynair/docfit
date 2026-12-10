@@ -38,13 +38,14 @@ export type SpreadsheetSlot =
   | { status: "reading"; file: FileMeta; stage: number; fraction: number }
   | { status: "pickSheet"; file: FileMeta; sheets: SheetInfo[]; selectedId: string }
   | { status: "ready"; data: Spreadsheet }
-  | { status: "problem"; problem: SpreadsheetProblem; file: FileMeta };
+  /** `kept`: name of the file the step had before, which "Keep …" goes back to. */
+  | { status: "problem"; problem: SpreadsheetProblem; file: FileMeta; kept?: string };
 
 export type TemplateSlot =
   | { status: "empty" }
   | { status: "reading"; file: FileMeta; stage: number; fraction: number }
   | { status: "ready"; data: Template }
-  | { status: "problem"; problem: TemplateProblem; file: FileMeta };
+  | { status: "problem"; problem: TemplateProblem; file: FileMeta; kept?: string };
 
 export type MatchSlot =
   | { status: "idle" }
@@ -542,6 +543,20 @@ export function createProjectStore(
      * a file we can't read goes back to it.
      */
     const kept: { sheet: SpreadsheetSlot | null; template: TemplateSlot | null } = { sheet: null, template: null };
+    /** Remember what a step shows before a new file takes its place (a file already kept stays kept). */
+    const keepSheet = () => {
+      const before = get().spreadsheet;
+      if (before.status === "ready") kept.sheet = before;
+      else if (before.status === "empty") kept.sheet = null;
+    };
+    const keepTemplate = () => {
+      const before = get().template;
+      if (before.status === "ready") kept.template = before;
+      else if (before.status === "empty") kept.template = null;
+    };
+    const keptSheetName = () =>
+      kept.sheet?.status === "ready" ? kept.sheet.data.file.name : kept.sheet?.status === "pickSheet" ? kept.sheet.file.name : undefined;
+    const keptTemplateName = () => (kept.template?.status === "ready" ? kept.template.data.file.name : undefined);
     const backToSheet = (): SpreadsheetSlot => {
       const slot = kept.sheet ?? { status: "empty" };
       kept.sheet = null;
@@ -579,9 +594,7 @@ export function createProjectStore(
 
     const readSpreadsheetFile = async (input: File | FileMeta) => {
       const file = toFileMeta(input);
-      const before = get().spreadsheet;
-      if (before.status === "ready") kept.sheet = before;
-      else if (before.status === "empty") kept.sheet = null;
+      keepSheet();
       const hadFile = !!kept.sheet;
       const c = controller("sheet");
       set({ spreadsheet: { status: "reading", file, stage: 0, fraction: 0 } });
@@ -597,7 +610,7 @@ export function createProjectStore(
           return;
         }
         if (res.kind === "problem") {
-          set({ spreadsheet: { status: "problem", problem: serverSide(res.problem), file } });
+          set({ spreadsheet: { status: "problem", problem: serverSide(res.problem), file, kept: keptSheetName() } });
           return;
         }
         // Accepted: the new file replaces the old one and everything built on it.
@@ -612,7 +625,7 @@ export function createProjectStore(
           set({ spreadsheet: { status: "pickSheet", file, sheets: res.sheets, selectedId: res.suggestedSheetId } });
         }
       } catch (e) {
-        if (!isAbort(e) && !c.signal.aborted) set({ spreadsheet: { status: "problem", problem: readFailure(e), file } });
+        if (!isAbort(e) && !c.signal.aborted) set({ spreadsheet: { status: "problem", problem: readFailure(e), file, kept: keptSheetName() } });
       } finally {
         void catchUp();
       }
@@ -620,9 +633,7 @@ export function createProjectStore(
 
     const readTemplateFile = async (input: File | FileMeta) => {
       const file = toFileMeta(input);
-      const before = get().template;
-      if (before.status === "ready") kept.template = before;
-      else if (before.status === "empty") kept.template = null;
+      keepTemplate();
       const hadFile = !!kept.template;
       const c = controller("template");
       set({ template: { status: "reading", file, stage: 0, fraction: 0 } });
@@ -638,7 +649,7 @@ export function createProjectStore(
           return;
         }
         if (res.kind !== "ok") {
-          set({ template: { status: "problem", problem: serverSide(res.problem), file } });
+          set({ template: { status: "problem", problem: serverSide(res.problem), file, kept: keptTemplateName() } });
           return;
         }
         // Accepted: the new file replaces the old one and everything built on it.
@@ -646,7 +657,7 @@ export function createProjectStore(
         resetDownstream();
         set({ template: { status: "ready", data: res.template } });
       } catch (e) {
-        if (!isAbort(e) && !c.signal.aborted) set({ template: { status: "problem", problem: readFailure(e), file } });
+        if (!isAbort(e) && !c.signal.aborted) set({ template: { status: "problem", problem: readFailure(e), file, kept: keptTemplateName() } });
       } finally {
         void catchUp();
       }
@@ -756,7 +767,9 @@ export function createProjectStore(
         set({ dialog: null });
         const problem = checkSpreadsheetFile(file);
         if (problem) {
-          set({ spreadsheet: { status: "problem", problem, file } });
+          // The file in use stays until a new one is accepted: "Keep …" and cancelling go back to it.
+          keepSheet();
+          set({ spreadsheet: { status: "problem", problem, file, kept: keptSheetName() } });
           return;
         }
         void readSpreadsheetFile(input);
@@ -850,7 +863,8 @@ export function createProjectStore(
         set({ dialog: null });
         const problem = checkTemplateFile(file);
         if (problem) {
-          set({ template: { status: "problem", problem, file } });
+          keepTemplate();
+          set({ template: { status: "problem", problem, file, kept: keptTemplateName() } });
           return;
         }
         void readTemplateFile(input);
