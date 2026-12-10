@@ -260,8 +260,11 @@ export function detectHeaderRow(cells: string[][]): number {
     if (next && nonEmpty(next) < Math.max(1, Math.floor(n * 0.4))) continue;
     // details written above the table ("Pay Month | Nov 2026") have this shape too: when a row after
     // them is the one that stands over records as column names do, this row is not the header
-    if (readsAsPairs(row) && contrast(cells, i) === 0) {
-      const names = (r: string[], at: number) => shaped(r) && contrast(cells, at) > 0;
+    if (readsAsPairs(row)) {
+      // (a details row counts the real names among its records, so it can score too: the later row
+      // wins when it scores as well)
+      const own = contrast(cells, i);
+      const names = (r: string[], at: number) => shaped(r) && contrast(cells, at) >= Math.max(1, own);
       let j = i + 1;
       while (j < scan.length && (nonEmpty(scan[j]) === 0 || (readsAsPairs(scan[j]) && !names(scan[j], j)))) j++;
       if (j < scan.length && names(scan[j], j)) continue;

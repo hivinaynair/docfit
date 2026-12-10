@@ -1,0 +1,1992 @@
+{
+  "acroform.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Class:",
+          "Name:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "acroform_filled.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "12",
+          "7",
+          "Asha"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "acroform_only.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "badxref.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "certificate.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          842,
+          595
+        ],
+        "lines": [
+          "This is to certify that",
+          "has secured first position in"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "checkboxes.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Age:",
+          "Name:",
+          "Town:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "clipped.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "comb_boxes.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "City:",
+          "Name:"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "covered.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "cropbox.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          495,
+          742
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "currency_alone.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "currency_dollar.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "dark_bg.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Class:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "dark_header.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "date_slashes.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "/",
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "enc_owner.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "enc_user.pdf": "locked",
+  "fee_rs.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Lab fee",
+          "Library fee",
+          "Total",
+          "Tuition fee"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "fee_rupee2.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "fee_rupee_lines.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Lab fee",
+          "Library fee",
+          "Total",
+          "Tuition fee"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "grid_currency.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": [
+          4
+        ]
+      }
+    ],
+    "sections": 1
+  },
+  "grid_marks.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": [
+          4
+        ]
+      }
+    ],
+    "sections": 1
+  },
+  "grid_noouter.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": [
+          5
+        ]
+      }
+    ],
+    "sections": 1
+  },
+  "grid_outer.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": [
+          5
+        ]
+      }
+    ],
+    "sections": 1
+  },
+  "hidden_text.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "html.pdf": "not a PDF",
+  "inline_sentence.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "I am",
+          "I am",
+          "I am",
+          "I am",
+          "Paid",
+          "Paid",
+          "Paid",
+          "Paid"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "label_above.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address",
+          "Full name",
+          "Nationality",
+          "Occupation"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "letter.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "lines_nolabel.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "lo_admit.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": [
+          6,
+          3
+        ]
+      }
+    ],
+    "sections": 1
+  },
+  "lo_letter.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "lo_word_tables.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          612,
+          792
+        ],
+        "lines": [],
+        "boxes": [
+          5,
+          3
+        ]
+      }
+    ],
+    "sections": 1
+  },
+  "mediabox_offset.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          ":",
+          "Birth:",
+          "Name:"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "mix_a4_a5.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          420,
+          595
+        ],
+        "lines": [
+          "Blood:",
+          "Father:",
+          "Mother:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 2
+  },
+  "mix_a4_land.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          842,
+          595
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 2
+  },
+  "mix_a5_a4.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          420,
+          595
+        ],
+        "lines": [
+          "Blood:",
+          "Father:",
+          "Mother:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 2
+  },
+  "mix_land_a4.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          842,
+          595
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 2
+  },
+  "mixed_a4_a5.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          420,
+          595
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 2
+  },
+  "mixed_a4_land.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          842,
+          595
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 2
+  },
+  "mixed_a5_a4.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          420,
+          595
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 2
+  },
+  "multi_2.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 2
+  },
+  "multi_5.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 5
+  },
+  "multiline_addr.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "not_pdf.pdf": "cannot open",
+  "ocg_hidden.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "placeholders_form.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "placeholders_only.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "prefilled_one.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "rot_180.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "rot_270.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "rot_90.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "rotated_text.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "signature_office.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Class:",
+          "Date:",
+          "Name:",
+          "Receipt No:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "size_a3.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          842,
+          1191
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "size_land.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          842,
+          595
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "size_letter.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          612,
+          792
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "size_tiny.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          200,
+          300
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "style_dashes.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "style_dashpattern.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "style_dots.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "style_rectline.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "style_solid.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Address:",
+          "Date of Birth:",
+          "Email:",
+          "Father's Name:",
+          "Name:",
+          "Phone:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "style_underscores.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [],
+        "boxes": []
+      }
+    ]
+  },
+  "tc_20.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      },
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 20
+  },
+  "tc_cropbox.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          520,
+          740
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "tc_hidden.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "tc_mediabox_neg.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "House:"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "tc_repeat.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:",
+          "Name:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "tc_tiny.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          150,
+          200
+        ],
+        "lines": [
+          "",
+          "",
+          "",
+          "",
+          "Father:",
+          "Mother:",
+          "Phone:",
+          "d"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "tc_xmlchars.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "A & B <x>2:",
+          "A & B <x>:",
+          "Ctl char2:",
+          "Ctl char:",
+          "Q\"uote's2:",
+          "Q\"uote's:",
+          "Tab here2:",
+          "Tab here:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "text_sizes.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Big:",
+          "Huge:"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "truncated.pdf": {
+    "form": false,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Date of Birth:",
+          "Father's Name:",
+          "Name:"
+        ],
+        "boxes": []
+      }
+    ]
+  },
+  "two_col.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "two_col_rot90.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "two_up.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          842,
+          595
+        ],
+        "lines": [
+          "Blood:",
+          "Blood:",
+          "Class:",
+          "Class:",
+          "Father:",
+          "Father:",
+          "House:",
+          "House:",
+          "Mother:",
+          "Mother:",
+          "Name:",
+          "Name:",
+          "Phone:",
+          "Phone:",
+          "Roll:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "underlined_heading.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "watermark.pdf": {
+    "form": true,
+    "pages": [
+      {
+        "size": [
+          595,
+          842
+        ],
+        "lines": [
+          "Blood:",
+          "Class:",
+          "Father:",
+          "House:",
+          "Mother:",
+          "Name:",
+          "Phone:",
+          "Roll:"
+        ],
+        "boxes": []
+      }
+    ],
+    "sections": 1
+  },
+  "zero_pages.pdf": {
+    "form": false,
+    "pages": []
+  }
+}
