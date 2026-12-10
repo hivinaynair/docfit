@@ -37,7 +37,11 @@ export function fillRatio(a: EngineAnalysis, p: AnalysisPlace, value: string, st
   const font = placeFont(a, p);
   const base = p.sz ?? 22;
   const sz = valueSize(base, p.capacity, value, style, font);
-  return valueLength(value, style?.font ?? font, font) / ((p.capacity * base) / sz);
+  const ratio = (v: string) => valueLength(v, style?.font ?? font, font) / ((p.capacity! * base) / sz);
+  // a value with line breaks (Alt+Enter in the sheet: addresses) takes a line for each of its lines,
+  // however short they are
+  const lines = value.trim().split(/\n+/);
+  return lines.length > 1 ? Math.max(lines.length, ...lines.map(ratio)) : ratio(value);
 }
 
 /**
@@ -69,7 +73,7 @@ export function findIssues(input: {
   const places = new Map(a.places.map((p) => [p.id, p]));
   // not the places with nothing chosen, nor the ones left blank on purpose
   const matched = input.matches.filter(
-    (m) => m.source.kind !== "none" && m.source.kind !== "blank" && !(m.source.kind === "text" && !m.source.text) && places.has(m.placeId),
+    (m) => m.source.kind !== "none" && m.source.kind !== "blank" && !(m.source.kind === "text" && !m.source.text.trim()) && places.has(m.placeId),
   );
 
   documents.forEach((d, i) => {

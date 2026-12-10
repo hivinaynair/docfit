@@ -47,6 +47,8 @@ export interface SheetInfo {
 export interface Spreadsheet {
   file: FileMeta;
   sheetName: string;
+  /** Which sheet of the file this is (the reader's id for it). */
+  sheetId?: string;
   sheetCount: number;
   /** 1-based sheet row that holds the column names. */
   headerRow: number;

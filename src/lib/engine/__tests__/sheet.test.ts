@@ -224,14 +224,14 @@ test("header row: column names that are years or day numbers; details above a na
 test("bottom rows: records with details missing and a staff list are kept; totals are not", async () => {
   const sparse = await readText("s.csv", "Roll,Name,Maths,English,Science\n1,Ram,50,60,70\n2,Sita,55,65,75\n\n3,Gita,,,\n4,Mohan,,,\n");
   assert.equal(sparse.rows.length, 4);
-  assert.deepEqual(sparse.skippedRows, []);
+  assert.deepEqual(sparse.skippedRows ?? [], []);
   const staff = await readText("staff.csv", "Designation,Name,Phone,Email\nTeacher,Ram,98,a@x\nTeacher,Sita,97,b@x\nClass Teacher,Gita,96,c@x\nPrincipal,Mohan,95,d@x\n");
   assert.equal(staff.rows.length, 4);
   const note = await readText("n.csv", "Name,Roll,Class,Section\nRam,1,10,A\nNote Ram,2,10,B\n");
   assert.equal(note.rows.length, 2);
   const totals = await readText("t.csv", "Roll,Name,Maths,English\n1,Ram,50,60\n2,Sita,55,65\nTotal,,105,125\n\nClass Teacher,,,Principal\n");
   assert.equal(totals.rows.length, 2);
-  assert.deepEqual(totals.skippedRows.map((r) => r.reason), ["total", "total"]);
+  assert.deepEqual((totals.skippedRows ?? []).map((r) => r.reason), ["total", "total"]);
 });
 
 test("two columns of long text are a list, not a document", async () => {

@@ -3,7 +3,7 @@ import { start } from "workflow/api";
 import type { ExportRequestBody, JobInfo } from "@/lib/project/api-types";
 import { exportDocumentsWorkflow, prepareDocumentsWorkflow, refillDocumentsWorkflow } from "@/workflows/documents";
 import { getDb } from "../db";
-import { documents, jobs, reviewStates, type JobType } from "../db/schema";
+import { documents, jobs, reviewStates, spreadsheets, type JobType } from "../db/schema";
 import { safeFileName } from "../export-files";
 import { HttpError, type Project } from "../http";
 import type { SessionUser } from "../session";
@@ -64,9 +64,12 @@ export async function startPrepare(project: Project, user: SessionUser): Promise
   return launch(project, user, { type: "prepare" }, async (tx) => {
     // A new prepare replaces every document, so nothing else may keep running on them.
     const stoppedRuns = await stopJobs(tx, { projectId: project.id });
-    // From now on edits and exports wait for this prepare.
+    // From now on edits and exports wait for this prepare. (Cancelled before it starts, the
+    // documents there now are ready again: stopJobs puts this time back.)
+    const [state] = await tx.select({ preparedAt: reviewStates.preparedAt }).from(reviewStates).where(eq(reviewStates.projectId, project.id));
     await tx.update(reviewStates).set({ preparedAt: null }).where(eq(reviewStates.projectId, project.id));
-    return { job: { type: "prepare", input: {}, total: spreadsheet.rows.length }, stoppedRuns };
+    const preparedBefore = state?.preparedAt?.toISOString() ?? null;
+    return { job: { type: "prepare", input: { preparedBefore }, total: spreadsheet.rows.length }, stoppedRuns };
   });
 }
 
@@ -80,7 +83,10 @@ export async function startRefill(project: Project, user: SessionUser): Promise<
 export async function startExport(project: Project, user: SessionUser, body: Partial<ExportRequestBody>): Promise<JobInfo> {
   const format = body.format;
   if (!format || !["pdf", "word", "zip", "print"].includes(format)) throw new HttpError(400, "bad_format");
-  const nameBy = Array.isArray(body.nameBy) ? body.nameBy.filter((x) => typeof x === "string").slice(0, 5) : [];
+  // Files can only be named by columns the spreadsheet has.
+  const [sheet] = await getDb().select({ data: spreadsheets.data }).from(spreadsheets).where(eq(spreadsheets.projectId, project.id));
+  const columns = new Set((sheet?.data?.columns ?? []).map((c) => c.id));
+  const nameBy = Array.isArray(body.nameBy) ? body.nameBy.filter((x) => typeof x === "string" && columns.has(x)).slice(0, 5) : [];
   const fileName = safeFileName(String(body.fileName ?? project.name), project.name);
   return launch(project, user, { type: "export" }, async (tx) => {
     await requirePrepared(tx, project.id);

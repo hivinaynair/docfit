@@ -368,6 +368,7 @@ function buildSpreadsheet(raw: RawSheet, file: FileMeta, sheetCount: number, hea
   const sheet: Spreadsheet = {
     file,
     sheetName: raw.name,
+    sheetId: raw.id,
     sheetCount,
     headerRow,
     suggestedHeaderRow: suggested,
