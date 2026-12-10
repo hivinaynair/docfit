@@ -1,0 +1,2126 @@
+{
+  "spreadsheets": {
+    "awkward300.csv": {
+      "sheet": "awkward300",
+      "headerRow": 1,
+      "columns": [
+        "Sr No",
+        "Roll No",
+        "Student Name",
+        "Father/Guardian Name",
+        "Std",
+        "Div",
+        "DOB",
+        "Seat No",
+        "Exam Centre",
+        "Hall Ticket No",
+        "Mobile"
+      ],
+      "rows": 300,
+      "first": [
+        "1",
+        "1001",
+        "साक्षी कुलकर्णी",
+        "Father 1",
+        "10",
+        "A",
+        "14/03/2011",
+        "B261",
+        "Sunrise Public School, Kothrud, Pune",
+        "SPS/1",
+        "9822000001"
+      ],
+      "last": [
+        "300",
+        "1001",
+        "आरव देशमुख",
+        "Father 300",
+        "10",
+        "",
+        "14/03/2011",
+        "B26300",
+        "Sunrise Public School, Kothrud, Pune",
+        "SPS/300",
+        "9822000300"
+      ],
+      "skipped": []
+    },
+    "blanklines.csv": {
+      "sheet": "blanklines",
+      "headerRow": 3,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "bom.csv": {
+      "sheet": "bom",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "cols500.csv": {
+      "sheet": "cols500",
+      "headerRow": 1,
+      "columns": [
+        "H0",
+        "H1",
+        "H2",
+        "H3",
+        "H4",
+        "H5",
+        "H6",
+        "H7",
+        "H8",
+        "H9",
+        "H10",
+        "H11",
+        "… (500)"
+      ],
+      "rows": 1,
+      "first": [
+        "v0",
+        "v1",
+        "v2",
+        "v3",
+        "v4",
+        "v5",
+        "v6",
+        "v7",
+        "v8",
+        "v9",
+        "v10",
+        "v11",
+        "… (500)"
+      ],
+      "last": [
+        "v0",
+        "v1",
+        "v2",
+        "v3",
+        "v4",
+        "v5",
+        "v6",
+        "v7",
+        "v8",
+        "v9",
+        "v10",
+        "v11",
+        "… (500)"
+      ],
+      "skipped": []
+    },
+    "corrupt.xlsx": "problem: readFailed",
+    "cr_only.csv": {
+      "sheet": "cr_only",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "crlf_quoted_nl.csv": {
+      "sheet": "crlf_quoted_nl",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Address",
+        "Note"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "12 MG\r\nPune",
+        "a"
+      ],
+      "last": [
+        "Sita",
+        "Delhi",
+        "b"
+      ],
+      "skipped": []
+    },
+    "csv_as.xlsx": "problem: wrongType",
+    "dates14.xls": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "DOB",
+        "Joined"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01/02/2010",
+        "15/03/2023 0:00"
+      ],
+      "last": [
+        "Sita",
+        "02/02/2010",
+        "Mar 16, 2023"
+      ],
+      "skipped": []
+    },
+    "dates14.xlsx": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "DOB",
+        "Joined"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01/02/2010",
+        "15/03/2023 0:00"
+      ],
+      "last": [
+        "Sita",
+        "02/02/2010",
+        "Mar 16, 2023"
+      ],
+      "skipped": []
+    },
+    "dates_csv.csv": {
+      "sheet": "dates_csv",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "DOB"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01/02/2026"
+      ],
+      "last": [
+        "Sita",
+        "2026-02-01"
+      ],
+      "skipped": []
+    },
+    "details_small.csv": {
+      "sheet": "details_small",
+      "headerRow": 2,
+      "columns": [
+        "Name",
+        "Basic",
+        "HRA",
+        "Pay Month"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "10000",
+        "2000",
+        "Nov 2026"
+      ],
+      "last": [
+        "Sita",
+        "12000",
+        "2400",
+        "Nov 2026"
+      ],
+      "skipped": []
+    },
+    "details_small2.csv": {
+      "sheet": "details_small2",
+      "headerRow": 3,
+      "columns": [
+        "Name",
+        "Roll",
+        "School",
+        "Class"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "1",
+        "ABC High School",
+        "10 B"
+      ],
+      "last": [
+        "Sita",
+        "2",
+        "ABC High School",
+        "10 B"
+      ],
+      "skipped": []
+    },
+    "details_wide.xlsx": {
+      "sheet": "S",
+      "headerRow": 4,
+      "columns": [
+        "Emp ID",
+        "Name",
+        "Basic",
+        "HRA",
+        "DA",
+        "Pay Month",
+        "Department"
+      ],
+      "rows": 2,
+      "first": [
+        "E1",
+        "Ram",
+        "10000",
+        "2000",
+        "500",
+        "Nov 2026",
+        "Accounts"
+      ],
+      "last": [
+        "E2",
+        "Sita",
+        "12000",
+        "2400",
+        "600",
+        "Nov 2026",
+        "Accounts"
+      ],
+      "skipped": []
+    },
+    "dev.csv": {
+      "sheet": "dev",
+      "headerRow": 1,
+      "columns": [
+        "नाव",
+        "गाव"
+      ],
+      "rows": 2,
+      "first": [
+        "राम",
+        "पुणे"
+      ],
+      "last": [
+        "सीता",
+        "दिल्ली"
+      ],
+      "skipped": []
+    },
+    "dup_headers.csv": {
+      "sheet": "dup_headers",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Name (3)",
+        "Name (2)",
+        "name (4)"
+      ],
+      "rows": 2,
+      "first": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "last": [
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "skipped": []
+    },
+    "empty.csv": "problem: empty",
+    "emptyfirst.xlsx": {
+      "sheet": "Data",
+      "headerRow": 2,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "1",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "2",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "emptystr_far.xlsx": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "fees_title.csv": {
+      "sheet": "fees_title",
+      "headerRow": 2,
+      "columns": [
+        "Roll",
+        "Name",
+        "Fee"
+      ],
+      "rows": 2,
+      "first": [
+        "1",
+        "Ram",
+        "1000"
+      ],
+      "last": [
+        "2",
+        "Sita",
+        "2000"
+      ],
+      "skipped": []
+    },
+    "fill_big.csv": {
+      "sheet": "fill_big",
+      "headerRow": 1,
+      "columns": [
+        "Student Name",
+        "Roll No",
+        "Seat No"
+      ],
+      "rows": 520,
+      "first": [
+        "Student 0000",
+        "0",
+        "S0"
+      ],
+      "last": [
+        "Student 0519",
+        "519",
+        "S519"
+      ],
+      "skipped": []
+    },
+    "fill_emptyrows.csv": "problem: empty",
+    "fill_hdr.csv": {
+      "sheet": "fill_hdr",
+      "headerRow": 1,
+      "columns": [
+        "Student Name",
+        "Roll No",
+        "Seat No"
+      ],
+      "rows": 3,
+      "first": [
+        "Asha Rao",
+        "101",
+        "S-1"
+      ],
+      "last": [
+        "Chetan Das",
+        "103",
+        "S-3"
+      ],
+      "skipped": []
+    },
+    "fill_hdronly.csv": "problem: empty",
+    "fill_long.csv": {
+      "sheet": "fill_long",
+      "headerRow": 1,
+      "columns": [
+        "Sr No",
+        "Roll No",
+        "Student Name",
+        "Father/Guardian Name",
+        "Std",
+        "Div",
+        "DOB",
+        "Seat No",
+        "Exam Centre",
+        "Hall Ticket No",
+        "Mobile"
+      ],
+      "rows": 30,
+      "first": [
+        "1",
+        "1000",
+        "Venkata Subrahmanya Lakshminarayana Bhat… (74)",
+        "Dad 0",
+        "10",
+        "A",
+        "01/01/2011",
+        "S0",
+        "Centre",
+        "H0",
+        "98"
+      ],
+      "last": [
+        "30",
+        "1029",
+        "Kid 29",
+        "Dad 29",
+        "10",
+        "B",
+        "01/01/2011",
+        "S29",
+        "Centre",
+        "H29",
+        "98"
+      ],
+      "skipped": []
+    },
+    "fill_names.csv": {
+      "sheet": "fill_names",
+      "headerRow": 1,
+      "columns": [
+        "Roll No",
+        "Student Name",
+        "Father/Guardian Name",
+        "Std",
+        "Div",
+        "DOB",
+        "Seat No",
+        "Exam Centre",
+        "Hall Ticket No"
+      ],
+      "rows": 9,
+      "first": [
+        "1",
+        "A",
+        "F1",
+        "10",
+        "A",
+        "14/03/2011",
+        "S1",
+        "Centre",
+        "H1"
+      ],
+      "last": [
+        "9",
+        "a",
+        "F9",
+        "10",
+        "A",
+        "14/03/2011",
+        "S9",
+        "Centre",
+        "H9"
+      ],
+      "skipped": []
+    },
+    "fill_uni.csv": {
+      "sheet": "fill_uni",
+      "headerRow": 1,
+      "columns": [
+        "Student Name",
+        "Roll No",
+        "Seat No"
+      ],
+      "rows": 5,
+      "first": [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (125)",
+        "1",
+        "S1"
+      ],
+      "last": [
+        "spaced",
+        "5",
+        "S5"
+      ],
+      "skipped": []
+    },
+    "fmt.xlsx": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "F0",
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "12,34,567.50",
+        "₹ 12,34,567.50",
+        "₹ 1,234,567.50",
+        "₹ 1,234,567.50",
+        "12,34,568",
+        "1,234,567.50"
+      ],
+      "last": [
+        "Sita",
+        "12,34,567.50",
+        "₹ 12,34,567.50",
+        "₹ 1,234,567.50",
+        "₹ 1,234,567.50",
+        "12,34,568",
+        "1,234,567.50"
+      ],
+      "skipped": []
+    },
+    "formula.csv": {
+      "sheet": "formula",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Note"
+      ],
+      "rows": 3,
+      "first": [
+        "Ram",
+        "=1+2"
+      ],
+      "last": [
+        "Gita",
+        "+91 98"
+      ],
+      "skipped": []
+    },
+    "formula_filldown.xlsx": {
+      "sheet": "Marks",
+      "headerRow": 1,
+      "columns": [
+        "Roll",
+        "Name",
+        "Maths",
+        "English",
+        "Total"
+      ],
+      "rows": 2,
+      "first": [
+        "1",
+        "Ram",
+        "50",
+        "60",
+        "110"
+      ],
+      "last": [
+        "2",
+        "Sita",
+        "55",
+        "65",
+        "120"
+      ],
+      "skipped": []
+    },
+    "header_codes.csv": {
+      "sheet": "header_codes",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "2024",
+        "2025",
+        "2026"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "A",
+        "B",
+        "C"
+      ],
+      "last": [
+        "Sita",
+        "B",
+        "C",
+        "A"
+      ],
+      "skipped": []
+    },
+    "hidden_dup.xlsx": {
+      "sheet": "S2",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "hiddenfirst.xlsx": {
+      "sheet": "Students",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "1",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "2",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "html.csv": "problem: empty",
+    "html_as.xls": {
+      "sheet": "Sheet1",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "inch.csv": {
+      "sheet": "inch",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Height",
+        "Roll",
+        "City"
+      ],
+      "rows": 3,
+      "first": [
+        "Ram",
+        "5'10\"",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Gita",
+        "5'4\"",
+        "03",
+        "Agra"
+      ],
+      "skipped": []
+    },
+    "inch_semi.csv": {
+      "sheet": "inch_semi",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Height",
+        "Roll",
+        "City"
+      ],
+      "rows": 3,
+      "first": [
+        "Ram",
+        "5'10\"",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Gita",
+        "5'4\"",
+        "03",
+        "Agra, UP"
+      ],
+      "skipped": []
+    },
+    "json.csv": "problem: empty",
+    "kv_inline_header.csv": {
+      "sheet": "kv_inline_header",
+      "headerRow": 2,
+      "columns": [
+        "Name",
+        "Roll",
+        "Name (2)",
+        "Roll (2)"
+      ],
+      "rows": 2,
+      "first": [
+        "Sita",
+        "2",
+        "Ram",
+        "1"
+      ],
+      "last": [
+        "Gita",
+        "3",
+        "Ram",
+        "1"
+      ],
+      "skipped": []
+    },
+    "latin1.csv": {
+      "sheet": "latin1",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "José",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "leading_space_hdr.csv": {
+      "sheet": "leading_space_hdr",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll"
+      ],
+      "rows": 1,
+      "first": [
+        "Ram",
+        "01"
+      ],
+      "last": [
+        "Ram",
+        "01"
+      ],
+      "skipped": []
+    },
+    "longcell.csv": {
+      "sheet": "longcell",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Note"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (100000)"
+      ],
+      "last": [
+        "Sita",
+        "y"
+      ],
+      "skipped": []
+    },
+    "merged.xlsx": {
+      "sheet": "S",
+      "headerRow": 3,
+      "columns": [
+        "Roll",
+        "Name",
+        "Marks",
+        "Grade",
+        "Class",
+        "Teacher"
+      ],
+      "rows": 3,
+      "first": [
+        "1",
+        "Ram",
+        "50",
+        "B",
+        "10 B",
+        "Mrs X"
+      ],
+      "last": [
+        "4",
+        "Mohan\nKumar",
+        "80",
+        "A",
+        "10 B",
+        "Mrs X"
+      ],
+      "skipped": [
+        "5 hidden"
+      ]
+    },
+    "multi.xlsx": {
+      "pick": [
+        "Notes",
+        "Class 10",
+        "Class 9"
+      ],
+      "suggested": "Class 10"
+    },
+    "nbsp.csv": {
+      "sheet": "nbsp",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01"
+      ],
+      "last": [
+        "Sita",
+        "02"
+      ],
+      "skipped": []
+    },
+    "note_first.csv": {
+      "sheet": "note_first",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "Class",
+        "Section"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "1",
+        "10",
+        "A"
+      ],
+      "last": [
+        "Note Ram",
+        "2",
+        "10",
+        "A"
+      ],
+      "skipped": []
+    },
+    "note_student.csv": {
+      "sheet": "note_student",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "Class",
+        "Section"
+      ],
+      "rows": 4,
+      "first": [
+        "Ram",
+        "1",
+        "10",
+        "A"
+      ],
+      "last": [
+        "Total Kumar",
+        "4",
+        "10",
+        "A"
+      ],
+      "skipped": []
+    },
+    "nul.csv": {
+      "sheet": "nul",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll"
+      ],
+      "rows": 2,
+      "first": [
+        "R\u0000am",
+        "01"
+      ],
+      "last": [
+        "Sita",
+        "02"
+      ],
+      "skipped": []
+    },
+    "numeric_headers.csv": {
+      "sheet": "numeric_headers",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "P",
+        "P",
+        "A",
+        "P",
+        "P",
+        "P",
+        "A"
+      ],
+      "last": [
+        "Sita",
+        "P",
+        "A",
+        "P",
+        "P",
+        "P",
+        "P",
+        "P"
+      ],
+      "skipped": []
+    },
+    "numeric_headers_title.csv": {
+      "sheet": "numeric_headers_title",
+      "headerRow": 2,
+      "columns": [
+        "Name",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "P",
+        "P",
+        "A",
+        "P",
+        "P",
+        "P",
+        "A"
+      ],
+      "last": [
+        "Sita",
+        "P",
+        "A",
+        "P",
+        "P",
+        "P",
+        "P",
+        "P"
+      ],
+      "skipped": []
+    },
+    "ods.ods": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "ods_as.xlsx": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "onecell.csv": "problem: empty",
+    "onecol.csv": {
+      "sheet": "onecol",
+      "headerRow": 1,
+      "columns": [
+        "Name"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram"
+      ],
+      "last": [
+        "Sita"
+      ],
+      "skipped": []
+    },
+    "onlyheader.csv": "problem: empty",
+    "percent_header.csv": {
+      "sheet": "percent_header",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Score %",
+        "Rank"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "90%",
+        "1"
+      ],
+      "last": [
+        "Sita",
+        "80%",
+        "2"
+      ],
+      "skipped": []
+    },
+    "pipe.csv": {
+      "sheet": "pipe",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "quote_mid_space.csv": {
+      "sheet": "quote_mid_space",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram, K",
+        "01"
+      ],
+      "last": [
+        "Sita",
+        "02"
+      ],
+      "skipped": []
+    },
+    "quoted.csv": {
+      "sheet": "quoted",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Address",
+        "Note"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "12, MG Road\nPune",
+        "He said \"hi\""
+      ],
+      "last": [
+        "Sita",
+        "Delhi",
+        "x"
+      ],
+      "skipped": []
+    },
+    "ragged.csv": {
+      "sheet": "ragged",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "Column C",
+        "Column D"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune",
+        "extra"
+      ],
+      "last": [
+        "Sita",
+        "",
+        "",
+        ""
+      ],
+      "skipped": []
+    },
+    "random.xlsx": "problem: locked",
+    "remarks.csv": {
+      "sheet": "remarks",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Remarks"
+      ],
+      "rows": 3,
+      "first": [
+        "Ram",
+        "Is a very good student and helps others"
+      ],
+      "last": [
+        "Gita",
+        "Excellent in sports and also in studies"
+      ],
+      "skipped": []
+    },
+    "roll_only_after_gap.csv": {
+      "sheet": "roll_only_after_gap",
+      "headerRow": 1,
+      "columns": [
+        "Roll",
+        "Name",
+        "Father",
+        "Mother",
+        "Phone"
+      ],
+      "rows": 3,
+      "first": [
+        "1",
+        "Ram",
+        "A",
+        "B",
+        "9"
+      ],
+      "last": [
+        "3",
+        "Gita",
+        "",
+        "",
+        ""
+      ],
+      "skipped": []
+    },
+    "rows10001.csv": "problem: tooLarge",
+    "rows2001.csv": {
+      "sheet": "rows2001",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll"
+      ],
+      "rows": 2001,
+      "first": [
+        "S0",
+        "0"
+      ],
+      "last": [
+        "S2000",
+        "2000"
+      ],
+      "skipped": []
+    },
+    "school_name_row.csv": {
+      "sheet": "school_name_row",
+      "headerRow": 3,
+      "columns": [
+        "Roll",
+        "Name",
+        "Fee"
+      ],
+      "rows": 2,
+      "first": [
+        "1",
+        "Ram",
+        "1000"
+      ],
+      "last": [
+        "2",
+        "Sita",
+        "2000"
+      ],
+      "skipped": []
+    },
+    "semi.csv": {
+      "sheet": "semi",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "semi_decimal.csv": {
+      "sheet": "semi_decimal",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Fee",
+        "Fine"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "1,5",
+        "2,5"
+      ],
+      "last": [
+        "Sita",
+        "3,25",
+        "4,75"
+      ],
+      "skipped": []
+    },
+    "sparse_after_gap.csv": {
+      "sheet": "sparse_after_gap",
+      "headerRow": 1,
+      "columns": [
+        "Roll",
+        "Name",
+        "Maths",
+        "English",
+        "Science"
+      ],
+      "rows": 4,
+      "first": [
+        "1",
+        "Ram",
+        "50",
+        "60",
+        "70"
+      ],
+      "last": [
+        "4",
+        "Mohan",
+        "",
+        "",
+        ""
+      ],
+      "skipped": []
+    },
+    "staff.csv": {
+      "sheet": "staff",
+      "headerRow": 1,
+      "columns": [
+        "Designation",
+        "Name",
+        "Phone",
+        "Email"
+      ],
+      "rows": 4,
+      "first": [
+        "Teacher",
+        "Ram",
+        "98",
+        "a@x"
+      ],
+      "last": [
+        "Principal",
+        "Mohan",
+        "95",
+        "d@x"
+      ],
+      "skipped": []
+    },
+    "totals.csv": {
+      "sheet": "totals",
+      "headerRow": 1,
+      "columns": [
+        "Roll",
+        "Name",
+        "Maths",
+        "English"
+      ],
+      "rows": 2,
+      "first": [
+        "1",
+        "Ram",
+        "50",
+        "60"
+      ],
+      "last": [
+        "2",
+        "Sita",
+        "55",
+        "65"
+      ],
+      "skipped": [
+        "4 total"
+      ]
+    },
+    "trailing_delim.csv": {
+      "sheet": "trailing_delim",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "tsv_as.xls": {
+      "sheet": "tsv_as",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "tsv_commas.csv": {
+      "sheet": "tsv_commas",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Address",
+        "Phone"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "Flat 2, MG Road, Pune",
+        "098"
+      ],
+      "last": [
+        "Sita",
+        "House 5, Link Rd, Delhi",
+        "099"
+      ],
+      "skipped": []
+    },
+    "tsv_commas.tsv": {
+      "sheet": "tsv_commas",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Address",
+        "Phone"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "Flat 2, MG Road, Pune",
+        "098"
+      ],
+      "last": [
+        "Sita",
+        "House 5, Link Rd, Delhi",
+        "099"
+      ],
+      "skipped": []
+    },
+    "tsv_manycommas.csv": {
+      "sheet": "tsv_manycommas",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Address"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "Flat 2, MG Road, Shanti Nagar, Pune"
+      ],
+      "last": [
+        "Sita",
+        "House 5, Link Rd, Karol Bagh, Delhi"
+      ],
+      "skipped": []
+    },
+    "tsv_manycommas.tsv": {
+      "sheet": "tsv_manycommas",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Address"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "Flat 2, MG Road, Shanti Nagar, Pune"
+      ],
+      "last": [
+        "Sita",
+        "House 5, Link Rd, Karol Bagh, Delhi"
+      ],
+      "skipped": []
+    },
+    "two_col_address.csv": {
+      "sheet": "two_col_address",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Address"
+      ],
+      "rows": 3,
+      "first": [
+        "Ram Kumar",
+        "Flat 2 Shanti Nagar near bus stand Pune … (46)"
+      ],
+      "last": [
+        "Gita Rao",
+        "Plot 9 Sector 4 opposite the park Agra 2… (45)"
+      ],
+      "skipped": []
+    },
+    "two_header_rows.csv": {
+      "sheet": "two_header_rows",
+      "headerRow": 2,
+      "columns": [
+        "Name",
+        "Theory",
+        "Practical",
+        "Total"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "40",
+        "20",
+        "60"
+      ],
+      "last": [
+        "Sita",
+        "35",
+        "25",
+        "60"
+      ],
+      "skipped": []
+    },
+    "twosheets.xlsx": {
+      "pick": [
+        "A",
+        "B"
+      ],
+      "suggested": "B"
+    },
+    "unterminated.csv": {
+      "sheet": "unterminated",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll"
+      ],
+      "rows": 1,
+      "first": [
+        "Ram,01\nSita,02\nGita,03\n",
+        ""
+      ],
+      "last": [
+        "Ram,01\nSita,02\nGita,03\n",
+        ""
+      ],
+      "skipped": []
+    },
+    "utf16le_bom.csv": {
+      "sheet": "utf16le_bom",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "utf16le_nobom.csv": {
+      "sheet": "utf16le_nobom",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "values.xlsx": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Aadhaar",
+        "Card",
+        "Phone",
+        "DOB",
+        "DOB2",
+        "DOB3",
+        "Fee",
+        "Pct",
+        "Neg",
+        "Bool",
+        "Err",
+        "… (15)"
+      ],
+      "rows": 3,
+      "first": [
+        "Ram",
+        "123456789012",
+        "4111111111111111",
+        "9876543210",
+        "03/02/2010",
+        "2/3/2010",
+        "3-Feb-10",
+        "₹ 1,23,456.50",
+        "12.5%",
+        "(1,500)",
+        "TRUE",
+        "#DIV/0!",
+        "… (15)"
+      ],
+      "last": [
+        "Gita",
+        "001234",
+        "0042",
+        "09876",
+        "01/02/2026",
+        "",
+        "",
+        "₹1,23,456.00",
+        "",
+        "(500)",
+        "",
+        "",
+        "… (15)"
+      ],
+      "skipped": []
+    },
+    "xlsx_as.csv": "problem: wrongType",
+    "xlsx_as.xls": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "xml2003_as.xls": {
+      "sheet": "S",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll",
+        "City"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01",
+        "Pune"
+      ],
+      "last": [
+        "Sita",
+        "02",
+        "Delhi"
+      ],
+      "skipped": []
+    },
+    "year_header_title.csv": {
+      "sheet": "year_header_title",
+      "headerRow": 2,
+      "columns": [
+        "Name",
+        "2024",
+        "2025",
+        "2026"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "A",
+        "B",
+        "C"
+      ],
+      "last": [
+        "Sita",
+        "B",
+        "C",
+        "A"
+      ],
+      "skipped": []
+    },
+    "zwsp.csv": {
+      "sheet": "zwsp",
+      "headerRow": 1,
+      "columns": [
+        "Name",
+        "Roll"
+      ],
+      "rows": 2,
+      "first": [
+        "Ram",
+        "01"
+      ],
+      "last": [
+        "Sita",
+        "02"
+      ],
+      "skipped": []
+    }
+  },
+  "word": {
+    "bom.docx": {
+      "candidates": 30,
+      "places": [
+        "label_colon | Survey No. 46, Paud Road, … (62)",
+        "label_colon | Ph. | 020-2538 4417",
+        "label_colon | Term 2 Examination | Octob… (72)",
+        "label_colon | Hall Ticket No. | ",
+        "underline | Name of the Student | \t",
+        "underline | Parent / Guardian | \t",
+        "label_colon | Roll Number | ",
+        "label_colon | Seat Number | ",
+        "underline | Standard |                  … (45)",
+        "underline | Division | \t",
+        "label_colon | Date of Birth | ",
+        "underline | Exam Centre | \t",
+        "label_colon | Contact No. | ",
+        "table_value | Tuesday | English",
+        "table_value | English | 10:30 a.m. – 1:3… (46)",
+        "table_value | Wednesday | Marathi / Hind… (41)",
+        "table_value | Marathi / Hindi | 10:30 a.… (54)",
+        "table_value | Thursday | Mathematics",
+        "table_value | Mathematics | 10:30 a.m. –… (50)",
+        "table_value | Friday | Science & Technol… (43)",
+        "table_value | Science & Technology | 10:… (59)",
+        "table_value | Monday | Social Science",
+        "table_value | Social Science | 10:30 a.m… (53)",
+        "table_value | Tuesday | Information Tech… (46)",
+        "table_value | Information Technology | 1… (62)",
+        "label_colon | For Office Use | Fees",
+        "label_colon | Cleared | ",
+        "underline | Student’s Signature | \t",
+        "underline | Signature of Parent | \t",
+        "underline | Signature of Principal | \t"
+      ]
+    },
+    "c01_cert.docx": {
+      "candidates": 3,
+      "places": [
+        "placeholder |  | {{Name}}",
+        "placeholder |  | {{Course}}",
+        "placeholder | Date | {{Date}}"
+      ]
+    },
+    "d01_blanks.docx": {
+      "candidates": 13,
+      "places": [
+        "leader | Name | ----------------------",
+        "label_colon | Class | ",
+        "label_colon | Roll No | □□□□□□",
+        "leader | Phone | _ _ _ _ _ _ _ _ _ _",
+        "underline | Mother | \t",
+        "label_colon | Father | ",
+        "underline | City |       ",
+        "underline | State |       ",
+        "leader | Amount Rs. | ____________",
+        "label_colon | Time | 10:30 a.m.",
+        "label_colon | Venue | ",
+        "leader |  | _________________",
+        "leader |  | ____________________________… (44)"
+      ]
+    },
+    "d02_sections.docx": {
+      "candidates": 3,
+      "places": [
+        "label_colon | Name | ",
+        "label_colon | Address | ",
+        "label_colon | Second section Name | "
+      ]
+    },
+    "f01_fields.docx": {
+      "candidates": 2,
+      "places": [
+        "placeholder | Student Name | «Student Na… (43)",
+        "placeholder | Roll No |      "
+      ]
+    },
+    "f02_wrappers.docx": {
+      "candidates": 5,
+      "places": [
+        "label_colon | Name | ",
+        "label_colon | Class | Click or tap here … (54)",
+        "leader | Website portal | __________",
+        "label_colon | Father | ",
+        "label_colon | Mother | Sita Devi"
+      ]
+    },
+    "f03_split.docx": {
+      "candidates": 11,
+      "places": [
+        "placeholder | Dear | {{Student Name}}",
+        "placeholder | Hi | «First»",
+        "placeholder | and | [ Name ]",
+        "placeholder | and | <<  odd CASE >>",
+        "placeholder | and | {{x}}",
+        "placeholder |  | {{y}}",
+        "placeholder | and {{ | {{inner}}",
+        "placeholder | Ref | [1]",
+        "placeholder |  | [see note]",
+        "placeholder |  | [A]",
+        "placeholder |  | [ ]"
+      ]
+    },
+    "f04_ifmerge.docx": {
+      "candidates": 1,
+      "places": [
+        "placeholder | Dear Sir | «Name»"
+      ]
+    },
+    "g01_gap.docx": {
+      "candidates": 3,
+      "places": [
+        "leader | Name | __________________",
+        "leader | Class | ........",
+        "underline | Date of Birth |           "
+      ]
+    },
+    "hdr.docx": {
+      "candidates": 3,
+      "places": [
+        "leader | Seat No | ____________________",
+        "leader | Roll No | __________",
+        "leader | Student Name | ________________… (44)"
+      ]
+    },
+    "p01_many.docx": {
+      "candidates": 600,
+      "places": [
+        "label_colon | Field 0 | ",
+        "label_colon | Field 1 | ",
+        "label_colon | Field 2 | ",
+        "label_colon | Field 3 | ",
+        "label_colon | Field 4 | ",
+        "label_colon | Field 5 | ",
+        "label_colon | Field 6 | ",
+        "label_colon | Field 7 | ",
+        "label_colon | Field 8 | ",
+        "label_colon | Field 9 | ",
+        "label_colon | Field 10 | ",
+        "label_colon | Field 11 | ",
+        "label_colon | Field 12 | ",
+        "label_colon | Field 13 | ",
+        "label_colon | Field 14 | ",
+        "label_colon | Field 15 | ",
+        "label_colon | Field 16 | ",
+        "label_colon | Field 17 | ",
+        "label_colon | Field 18 | ",
+        "label_colon | Field 19 | ",
+        "label_colon | Field 20 | ",
+        "label_colon | Field 21 | ",
+        "label_colon | Field 22 | ",
+        "label_colon | Field 23 | ",
+        "label_colon | Field 24 | ",
+        "label_colon | Field 25 | ",
+        "label_colon | Field 26 | ",
+        "label_colon | Field 27 | ",
+        "label_colon | Field 28 | ",
+        "label_colon | Field 29 | ",
+        "label_colon | Field 30 | ",
+        "label_colon | Field 31 | ",
+        "label_colon | Field 32 | ",
+        "label_colon | Field 33 | ",
+        "label_colon | Field 34 | ",
+        "label_colon | Field 35 | ",
+        "label_colon | Field 36 | ",
+        "label_colon | Field 37 | ",
+        "label_colon | Field 38 | ",
+        "label_colon | Field 39 | ",
+        "… (600)"
+      ]
+    },
+    "p02_none.docx": {
+      "candidates": 0,
+      "places": []
+    },
+    "p03_only_ph.docx": {
+      "candidates": 1,
+      "places": [
+        "placeholder |  | {{Name}}"
+      ]
+    },
+    "pg.docx": {
+      "candidates": 1,
+      "places": [
+        "leader | Student Name | ________________… (44)"
+      ]
+    },
+    "pg2.docx": {
+      "candidates": 1,
+      "places": [
+        "leader | Student Name | ________________… (44)"
+      ]
+    },
+    "pgms.docx": {
+      "candidates": 1,
+      "places": [
+        "leader | Student Name | ________________… (44)"
+      ]
+    },
+    "real_docx_named.doc": "problem: wrongType",
+    "rich.docx": {
+      "candidates": 4,
+      "places": [
+        "leader | Seat No | ____________________",
+        "leader | Roll No | __________",
+        "leader | Father Name | _________________… (43)",
+        "leader | Student Name | ________________… (44)"
+      ]
+    },
+    "s01_bound.docx": {
+      "candidates": 1,
+      "places": [
+        "placeholder | Certificate awarded to | [… (53)"
+      ]
+    },
+    "static.docx": {
+      "candidates": 2,
+      "places": [
+        "leader | Seat No | ____________________",
+        "leader | Father Name | _________________… (43)"
+      ]
+    },
+    "strict.docx": "problem: readFailed",
+    "t01_tables.docx": {
+      "candidates": 8,
+      "places": [
+        "table_empty | Name | ",
+        "box | photo | Photo",
+        "table_value | Class | 8",
+        "table_value | Inner A | x",
+        "table_empty | Line one / Inner A | x / t… (46)",
+        "table_value | Remarks | ok / second para",
+        "table_empty | Signature: | ",
+        "label_colon | Date | "
+      ]
+    },
+    "t02_textbox.docx": {
+      "candidates": 5,
+      "places": [
+        "placeholder | Roll No | {{Roll}}",
+        "placeholder | Awarded to | {{Name}}",
+        "placeholder | Name | {{Name}}",
+        "placeholder | School | {{School}}",
+        "leader | Year | ______"
+      ]
+    },
+    "t9.docx": {
+      "candidates": 3,
+      "places": [
+        "leader | Student Name: Asha Rao | ______… (45)",
+        "leader | Student Name: Bela Shah | _____… (45)",
+        "leader | Student Name: Chetan Das | ____… (45)"
+      ]
+    },
+    "trunc.docx": "problem: readFailed",
+    "utf16.docx": {
+      "candidates": 30,
+      "places": [
+        "label_colon | Survey No. 46, Paud Road, … (62)",
+        "label_colon | Ph. | 020-2538 4417",
+        "label_colon | Term 2 Examination | Octob… (72)",
+        "label_colon | Hall Ticket No. | ",
+        "underline | Name of the Student | \t",
+        "underline | Parent / Guardian | \t",
+        "label_colon | Roll Number | ",
+        "label_colon | Seat Number | ",
+        "underline | Standard |                  … (45)",
+        "underline | Division | \t",
+        "label_colon | Date of Birth | ",
+        "underline | Exam Centre | \t",
+        "label_colon | Contact No. | ",
+        "table_value | Tuesday | English",
+        "table_value | English | 10:30 a.m. – 1:3… (46)",
+        "table_value | Wednesday | Marathi / Hind… (41)",
+        "table_value | Marathi / Hindi | 10:30 a.… (54)",
+        "table_value | Thursday | Mathematics",
+        "table_value | Mathematics | 10:30 a.m. –… (50)",
+        "table_value | Friday | Science & Technol… (43)",
+        "table_value | Science & Technology | 10:… (59)",
+        "table_value | Monday | Social Science",
+        "table_value | Social Science | 10:30 a.m… (53)",
+        "table_value | Tuesday | Information Tech… (46)",
+        "table_value | Information Technology | 1… (62)",
+        "label_colon | For Office Use | Fees",
+        "label_colon | Cleared | ",
+        "underline | Student’s Signature | \t",
+        "underline | Signature of Parent | \t",
+        "underline | Signature of Principal | \t"
+      ]
+    },
+    "zero.docx": "problem: wrongType",
+    "zip64.docx": {
+      "candidates": 30,
+      "places": [
+        "label_colon | Survey No. 46, Paud Road, … (62)",
+        "label_colon | Ph. | 020-2538 4417",
+        "label_colon | Term 2 Examination | Octob… (72)",
+        "label_colon | Hall Ticket No. | ",
+        "underline | Name of the Student | \t",
+        "underline | Parent / Guardian | \t",
+        "label_colon | Roll Number | ",
+        "label_colon | Seat Number | ",
+        "underline | Standard |                  … (45)",
+        "underline | Division | \t",
+        "label_colon | Date of Birth | ",
+        "underline | Exam Centre | \t",
+        "label_colon | Contact No. | ",
+        "table_value | Tuesday | English",
+        "table_value | English | 10:30 a.m. – 1:3… (46)",
+        "table_value | Wednesday | Marathi / Hind… (41)",
+        "table_value | Marathi / Hindi | 10:30 a.… (54)",
+        "table_value | Thursday | Mathematics",
+        "table_value | Mathematics | 10:30 a.m. –… (50)",
+        "table_value | Friday | Science & Technol… (43)",
+        "table_value | Science & Technology | 10:… (59)",
+        "table_value | Monday | Social Science",
+        "table_value | Social Science | 10:30 a.m… (53)",
+        "table_value | Tuesday | Information Tech… (46)",
+        "table_value | Information Technology | 1… (62)",
+        "label_colon | For Office Use | Fees",
+        "label_colon | Cleared | ",
+        "underline | Student’s Signature | \t",
+        "underline | Signature of Parent | \t",
+        "underline | Signature of Principal | \t"
+      ]
+    }
+  }
+}

@@ -1,0 +1,67 @@
+# Type-check, lint and the tests that need no AI and no database, on every pull request and on main.
+# The fill tests render with LibreOffice, with the same fonts the render service has (render-service/app.py).
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App (types, lint, engine tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install LibreOffice, pdftotext and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libreoffice-writer-nogui poppler-utils \
+            fonts-noto-core fonts-noto-extra fonts-liberation2 fonts-dejavu \
+            fonts-crosextra-carlito fonts-crosextra-caladea
+
+      - run: npm ci
+
+      - name: Type-check
+        run: npx next typegen && npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Engine tests
+        run: npm run test:engine
+
+  converter:
+    name: PDF converter tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # the version the saved results in samples/hunt/expected-pdf.json were made with
+      - run: pip install "pymupdf==2.2"
+
+      - name: Form detection
+        run: python -I render-service/test_pdf_form.py
+
+      - name: Saved PDFs read as before
+        run: python -I render-service/test_corpus.py

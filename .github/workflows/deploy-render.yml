@@ -34,7 +34,12 @@ jobs:
           python-version: "3.12"
 
       - name: Install Modal
-        run: pip install "modal>=1.7,<2" "pyjwt[crypto]>=2.15"
+        run: pip install "modal>=1.7,<2" "pyjwt[crypto]>=2.15" "pymupdf==2.2"
+
+      - name: Converter tests
+        run: |
+          python -I render-service/test_pdf_form.py
+          python -I render-service/test_corpus.py
 
       - name: Check the caller check (OIDC)
         working-directory: render-service
