@@ -11,6 +11,7 @@ import {
   paraProps,
   runProps,
   textboxWidth,
+  sectionTextWidthTw,
   textWidthTw,
   type DocStyles,
   type PageGeometry,
@@ -107,9 +108,9 @@ export function valueRunSource(c: Internal): { rPr: Element | null; p: Element |
 }
 
 function boxWidthOf(para: Para, page: PageGeometry): number {
-  if (para.cell) return cellContentWidth(para.cell.el, para.cell.col, para.cell.span, page.textWidthTw);
+  if (para.cell) return cellContentWidth(para.cell.el, para.cell.col, para.cell.span, sectionTextWidthTw(para.cell.el, page));
   if (para.textbox) return textboxWidth(para.el) ?? page.textWidthTw;
-  return page.textWidthTw;
+  return sectionTextWidthTw(para.el, page);
 }
 
 export function measureCandidates(a: Analysis, st: DocStyles, page: PageGeometry): Map<string, CandidateMetrics> {
@@ -124,7 +125,7 @@ export function measureCandidates(a: Analysis, st: DocStyles, page: PageGeometry
     const cell = c.cell ?? c.para?.cell;
     const clips = !!c.para?.textbox || (!!cell && cellClips(cell));
     if (c.scope === "cell") {
-      const w = cellContentWidth(cell!.el, cell!.col, cell!.span, page.textWidthTw);
+      const w = cellContentWidth(cell!.el, cell!.col, cell!.span, sectionTextWidthTw(cell!.el, page));
       const p = src.p ? paraProps(st, src.p) : { left: 0, right: 0, firstLine: 0 };
       avail = w - p.left - p.right - Math.max(0, p.firstLine);
       flow = clips ? "clips" : "grows";

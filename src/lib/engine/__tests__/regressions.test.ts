@@ -838,3 +838,10 @@ test("labels in any script: CJK and Arabic label cells and \"Label：\" lines ha
     ["label_colon", "城市"],
   ]);
 });
+
+test("capacity: each section's own page width and columns", async () => {
+  const cols = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="720" w:bottom="1440" w:left="720" w:header="708" w:footer="708" w:gutter="0"/><w:cols w:num="3" w:space="360"/></w:sectPr>';
+  const an = await analyse(await makeDocx(p(r("Name: ")) + `<w:p><w:pPr>${cols}</w:pPr></w:p>` + p(r("Class: "))));
+  const [a, b] = an.places.map((x) => x.capacity!);
+  assert.ok(a < b / 2, `3-column section ${a} vs full width ${b}`);
+});

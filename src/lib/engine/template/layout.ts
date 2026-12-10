@@ -206,9 +206,7 @@ const PAPER: [string, number, number][] = [
   ["B5", 9979, 14175],
 ];
 
-export function pageGeometry(docOrBody: Document | Element): PageGeometry {
-  const sects = descendantsW(docOrBody, "sectPr");
-  const sect = sects[sects.length - 1];
+function sectText(sect: Element | undefined | null) {
   const pgSz = childW(sect, "pgSz");
   const pgMar = childW(sect, "pgMar");
   const w = Number(wAttr(pgSz, "w")) || 11906;
@@ -216,11 +214,39 @@ export function pageGeometry(docOrBody: Document | Element): PageGeometry {
   const ml = Number(wAttr(pgMar, "left")) || 1440;
   const mr = Number(wAttr(pgMar, "right")) || 1440;
   const gutter = Number(wAttr(pgMar, "gutter")) || 0;
+  return { w, h, text: Math.max(1440, w - ml - mr - gutter) };
+}
+
+/** Width of one text column of the section that holds `el` (body content only; else the page's text width). */
+export function sectionTextWidthTw(el: Element, page: PageGeometry): number {
+  let top: Node = el;
+  while (top.parentNode && !isW(top.parentNode, "body")) top = top.parentNode;
+  if (!top.parentNode) return page.textWidthTw;
+  // a section ends at the paragraph whose pPr holds its sectPr; the last one is the body's own
+  let sect: Element | null = null;
+  for (let n: Node | null = top; n && !sect; n = n.nextSibling) {
+    if (isW(n, "p")) sect = childW(childW(n, "pPr"), "sectPr");
+    else if (isW(n, "sectPr")) sect = n;
+  }
+  if (!sect) return page.textWidthTw;
+  const text = sectText(sect).text;
+  const cols = childW(sect, "cols");
+  const own = cols ? childrenW(cols, "col").map((c) => Number(wAttr(c, "w")) || 0).filter((x) => x > 0) : [];
+  // columns of their own widths: the narrowest one; else equal columns with the gap between them
+  if (own.length > 1 && wAttr(cols, "equalWidth") !== "1" && wAttr(cols, "equalWidth") !== "true") return Math.min(...own);
+  const num = Math.max(1, Number(wAttr(cols, "num")) || 1);
+  const space = wAttr(cols, "space") === null ? 720 : Number(wAttr(cols, "space")) || 0;
+  return Math.max(720, (text - (num - 1) * space) / num);
+}
+
+export function pageGeometry(docOrBody: Document | Element): PageGeometry {
+  const sects = descendantsW(docOrBody, "sectPr");
+  const { w, h, text } = sectText(sects[sects.length - 1]);
   const [pw, ph] = w <= h ? [w, h] : [h, w];
   const hit = PAPER.find(([, a, b]) => Math.abs(a - pw) <= 60 && Math.abs(b - ph) <= 60);
   const mm = (tw: number) => Math.round((tw / 1440) * 25.4);
   const name = hit ? hit[0] : `${mm(w)} × ${mm(h)} mm`;
-  return { widthTw: w, heightTw: h, textWidthTw: Math.max(1440, w - ml - mr - gutter), size: hit && w > h ? `${name} landscape` : name };
+  return { widthTw: w, heightTw: h, textWidthTw: text, size: hit && w > h ? `${name} landscape` : name };
 }
 
 /** Content width (twips) of a table cell: its own width or its grid columns, minus cell margins. */
