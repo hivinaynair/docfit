@@ -718,3 +718,28 @@ test("a value stays in the container of the text it replaces (content control, l
   assert.ok(!/<w:hyperlink[^>]*>(?:(?!<\/w:hyperlink>).)*Asha/.test(xml), "not inside the link");
   assert.match(texts(xml), /^Name: AshaClass: AshaAwarded to: AshaWebsite portalAsha_*$/);
 });
+
+const fld = (instr: string, result: string) =>
+  `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${instr}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${result}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+
+test("mail-merge IF: the condition's field is code, not a place; the IF result survives filling", async () => {
+  const iff = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> IF </w:instrText></w:r>${fld(" MERGEFIELD Gender ", r("«Gender»"))}<w:r><w:instrText xml:space="preserve"> = "M" "Sir" "Madam" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${r("Sir")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+  const bytes = await makeDocx(p(r("Dear "), iff, r(" "), fld(" MERGEFIELD Name ", r("«Name»")), r(",")));
+  const an = await analyse(bytes);
+  assert.deepEqual(an.candidates.map((c) => c.text), ["«Name»"]);
+  assert.equal(analyzeXml(`<w:document ${NS}><w:body>${p(r("Dear "), iff)}</w:body></w:document>`).plain.trim(), "Dear Sir");
+  const xml = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
+  assert.equal(texts(xml), "Dear «Gender»Sir Asha,"); // «Gender» is the cached result inside the IF's code, not printed
+  assert.match(xml, /MERGEFIELD Gender/);
+});
+
+test("DATE, PAGE, IF and REF results are not places; MERGEFIELD and FORMTEXT are", async () => {
+  const ftr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}>${p(r("Page "), fld(" PAGE ", r("1")), r(" of "), fld(" NUMPAGES ", r("1")))}</w:ftr>`;
+  const body =
+    p(r("Name: "), fld(' MERGEFIELD "Student Name" ', r("«Student Name»"))) +
+    p(r("Date: "), fld(' DATE \\@ "dd/MM/yyyy" ', r("01/01/2020"))) +
+    p(r("Roll No: "), fld(" FORMTEXT ", r("     "))) +
+    p(r("See section "), fld(" REF _Ref1 \\h ", r("4.2")), r(" for details."));
+  const an = await analyse(await makeDocx(body, { "word/footer1.xml": ftr }));
+  assert.deepEqual(an.candidates.map((c) => [c.hint, c.text]), [["Name", "«Student Name»"], ["Roll No", "     "]]);
+});

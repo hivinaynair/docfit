@@ -547,7 +547,7 @@ function unwrapMergeFields(doc: Document): void {
     parent.removeChild(fs);
   }
   // complex fields: begin, instrText…, separate, result runs, end
-  const stack: { parts: Element[]; instr: string }[] = [];
+  const stack: { parts: Element[]; instr: string; result: boolean }[] = [];
   for (const el of Array.from(doc.getElementsByTagNameNS(W_NS, "*") as unknown as ArrayLike<Element>)) {
     if (el.localName === "instrText") {
       const f = stack[stack.length - 1];
@@ -557,13 +557,16 @@ function unwrapMergeFields(doc: Document): void {
       }
     } else if (el.localName === "fldChar") {
       const t = wAttr(el, "fldCharType");
-      if (t === "begin") stack.push({ parts: [el], instr: "" });
+      if (t === "begin") stack.push({ parts: [el], instr: "", result: false });
       else if (stack.length) {
         const f = stack[stack.length - 1];
         f.parts.push(el);
+        if (t === "separate") f.result = true;
         if (t === "end") {
           stack.pop();
-          if (isMerge(f.instr)) f.parts.forEach(dropFrom);
+          // a merge field inside another field's instruction (IF «Gender» = "M" ...) is part of that
+          // field's code, not a place: unwrapping it would rewrite the code
+          if (isMerge(f.instr) && stack.every((o) => o.result)) f.parts.forEach(dropFrom);
         }
       }
     }

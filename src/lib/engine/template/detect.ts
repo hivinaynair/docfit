@@ -49,6 +49,7 @@ export interface Atom {
   runIndex: number;
   underline: boolean;
   field?: string; // merge field name if inside a MERGEFIELD result
+  computed?: boolean; // inside the result of another field (DATE, PAGE, IF...): Word prints it, never a place
 }
 
 export interface Para {
@@ -187,11 +188,9 @@ class Walker {
     this.paras.push(para);
     const boxes: Element[] = [];
     let pos = 0;
-    // complex-field state
-    let fieldDepth = 0;
-    let fieldInstr = "";
-    let fieldPhase: "instr" | "result" | null = null;
-    let fieldName: string | undefined;
+    // complex fields, innermost last. Text shows only where every open field is in its result; only a
+    // MERGEFIELD (or FORMTEXT) result is a place: DATE, PAGE, REF, IF... print computed text.
+    const fields: { instr: string; result: boolean; name?: string }[] = [];
 
     const visitRun = (r: Element, simpleField?: string) => {
       const runIndex = para.runs.length;
@@ -202,28 +201,23 @@ class Walker {
         if (c.namespaceURI === W_NS) {
           if (ln === "fldChar") {
             const t = wAttr(c, "fldCharType");
-            if (t === "begin") {
-              fieldDepth++;
-              if (fieldDepth === 1) {
-                fieldInstr = "";
-                fieldPhase = "instr";
-                fieldName = undefined;
-              }
-            } else if (t === "separate" && fieldDepth === 1) {
-              fieldPhase = "result";
-              const m = /MERGEFIELD\s+"?([^\s"\\]+)/i.exec(fieldInstr);
-              fieldName = m ? m[1] : undefined;
-            } else if (t === "end") {
-              fieldDepth = Math.max(0, fieldDepth - 1);
-              if (fieldDepth === 0) {
-                fieldPhase = null;
-                fieldName = undefined;
-              }
-            }
+            const f = fields[fields.length - 1];
+            if (t === "begin") fields.push({ instr: "", result: false });
+            else if (t === "separate" && f) {
+              f.result = true;
+              const m = /^\s*MERGEFIELD\s+"?([^\s"\\]+)/i.exec(f.instr);
+              f.name = m ? m[1] : /^\s*FORMTEXT\b/i.test(f.instr) ? "" : undefined;
+            } else if (t === "end") fields.pop();
             continue;
           }
           if (ln === "instrText") {
-            if (fieldPhase === "instr") fieldInstr += c.textContent ?? "";
+            const f = fields[fields.length - 1];
+            if (f && !f.result) f.instr += c.textContent ?? "";
+            continue;
+          }
+          if (!fields.every((f) => f.result)) {
+            // instruction text (e.g. a nested field's result inside an IF's condition) is never printed
+            if (ln === "drawing" || ln === "pict" || ln === "object") collectTextboxes(c, boxes);
             continue;
           }
           let text: string | null = null;
@@ -251,7 +245,8 @@ class Walker {
             node: c,
             runIndex,
             underline: ul,
-            field: simpleField ?? (fieldPhase === "result" ? fieldName ?? "" : undefined),
+            field: simpleField ?? fields[fields.length - 1]?.name,
+            computed: simpleField === undefined && fields.length > 0 && fields[fields.length - 1].name === undefined ? true : undefined,
           });
           pos += text.length;
         } else if (c.namespaceURI === MC_NS && ln === "AlternateContent") {
@@ -473,7 +468,8 @@ function inlineCandidates(para: Para): Internal[] {
 
   // rule 4: text after "Label:" / "Label :-" / "Label -"
   labelColon(para, T, out);
-  return out;
+  // a computed field's result is rewritten by Word when it updates the field
+  return out.filter((c) => !atomsIn(c.start, c.end).some((a) => a.computed));
 }
 
 function firstOfField(atoms: Atom[], i: number): number {
@@ -665,8 +661,8 @@ function tableCandidates(table: Table) {
 }
 
 // ---------------------------------------------------------------- main analysis
-/** Version of the candidate rules (3: candidates carry flow/wrap; 4: and the value's own look; 5: a "Label:" over an empty cell is one place); stored analyses made by another version are re-checked candidate by candidate at fill time. */
-export const DETECTOR_VERSION = 5;
+/** Version of the candidate rules (3: candidates carry flow/wrap; 4: and the value's own look; 5: a "Label:" over an empty cell is one place; 6: field codes and computed fields, containers, more blank shapes, any script's labels); stored analyses made by another version are re-checked candidate by candidate at fill time. */
+export const DETECTOR_VERSION = 6;
 
 /** Parts besides word/document.xml that can hold places (headers, footers, foot/endnotes). */
 export const EXTRA_PART_RE = /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/;
