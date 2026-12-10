@@ -245,4 +245,25 @@ passed &= check("a very large page's picture stays within the pixel budget", pix
 passed &= check("and the page still converts", b"word/media/page1" in pdf_form.to_docx(doc.tobytes()))
 doc.close()
 
+# a table whose amount boxes hold a printed "Rs": the boxes are still to be filled, after the sign
+def signed_grid(page):
+    ys = [100 + 22 * i for i in range(5)]
+    for y in ys:
+        page.draw_line((60, y), (430, y), width=0.6)
+    for x in (60, 310, 430):
+        page.draw_line((x, ys[0]), (x, ys[-1]), width=0.6)
+    page.insert_text((64, 115), "Earnings", fontsize=10)
+    page.insert_text((314, 115), "Amount (Rs)", fontsize=10)
+    for i, lab in enumerate(["Basic", "HRA", "Total"]):
+        page.insert_text((64, ys[i + 1] + 15), lab, fontsize=10)
+        page.insert_text((330, ys[i + 1] + 15), "Rs", fontsize=10)
+
+
+doc = pymupdf.open(stream=make(signed_grid), filetype="pdf")
+info = pdf_form._read(doc[0])
+passed &= check("a box holding only a currency sign is a blank", len(info["grids"]) == 1 and info["grids"][0]["blanks"] == 3 and info["blanks"] == [])
+doc.close()
+xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(make(signed_grid)))).read("word/document.xml").decode()
+passed &= check("and the sign is written where it was printed", xml.count(">Rs</w:t>") == 3)
+
 sys.exit(0 if passed else 1)

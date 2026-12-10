@@ -244,10 +244,17 @@ def _grids(rules: list[dict], segments: list[dict]) -> list[dict]:
                     mid = (s["x0"] + min(s["x1"], s["x0"] + 20)) / 2
                     ci = max(i for i in range(len(xs) - 1) if xs[i] <= mid or i == 0)
                     cells[ri][ci].append(s)
+        # a box holding only a printed currency sign beside a label is still empty: the amount goes after
+        # the sign, which stays where it is printed
+        signs = {}
+        for ri, row in enumerate(cells):
+            for ci in range(1, len(row)):
+                if row[ci] and row[ci - 1] and all(s["text"] in CURRENCY for s in row[ci]):
+                    signs[ri, ci], row[ci] = row[ci], []
         blanks = sum(1 for row in cells for ci in range(1, len(row)) if not row[ci] and row[ci - 1])
         fits = all(s["x1"] <= xs[ci + 1] + 2 for row in cells for ci, cell in enumerate(row) for s in cell)
         if blanks and fits:  # text running across columns would wrap inside one: leave such a table as it is
-            grids.append({"xs": xs, "ys": ys, "cells": cells, "blanks": blanks})
+            grids.append({"xs": xs, "ys": ys, "cells": cells, "blanks": blanks, "signs": signs})
     return grids
 
 
@@ -367,7 +374,8 @@ def _read(page) -> dict:
     rules = _rules(page)
     grids = _grids(rules, segments)
     taken = {id(s) for g in grids for row in g["cells"] for cell in row for s in cell}
-    blanks = _blank_lines(page, rules, segments, taken)
+    signs = {id(s) for g in grids for cell in g["signs"].values() for s in cell}  # written as they are, not blanks
+    blanks = _blank_lines(page, rules, segments, taken | signs)
     return {"segments": segments, "grids": grids, "blanks": blanks, "taken": taken}
 
 
@@ -554,7 +562,9 @@ def _page_xml(page, info: dict, pix, rid: str, n: int) -> str:
                     if near:
                         ink["bold"] = near["runs"][-1]["bold"]
                     pad = right.get(ci)
-                    align = f'<w:ind w:right="{tw(pad)}"/><w:jc w:val="right"/>' if pad is not None else f'<w:ind w:left="{tw(min(10, (xs[ci + 1] - xs[ci]) * 0.08))}"/>'
+                    sign = g["signs"].get((ri, ci))
+                    left = max(s["x1"] for s in sign) + 3 - xs[ci] if sign else min(10, (xs[ci + 1] - xs[ci]) * 0.08)
+                    align = f'<w:ind w:right="{tw(pad)}"/><w:jc w:val="right"/>' if pad is not None else f'<w:ind w:left="{tw(left)}"/>'
                     out.append((_empty_cell(ink, align, gap if top else 0), v))
             rows.append((ys[ri + 1] - ys[ri], out))
         items.append((ys[0], xs[0], _table(xs[0], ys[0], [b - a for a, b in zip(xs, xs[1:])], rows)))
