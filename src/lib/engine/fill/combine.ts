@@ -18,9 +18,50 @@ function bodyOf(doc: Document): Element {
   return body;
 }
 
+/** Order of w:sectPr children (ECMA-376 CT_SectPr sequence). */
+const SECTPR_ORDER = [
+  "headerReference", "footerReference", "footnotePr", "endnotePr", "type", "pgSz", "pgMar", "paperSrc", "pgBorders",
+  "lnNumType", "pgNumType", "cols", "formProt", "vAlign", "noEndnote", "titlePg", "textDirection", "bidi", "rtlGutter",
+  "docGrid", "printerSettings", "sectPrChange",
+];
+
 /** Ensure the section starts on a new page. */
 function nextPage(sectPr: Element) {
-  setWAttr(ensureChildW(sectPr, "type", ["footnotePr", "endnotePr", "type", "pgSz"]), "val", "nextPage");
+  setWAttr(ensureChildW(sectPr, "type", SECTPR_ORDER), "val", "nextPage");
+}
+
+/** Page numbers start again in a document's first section (a start the template sets is kept). */
+function restartPages(sectPr: Element) {
+  const pg = ensureChildW(sectPr, "pgNumType", SECTPR_ORDER);
+  if (!wAttr(pg, "start")) setWAttr(pg, "start", "1");
+}
+
+/** Hidden bookmark (leading underscore) at the end of document `i`. */
+const endMark = (i: number) => `_DocfitEnd${i + 1}`;
+
+/**
+ * "Page 2 of 3" must count one document's pages, as in the PDF export, not the whole combined file.
+ * NUMPAGES becomes PAGEREF to a bookmark at the end of the document: as page numbers restart at each
+ * document, the page of its end is its page count. (SECTIONPAGES would count only one section of a
+ * template that has several, and LibreOffice prints its stored value instead of computing it.)
+ * Returns whether the part has such a field.
+ */
+function pagesOfDocument(root: Element, i: number): boolean {
+  const re = /\bNUMPAGES\b/gi;
+  const to = `PAGEREF ${endMark(i)}`;
+  let found = false;
+  for (const f of descendantsW(root, "fldSimple")) {
+    const instr = wAttr(f, "instr");
+    if (!instr || !/NUMPAGES/i.test(instr)) continue;
+    setWAttr(f, "instr", instr.replace(re, to));
+    found = true;
+  }
+  for (const t of descendantsW(root, "instrText")) {
+    if (!/NUMPAGES/i.test(t.textContent ?? "")) continue;
+    t.textContent = (t.textContent ?? "").replace(re, to);
+    found = true;
+  }
+  return found;
 }
 
 export async function combineDocx(docs: Uint8Array[]): Promise<Uint8Array> {
@@ -54,11 +95,14 @@ export async function combineDocx(docs: Uint8Array[]): Promise<Uint8Array> {
   };
 
   const copier = await partCopier(baseZip);
-  // headers, footers and notes of a part are read once per document: renumber their ids with the body's
-  const renumberPart = (root: Element, i: number) => {
+  // documents with a "number of pages" field get the bookmark it points at
+  const countsPages = new Set<number>();
+  // headers, footers and notes of each document: ids renumbered with the body's, page count per document
+  const preparePart = (root: Element, i: number, pages: boolean) => {
     bm = new Map();
     docIndex = i;
     renumber(root);
+    if (pages && pagesOfDocument(root, i)) countsPages.add(i);
   };
   let devanagari = false;
   const parts: { children: Element[]; sectPr: Element | null }[] = [];
@@ -66,7 +110,7 @@ export async function combineDocx(docs: Uint8Array[]): Promise<Uint8Array> {
     const zip = i === 0 ? baseZip : await JSZip.loadAsync(docs[i]);
     const doc = i === 0 ? baseDoc : parseXml(await zip.file("word/document.xml")!.async("string"));
     // each document's headers, footers and notes carry its own values: the sections point at its own copies
-    await copier.bring(zip, doc, i, renumberPart);
+    await copier.bring(zip, doc, i, preparePart);
     // a Devanagari value in any document needs the font declaration in the combined file
     if (i > 0 && !devanagari) devanagari = !!(await zip.file("word/fontTable.xml")?.async("string"))?.includes(DEVANAGARI_FONT);
     const body = bodyOf(doc);
@@ -86,13 +130,33 @@ export async function combineDocx(docs: Uint8Array[]): Promise<Uint8Array> {
     docIndex = i;
     const imported = part.children.map((k) => (i === 0 ? k : (baseDoc.importNode(k, true) as Element)));
     if (i > 0) numbering?.restart(imported);
+    let firstSect: Element | null = null;
     for (const k of imported) {
       renumber(k);
+      if (pagesOfDocument(k, i)) countsPages.add(i);
+      firstSect ??= isW(k, "p") ? childW(childW(k, "pPr"), "sectPr") : null;
       baseBody.appendChild(k);
     }
     const sect = part.sectPr ? (i === 0 ? part.sectPr : (baseDoc.importNode(part.sectPr, true) as Element)) : wEl(baseDoc, "sectPr");
-    if (i > 0) nextPage(sect);
+    if (i > 0) {
+      nextPage(sect);
+      // page numbers continued from the previous student's pages
+      restartPages(firstSect ?? sect);
+    }
+    const markEnd = (p: Element | null | undefined) => {
+      if (!p || !countsPages.has(i)) return;
+      const id = String(bookmarkId++);
+      const start = wEl(baseDoc, "bookmarkStart");
+      setWAttr(start, "id", id);
+      setWAttr(start, "name", endMark(i));
+      const end = wEl(baseDoc, "bookmarkEnd");
+      setWAttr(end, "id", id);
+      p.appendChild(start);
+      p.appendChild(end);
+    };
     if (isLast) {
+      const tail = imported[imported.length - 1];
+      markEnd(tail && (isW(tail, "p") ? tail : descendantsW(tail, "p").pop()));
       baseBody.appendChild(sect);
       return;
     }
@@ -102,6 +166,7 @@ export async function combineDocx(docs: Uint8Array[]): Promise<Uint8Array> {
       lastP = wEl(baseDoc, "p");
       baseBody.appendChild(lastP);
     }
+    markEnd(lastP);
     const pPr = childW(lastP, "pPr") ?? lastP.insertBefore(wEl(baseDoc, "pPr"), lastP.firstChild);
     const existing = childW(pPr, "sectPr");
     if (existing) pPr.removeChild(existing);
@@ -305,11 +370,13 @@ async function partCopier(base: JSZip) {
     const firstRels = await originalOf(relsPath(src));
     const ownRels = await zip.file(relsPath(src))?.async("uint8array");
     const sameRels = ownRels && firstRels ? sameBytes(ownRels, firstRels) : !ownRels && !firstRels;
-    if (!changed && first && sameBytes(first, bytes) && sameRels) return src;
+    const xml = edit ? new TextDecoder().decode(bytes) : "";
+    // a "number of pages" field points at this document's own end: such a part is never shared
+    if (!changed && first && sameBytes(first, bytes) && sameRels && !/NUMPAGES/i.test(xml)) return src;
     const dest = freeName(src);
     memo.set(src, dest);
     if (edit) {
-      const doc = parseXml(new TextDecoder().decode(bytes));
+      const doc = parseXml(xml);
       edit(doc.documentElement);
       base.file(dest, serializeXml(doc));
     } else base.file(dest, bytes);
@@ -337,7 +404,7 @@ async function partCopier(base: JSZip) {
   const notesRels = new Map<string, Rel[]>();
 
   return {
-    async bring(zip: JSZip, doc: Document, index: number, renumber: (root: Element, i: number) => void) {
+    async bring(zip: JSZip, doc: Document, index: number, prepare: (root: Element, i: number, pages: boolean) => void) {
       const ownRels = index === 0 ? docRels : readRels(await zip.file(DOC_RELS)?.async("string"));
       const byId = new Map(ownRels.map((r) => [r.id, r]));
       const refs = [...descendantsW(doc, "headerReference"), ...descendantsW(doc, "footerReference")];
@@ -348,7 +415,7 @@ async function partCopier(base: JSZip) {
           const r = byId.get(ref.getAttributeNS(R_NS, "id") ?? "");
           if (r && !r.external) paths.add(resolveTarget("word/document.xml", r.target));
         }
-        for (const path of paths) if (base.file(path)) renumber((await editedPart(path)).documentElement, 0);
+        for (const path of paths) if (base.file(path)) prepare((await editedPart(path)).documentElement, 0, true);
         return;
       }
       const docCt = parseXml(await zip.file("[Content_Types].xml")!.async("string"));
@@ -360,7 +427,7 @@ async function partCopier(base: JSZip) {
         if (!rel || rel.external) continue;
         if (!newIds.has(id)) {
           const src = resolveTarget("word/document.xml", rel.target);
-          const dest = await copyPart(zip, docCt, src, memo, (root) => renumber(root, index));
+          const dest = await copyPart(zip, docCt, src, memo, (root) => prepare(root, index, true));
           let target = docRels.find((r) => !r.external && resolveTarget("word/document.xml", r.target) === dest);
           if (!target) {
             target = { id: nextRelId(docRels), type: rel.type, target: dest.replace(/^word\//, ""), external: false };
@@ -412,7 +479,7 @@ async function partCopier(base: JSZip) {
                 tRels.push(rel);
                 el.setAttributeNS(R_NS, a.name, rel.id);
               }
-            renumber(copy, index);
+            prepare(copy, index, false);
             target.documentElement.appendChild(copy);
             remap.set(old, newId);
           }

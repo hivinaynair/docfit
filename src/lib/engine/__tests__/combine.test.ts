@@ -116,3 +116,45 @@ test("each document keeps its own header, footer and footnote values; identical 
   assert.match(notes, new RegExp(`<w:footnote w:id="${refs[1]}"><w:p><w:r><w:t xml:space="preserve">Father of Bela`));
   assert.equal(out.zip.file(/footnotes\d+\.xml$/).length, 0, "still one footnotes part");
 });
+
+test("page numbers restart in each document and 'of N' counts that document's pages", async () => {
+  const field = (instr: string) =>
+    `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${instr}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${T("1")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+  const footer = `${XML}<w:ftr ${NS}><w:p>${T("Page ")}${field(" PAGE ")}${T(" of ")}${field(" NUMPAGES ")}</w:p></w:ftr>`;
+  // two sections of its own: a portrait page, then a landscape annexure with its own number format
+  const sect = (extra: string) => SECT('<w:footerReference w:type="default" r:id="rId8"/>').replace("<w:cols", `${extra}<w:cols`);
+  const make = (name: string) =>
+    docx({
+      body: `${P(`Student Name: ${name}`)}<w:p><w:pPr>${sect("")}</w:pPr>${T("Total pages: ")}<w:fldSimple w:instr=" NUMPAGES \\* Arabic "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>${P("Annexure")}${sect('<w:pgNumType w:fmt="lowerRoman"/>')}`,
+      parts: { "word/footer1.xml": footer },
+      rels: [rel("rId8", "footer", "footer1.xml")],
+      types: [override("footer1.xml", "footer")],
+    });
+  const out = await open(await combineDocx(await Promise.all(["Asha", "Bela", "Ravi"].map(make))));
+  const doc = await out.text("word/document.xml");
+  const sects = [...doc.matchAll(/<w:sectPr>.*?<\/w:sectPr>/g)].map((m) => m[0]);
+  assert.equal(sects.length, 6);
+  // each document's first section starts at 1, in its place in sectPr (after pgMar, before cols); its second continues
+  for (const i of [2, 4]) assert.match(sects[i], /<w:pgMar [^>]*\/><w:pgNumType w:start="1"\/><w:cols /, `section ${i + 1}`);
+  for (const i of [1, 3, 5]) assert.match(sects[i], /<w:pgNumType w:fmt="lowerRoman"\/>/, `section ${i + 1} keeps its format, no restart`);
+
+  // "of N" points at a bookmark closing each document, in the body and in each document's own footer
+  const ends = [...doc.matchAll(/<w:bookmarkStart w:id="(\d+)" w:name="(_DocfitEnd\d)"\/><w:bookmarkEnd w:id="(\d+)"\/>/g)];
+  assert.deepEqual(ends.map((m) => m[2]), ["_DocfitEnd1", "_DocfitEnd2", "_DocfitEnd3"]);
+  for (const m of ends) assert.equal(m[1], m[3]);
+  assert.equal(new Set([...doc.matchAll(/<w:bookmarkStart w:id="(\d+)"/g)].map((m) => m[1])).size, [...doc.matchAll(/<w:bookmarkStart /g)].length, "unique bookmark ids");
+  // the bookmark is in the last paragraph of each document (the one ending its last section)
+  for (const i of [1, 2, 3]) assert.match(doc, new RegExp(`Annexure</w:t></w:r><w:bookmarkStart w:id="\\d+" w:name="_DocfitEnd${i}"/>`), `end of document ${i}`);
+  assert.deepEqual([...doc.matchAll(/w:instr=" ([^"]*) "/g)].map((m) => m[1]), [1, 2, 3].map((i) => `PAGEREF _DocfitEnd${i} \\* Arabic`));
+  assert.ok(!/NUMPAGES/.test(doc));
+  const docRels = await out.rels("word/document.xml");
+  const footers = [...doc.matchAll(/<w:footerReference w:type="default" r:id="([^"]+)"\/>/g)].map((m) => docRels.get(m[1])!);
+  assert.equal(footers.length, 6);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(footers[2 * i], footers[2 * i + 1], "one footer per document");
+    const xml = await out.text(`word/${footers[2 * i]}`);
+    assert.match(xml, new RegExp(`> PAGEREF _DocfitEnd${i + 1} </w:instrText>`));
+    assert.match(xml, /> PAGE </);
+  }
+  assert.equal(new Set(footers).size, 3);
+});
