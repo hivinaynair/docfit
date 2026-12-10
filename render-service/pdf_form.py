@@ -13,6 +13,7 @@ Every line of text is fixed where it was, so text does not reflow: right for a f
 """
 
 import io
+import re
 import statistics
 import zipfile
 from xml.sax.saxutils import escape
@@ -28,6 +29,8 @@ MAX_PICTURE = 1_500_000  # bytes; a page that is mostly photograph goes in as JP
 # its paragraphs flowing, which matters more there.
 MIN_BLANKS = 3
 CURRENCY = {"₹", "$", "€", "£", "Rs", "Rs.", "INR"}
+# characters XML 1.0 does not allow: one of them makes the whole .docx unreadable
+NOT_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 # ---------------------------------------------------------------- reading the page
 
@@ -105,7 +108,9 @@ def _segments(page) -> list[dict]:
         for span in spans:
             if merged and not span["text"].strip() and any(b[0] < span["bbox"][2] - 1 and b[2] > span["bbox"][0] + 1 for b in inked):
                 continue  # the space left for a sign drawn over it
-            text = span["text"]
+            if "\x00" in span["text"] or "\ufffd" in span["text"]:
+                continue  # glyphs with no known character ("₹" from a font that does not say): left in the picture
+            text = NOT_XML.sub(" ", span["text"]).replace("\t", " ")  # a tab would jump to a tab stop
             if hidden and text.strip() and not _seen(text, span["bbox"], hidden):
                 continue
             if not text.strip():
@@ -377,10 +382,14 @@ TINY = '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>'
 tw = lambda pt: int(round(pt * 20))
 
 
+def _xml(text: str) -> str:
+    return escape(NOT_XML.sub("", text), {'"': "&quot;"})
+
+
 def _rpr(run: dict, spacing: float = 0.0) -> str:
     color = f'{run["color"] & 0xFFFFFF:06X}'
     return (
-        f'<w:rPr><w:rFonts w:ascii="{escape(run["font"])}" w:hAnsi="{escape(run["font"])}" w:cs="{escape(run["font"])}"/>'
+        f'<w:rPr><w:rFonts w:ascii="{_xml(run["font"])}" w:hAnsi="{_xml(run["font"])}" w:cs="{_xml(run["font"])}"/>'
         + ("<w:b/><w:bCs/>" if run["bold"] else "")
         + ("<w:i/><w:iCs/>" if run["italic"] else "")
         + f'<w:color w:val="{color}"/>'
@@ -399,7 +408,7 @@ def _tracking(run: dict) -> float:
 
 
 def _runs(seg: dict) -> str:
-    return "".join(f'<w:r>{_rpr(r, _tracking(r))}<w:t xml:space="preserve">{escape(r["text"])}</w:t></w:r>' for r in seg["runs"])
+    return "".join(f'<w:r>{_rpr(r, _tracking(r))}<w:t xml:space="preserve">{_xml(r["text"])}</w:t></w:r>' for r in seg["runs"])
 
 
 def _line(seg: dict, before: float = 0) -> str:
@@ -674,7 +683,8 @@ def same_layout(original: bytes, rendered: bytes) -> bool:
             if pa.rotation != pb.rotation or abs(pa.rect.width - pb.rect.width) > 2 or abs(pa.rect.height - pb.rect.height) > 2:
                 return False
             hidden = _hidden(pa)  # not seen in the original, so not written back
-            want, got = [w for w in pa.get_text("words") if not hidden or _seen(w[4], w[:4], hidden)], pb.get_text("words")
+            want = [w for w in pa.get_text("words") if (not hidden or _seen(w[4], w[:4], hidden)) and "\x00" not in w[4] and "\ufffd" not in w[4]]
+            got = pb.get_text("words")
             total += max(len(want), len(got))
             off += _unmatched(want, got) + _unmatched(got, want)
         return total > 0 and off <= MAX_MOVED * total

@@ -9,6 +9,7 @@ import re
 import sys
 import zipfile
 import io
+from xml.etree import ElementTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pdf_form  # noqa: E402
@@ -203,5 +204,21 @@ xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(data))).read("word/document.xm
 passed &= check("text not seen is not written back", "INVISIBLE" not in xml and "OLD SCHOOL" not in xml and "New School" in xml)
 passed &= check("and is not looked for in the result", pdf_form.same_layout(data, make(lambda p: (form(p), p.insert_text((60, 640), "New School", fontsize=14)))))
 passed &= check("but text the original does not show is", not pdf_form.same_layout(make(form), make(unseen)))
+
+# characters XML does not allow, in the text of a form: the .docx must still be readable
+def control_chars(page):
+    form(page)
+    page.insert_text((60, 600), "Ctl\x01char:", fontsize=11)
+    page.insert_text((60, 630), "Tab\there:", fontsize=11)
+
+
+xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(make(control_chars)))).read("word/document.xml").decode()
+try:
+    ElementTree.fromstring(xml)
+    parsed = True
+except ElementTree.ParseError:
+    parsed = False
+passed &= check("text with control characters still makes a readable .docx", parsed and "Ctl char:" in re.sub("<[^>]+>", "", xml) and "Tab here:" in re.sub("<[^>]+>", "", xml))
+passed &= check("and so does a font name with a quote in it", pdf_form._xml('Odd"Font\x00') == "Odd&quot;Font")
 
 sys.exit(0 if passed else 1)
