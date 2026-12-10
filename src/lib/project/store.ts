@@ -38,13 +38,14 @@ export type SpreadsheetSlot =
   | { status: "reading"; file: FileMeta; stage: number; fraction: number }
   | { status: "pickSheet"; file: FileMeta; sheets: SheetInfo[]; selectedId: string }
   | { status: "ready"; data: Spreadsheet }
-  | { status: "problem"; problem: SpreadsheetProblem; file: FileMeta };
+  /** `kept`: name of the file the step had before, which "Keep …" goes back to. */
+  | { status: "problem"; problem: SpreadsheetProblem; file: FileMeta; kept?: string };
 
 export type TemplateSlot =
   | { status: "empty" }
   | { status: "reading"; file: FileMeta; stage: number; fraction: number }
   | { status: "ready"; data: Template }
-  | { status: "problem"; problem: TemplateProblem; file: FileMeta };
+  | { status: "problem"; problem: TemplateProblem; file: FileMeta; kept?: string };
 
 export type MatchSlot =
   | { status: "idle" }
@@ -233,6 +234,10 @@ export interface ProjectActions {
   redo(): void;
   /** Send any grouped edits now and wait until every save has finished. False if one failed. */
   saveDraft(): Promise<boolean>;
+  /** Send any grouped edits now, without waiting (the page is being hidden or closed). */
+  flushSaves(): void;
+  /** Whether some change has not reached the server yet (grouped, on its way, or failed). */
+  hasUnsavedChanges(): boolean;
 
   // Step 5
   openExport(): void;
@@ -304,20 +309,26 @@ export function createProjectStore(
 
   return createStore<ProjectState & ProjectActions>()((set, get) => {
     /** Run a server save, counting it for the "Saving…" indicator. */
-    const track = <T,>(p: Promise<T>): Promise<T | undefined> => {
+    /* "Couldn't save" stays up until a later save succeeds: a review save that failed is sent
+       again (see persistReview), so the warning goes only once the server has everything. */
+    /* `edits`: the save carries the user's own changes (review edits), which a 409 throws away. */
+    const track = <T,>(p: Promise<T>, opts: { onFail?: (e: unknown) => void; edits?: boolean } = {}): Promise<T | undefined> => {
       const bump = (d: number, failed?: boolean) => {
         const cur = get().sync;
         set({ sync: { ...cur, saving: Math.max(0, cur.saving + d), failed: failed ?? cur.failed } });
       };
-      bump(1, false);
+      bump(1);
       return p.then(
         (v) => {
-          bump(-1);
+          bump(-1, unsavedBase ? undefined : false);
           return v;
         },
         (e) => {
+          const already = get().sync.failed;
           bump(-1, true);
-          if (!isAbort(e) && !steppedBack(e)) set({ toast: "We couldn't save your last change. Check your connection and try again." });
+          opts.onFail?.(e);
+          // Once is enough: the retries that follow fail quietly until one gets through.
+          if (!isAbort(e) && !steppedBack(e, opts.edits) && !already) set({ toast: "We couldn't save your last change. Check your connection and try again." });
           return undefined;
         }
       );
@@ -338,8 +349,19 @@ export function createProjectStore(
         return s && s.pageCount !== d.pageCount ? { ...d, pageCount: s.pageCount } : d;
       });
       set({ review: { ...r, documents, issues: payload.issues, pdfUrls: payload.pdfUrls } });
+      settleActiveIssue();
+    };
+
+    /** The place last typed in: an issue found there after its save is the one to show. */
+    let lastEdit: { documentId: string; placeId: string } | null = null;
+    /* Issues came or went without the user choosing one (a save's re-check, undo): keep one active
+       while any are open, so the bar never says "– of N" with no card. The page stays where it is. */
+    const settleActiveIssue = () => {
       const ui = get().reviewUi;
-      if (ui.activeIssueId && !openIssues().some((i) => i.id === ui.activeIssueId)) set({ reviewUi: { ...ui, activeIssueId: null } });
+      const list = openIssues();
+      if (ui.activeIssueId && list.some((i) => i.id === ui.activeIssueId)) return;
+      const next = list.find((i) => i.documentId === lastEdit?.documentId && i.placeId === lastEdit?.placeId) ?? list[0];
+      if ((next?.id ?? null) !== ui.activeIssueId) set({ reviewUi: { ...ui, activeIssueId: next?.id ?? null } });
     };
 
     const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -349,26 +371,77 @@ export function createProjectStore(
        while a save is on its way are sent together as the next save, not queued one by one. */
     let saveInFlight = false;
     let unsentBase: ReviewData | null = null;
+    /* After a failed save, what the server still has. Later saves send everything changed since
+       then (not only their own change), so the failed change is never dropped. */
+    let unsavedBase: ReviewData | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryDelay = 4000;
+    /** Send what the server is missing again, without waiting for another edit. */
+    const retrySave = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      const r = get().review;
+      if (!unsavedBase || r.status !== "ready") return;
+      const { status: _s, ...cur } = r;
+      void _s;
+      persistReview(cur, cur);
+    };
+    const scheduleRetry = () => {
+      if (retryTimer) return;
+      retryTimer = setTimeout(retrySave, retryDelay);
+      retryDelay = Math.min(30_000, retryDelay * 2);
+      if (typeof window !== "undefined") window.addEventListener("online", retrySave);
+    };
+    const stopRetry = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      retryDelay = 4000;
+      if (typeof window !== "undefined") window.removeEventListener("online", retrySave);
+    };
+    const savedAll = () => {
+      unsavedBase = null;
+      stopRetry();
+      if (get().sync.failed) set({ sync: { ...get().sync, failed: false } });
+    };
     const persistReview = (prev: ReviewData, next: ReviewData) => {
       if (!sync) return;
-      if (saveInFlight) {
+      if (saveInFlight || fixRunning) {
         unsentBase ??= prev;
         return;
       }
+      const from = unsavedBase ?? prev;
       const change: ReviewChange = {};
-      const before = new Map(prev.documents.map((d) => [d.id, d]));
+      const before = new Map(from.documents.map((d) => [d.id, d]));
       const docs = next.documents.filter((d) => {
         const p = before.get(d.id);
         return !p || !same(p.values, d.values) || !same(p.styles, d.styles);
       });
       if (docs.length) change.documents = docs.map((d) => ({ id: d.id, values: d.values, styles: d.styles }));
-      if (!same(prev.globalStyles, next.globalStyles)) change.globalStyles = next.globalStyles;
-      if (!same(prev.labels, next.labels)) change.labels = next.labels;
-      if (!same(prev.dismissed, next.dismissed)) change.dismissed = next.dismissed;
-      if (!Object.keys(change).length) return;
+      if (!same(from.globalStyles, next.globalStyles)) change.globalStyles = next.globalStyles;
+      if (!same(from.labels, next.labels)) change.labels = next.labels;
+      if (!same(from.dismissed, next.dismissed)) change.dismissed = next.dismissed;
+      if (!Object.keys(change).length) {
+        // e.g. undo back to what the server has: nothing is left to send
+        if (unsavedBase) savedAll();
+        return;
+      }
       saveInFlight = true;
-      void track(sync.saveReview(change)).then((payload) => {
+      let conflict = false;
+      void track(sync.saveReview(change), {
+        edits: true,
+        onFail: (e) => {
+          conflict = (e as { status?: number } | null)?.status === 409;
+        },
+      }).then((payload) => {
         saveInFlight = false;
+        if (payload === undefined) {
+          // Failed: keep what the server still has and try again shortly (or when back online).
+          // A 409 means the documents were made again: the page reloads them instead.
+          if (!conflict) {
+            unsavedBase = from;
+            scheduleRetry();
+          }
+        } else savedAll();
         if (payload) mergeRender(payload);
         const base = unsentBase;
         unsentBase = null;
@@ -378,6 +451,55 @@ export function createProjectStore(
         void _s;
         persistReview(base, cur);
       });
+    };
+
+    /* While a fix runs, edits wait (like during a save): the fix's result replaces the documents,
+       then what the user changed meanwhile is put back on top and sent as one save. */
+    let fixRunning = false;
+    /** The fixed documents, keeping each value and style the user changed while the fix ran. */
+    const keepEdits = (start: FilledDocument[], fixed: FilledDocument[], local: FilledDocument[]) => {
+      const before = new Map(start.map((d) => [d.id, d]));
+      const mine = new Map(local.map((d) => [d.id, d]));
+      const pick = <T,>(was: Record<string, T>, now: Record<string, T>, out: Record<string, T>) => {
+        const res = { ...out };
+        for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
+          if (same(was[k], now[k])) continue;
+          if (k in now) res[k] = now[k];
+          else delete res[k];
+        }
+        return res;
+      };
+      return fixed.map((f) => {
+        const s = before.get(f.id);
+        const l = mine.get(f.id);
+        if (!s || !l || (same(s.values, l.values) && same(s.styles, l.styles))) return f;
+        return { ...f, values: pick(s.values, l.values, f.values), styles: pick(s.styles, l.styles, f.styles) };
+      });
+    };
+    const runFix = async (list: Issue[], fix: FixSuggestion | undefined, failed: string) => {
+      const r = get().review;
+      if (r.status !== "ready") return;
+      fixRunning = true;
+      let fixedDocs: FilledDocument[] | null = null;
+      try {
+        const res = await backend.fixIssues(list, { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }, { fix });
+        fixedDocs = res.documents;
+        commitReview(
+          (d) => ({ ...d, documents: keepEdits(r.documents, res.documents, d.documents), issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }),
+          { persist: false }
+        );
+      } catch {
+        set({ toast: failed });
+      }
+      fixRunning = false;
+      // Send what was changed during the fix, measured from what the server now has.
+      const held = unsentBase;
+      unsentBase = null;
+      const cur = get().review;
+      if (!held || cur.status !== "ready") return;
+      const { status: _s, ...now } = cur;
+      void _s;
+      persistReview(fixedDocs ? { ...held, documents: fixedDocs } : held, now);
     };
 
     const readyReview = (p: ReviewPayload): ReviewSlot => ({
@@ -409,6 +531,8 @@ export function createProjectStore(
     /** The snapshot's prepare job, for `resume` to follow. */
     let pendingJob: ProjectSnapshot["prepareJob"] = null;
     const hydrate = (snap: ProjectSnapshot) => {
+      unsavedBase = null;
+      stopRetry();
       kept.sheet = null;
       kept.template = null;
       const review: ReviewSlot = snap.review
@@ -453,7 +577,8 @@ export function createProjectStore(
      * The server moved the project back a step (it read the template again and the places
      * changed, or the documents are being prepared again): show what it has now.
      */
-    const steppedBack = (e: unknown): boolean => {
+    /* `lostEdits`: the rejected save carried the user's changes; they are gone, so say so. */
+    const steppedBack = (e: unknown, lostEdits = false): boolean => {
       const err = e as { status?: number; body?: { error?: string } | null } | null;
       const code = err?.body?.error;
       if (!sync || err?.status !== 409 || (code !== "no_matches" && code !== "not_prepared")) return false;
@@ -463,6 +588,7 @@ export function createProjectStore(
           hydrate(snap);
           resume();
           if (get().match.status === "idle") set({ toast: "We read your template again and its places changed. Match your columns again." });
+          else if (lostEdits) set({ toast: "Your documents were made again, so your last change wasn't kept. Make it again if you still need it." });
         })
         .catch(() => {});
       return true;
@@ -487,6 +613,20 @@ export function createProjectStore(
      * a file we can't read goes back to it.
      */
     const kept: { sheet: SpreadsheetSlot | null; template: TemplateSlot | null } = { sheet: null, template: null };
+    /** Remember what a step shows before a new file takes its place (a file already kept stays kept). */
+    const keepSheet = () => {
+      const before = get().spreadsheet;
+      if (before.status === "ready") kept.sheet = before;
+      else if (before.status === "empty") kept.sheet = null;
+    };
+    const keepTemplate = () => {
+      const before = get().template;
+      if (before.status === "ready") kept.template = before;
+      else if (before.status === "empty") kept.template = null;
+    };
+    const keptSheetName = () =>
+      kept.sheet?.status === "ready" ? kept.sheet.data.file.name : kept.sheet?.status === "pickSheet" ? kept.sheet.file.name : undefined;
+    const keptTemplateName = () => (kept.template?.status === "ready" ? kept.template.data.file.name : undefined);
     const backToSheet = (): SpreadsheetSlot => {
       const slot = kept.sheet ?? { status: "empty" };
       kept.sheet = null;
@@ -524,9 +664,7 @@ export function createProjectStore(
 
     const readSpreadsheetFile = async (input: File | FileMeta) => {
       const file = toFileMeta(input);
-      const before = get().spreadsheet;
-      if (before.status === "ready") kept.sheet = before;
-      else if (before.status === "empty") kept.sheet = null;
+      keepSheet();
       const hadFile = !!kept.sheet;
       const c = controller("sheet");
       set({ spreadsheet: { status: "reading", file, stage: 0, fraction: 0 } });
@@ -542,7 +680,7 @@ export function createProjectStore(
           return;
         }
         if (res.kind === "problem") {
-          set({ spreadsheet: { status: "problem", problem: serverSide(res.problem), file } });
+          set({ spreadsheet: { status: "problem", problem: serverSide(res.problem), file, kept: keptSheetName() } });
           return;
         }
         // Accepted: the new file replaces the old one and everything built on it.
@@ -557,7 +695,7 @@ export function createProjectStore(
           set({ spreadsheet: { status: "pickSheet", file, sheets: res.sheets, selectedId: res.suggestedSheetId } });
         }
       } catch (e) {
-        if (!isAbort(e) && !c.signal.aborted) set({ spreadsheet: { status: "problem", problem: readFailure(e), file } });
+        if (!isAbort(e) && !c.signal.aborted) set({ spreadsheet: { status: "problem", problem: readFailure(e), file, kept: keptSheetName() } });
       } finally {
         void catchUp();
       }
@@ -565,9 +703,7 @@ export function createProjectStore(
 
     const readTemplateFile = async (input: File | FileMeta) => {
       const file = toFileMeta(input);
-      const before = get().template;
-      if (before.status === "ready") kept.template = before;
-      else if (before.status === "empty") kept.template = null;
+      keepTemplate();
       const hadFile = !!kept.template;
       const c = controller("template");
       set({ template: { status: "reading", file, stage: 0, fraction: 0 } });
@@ -583,7 +719,7 @@ export function createProjectStore(
           return;
         }
         if (res.kind !== "ok") {
-          set({ template: { status: "problem", problem: serverSide(res.problem), file } });
+          set({ template: { status: "problem", problem: serverSide(res.problem), file, kept: keptTemplateName() } });
           return;
         }
         // Accepted: the new file replaces the old one and everything built on it.
@@ -591,7 +727,7 @@ export function createProjectStore(
         resetDownstream();
         set({ template: { status: "ready", data: res.template } });
       } catch (e) {
-        if (!isAbort(e) && !c.signal.aborted) set({ template: { status: "problem", problem: readFailure(e), file } });
+        if (!isAbort(e) && !c.signal.aborted) set({ template: { status: "problem", problem: readFailure(e), file, kept: keptTemplateName() } });
       } finally {
         void catchUp();
       }
@@ -701,7 +837,9 @@ export function createProjectStore(
         set({ dialog: null });
         const problem = checkSpreadsheetFile(file);
         if (problem) {
-          set({ spreadsheet: { status: "problem", problem, file } });
+          // The file in use stays until a new one is accepted: "Keep …" and cancelling go back to it.
+          keepSheet();
+          set({ spreadsheet: { status: "problem", problem, file, kept: keptSheetName() } });
           return;
         }
         void readSpreadsheetFile(input);
@@ -795,7 +933,8 @@ export function createProjectStore(
         set({ dialog: null });
         const problem = checkTemplateFile(file);
         if (problem) {
-          set({ template: { status: "problem", problem, file } });
+          keepTemplate();
+          set({ template: { status: "problem", problem, file, kept: keptTemplateName() } });
           return;
         }
         void readTemplateFile(input);
@@ -971,12 +1110,7 @@ export function createProjectStore(
         if (!issue) return;
         const index = openIssues().findIndex((i) => i.id === issueId);
         set({ reviewUi: { ...get().reviewUi, fixing: true } });
-        try {
-          const res = await backend.fixIssues([issue], { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }, { fix });
-          commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }), { persist: false });
-        } catch {
-          set({ toast: "We couldn't fix that. Try again." });
-        }
+        await runFix([issue], fix, "We couldn't fix that. Try again.");
         // The pages changed, so the suggestions are worked out again.
         set({ reviewUi: { ...get().reviewUi, fixing: false, fixes: {} } });
         afterIssuesChanged(index);
@@ -986,13 +1120,8 @@ export function createProjectStore(
         if (r.status !== "ready") return;
         const list = openIssues().filter((i) => i.type === type);
         set({ reviewUi: { ...get().reviewUi, fixing: true } });
-        try {
-          // A shorter wording belongs to one value: for the others it is worked out per place.
-          const res = await backend.fixIssues(list, { documents: r.documents, issues: r.issues, pdfUrls: r.pdfUrls }, { fix: fix && { kind: fix.kind } });
-          commitReview((d) => ({ ...d, documents: res.documents, issues: res.issues, pdfUrls: res.pdfUrls ?? d.pdfUrls }), { persist: false });
-        } catch {
-          set({ toast: "We couldn't fix those. Try again." });
-        }
+        // A shorter wording belongs to one value: for the others it is worked out per place.
+        await runFix(list, fix && { kind: fix.kind }, "We couldn't fix those. Try again.");
         set({ reviewUi: { ...get().reviewUi, fixing: false, fixes: {} } });
         afterIssuesChanged(0);
       },
@@ -1019,6 +1148,7 @@ export function createProjectStore(
         flushPending();
       },
       editValue: (documentId, placeId, value) => {
+        lastEdit = { documentId, placeId };
         const index = openIssues().findIndex((i) => i.documentId === documentId && i.placeId === placeId);
         commitReview((d) => {
           const documents = d.documents.map((doc) =>
@@ -1138,10 +1268,16 @@ export function createProjectStore(
       },
       saveDraft: async () => {
         flushPending();
+        retrySave();
         const t0 = Date.now();
         while (get().sync.saving > 0 && Date.now() - t0 < 30_000) await new Promise((r) => setTimeout(r, 150));
         return get().sync.saving === 0 && !get().sync.failed;
       },
+      flushSaves: () => {
+        flushPending();
+        if (unsavedBase) retrySave();
+      },
+      hasUnsavedChanges: () => !!pendingBase || !!unsavedBase || get().sync.saving > 0,
       undo: () => {
         flushPending();
         const { history, review } = get();
@@ -1153,6 +1289,7 @@ export function createProjectStore(
           review: { status: "ready", ...prev },
           history: { past: history.past.slice(0, -1), future: [cur, ...history.future] },
         });
+        settleActiveIssue();
         persistReview(cur, prev);
       },
       redo: () => {
@@ -1164,6 +1301,7 @@ export function createProjectStore(
         const [first, ...rest] = history.future;
         const next = { ...first, pdfUrls: cur.pdfUrls };
         set({ review: { status: "ready", ...next }, history: { past: [...history.past, cur], future: rest } });
+        settleActiveIssue();
         persistReview(cur, next);
       },
 

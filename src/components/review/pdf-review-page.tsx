@@ -41,6 +41,7 @@ export function PdfReviewPage({
   onPlaceClick,
   onEditCommit,
   onEditCancel,
+  fillable,
 }: {
   url: string;
   pageIndex: number;
@@ -66,6 +67,8 @@ export function PdfReviewPage({
   onPlaceClick?: (placeId: string) => void;
   onEditCommit?: (placeId: string, value: string) => void;
   onEditCancel?: () => void;
+  /** Places that should have a value (matched to a column or a text): an empty one can be typed in from its label. */
+  fillable?: string[];
 }) {
   const { page, text, aspect, failed } = usePdfPage(url, pageIndex);
   const height = width * aspect;
@@ -103,6 +106,14 @@ export function PdfReviewPage({
     const value = rects.get(issue.placeId);
     const rect = value ?? labelRect(issue.placeId);
     if (rect) issueMarks.push({ issue, rect, onLabel: !value });
+  }
+
+  // Empty places with no issue (skipped, or cleared and not checked yet): their label starts an edit.
+  const emptyMarks: { placeId: string; rect: PageRect }[] = [];
+  for (const placeId of fillable ?? []) {
+    if (values[placeId]?.trim() || issueAt.has(placeId) || placeId === editing) continue;
+    const rect = labelRect(placeId);
+    if (rect) emptyMarks.push({ placeId, rect });
   }
 
   const box = (r: PageRect, pad = 3) => ({
@@ -176,6 +187,17 @@ export function PdfReviewPage({
           />
         )
       )}
+      {onPlaceClick &&
+        emptyMarks.map(({ placeId, rect }) => (
+          <button
+            key={placeId}
+            type="button"
+            aria-label={`Edit ${places.find((p) => p.id === placeId)?.label ?? placeId}: empty`}
+            className="absolute cursor-text rounded-[3px] border-none bg-transparent p-0 outline-offset-2 hover:bg-cobalt-subtle/40 focus-visible:outline-2 focus-visible:outline-cobalt"
+            style={box(rect)}
+            onClick={() => onPlaceClick(placeId)}
+          />
+        ))}
       {editing && editAt && (
         <div className="absolute z-[5]" style={editAt}>
           <div className="relative">

@@ -96,6 +96,8 @@ export function TemplateStep() {
               } else choose();
             }}
             onSecondary={slot.problem === "tooLarge" ? () => router.push("/plans") : choose}
+            keptName={slot.kept}
+            onKeep={a.resetTemplate}
           />
         </>
       );

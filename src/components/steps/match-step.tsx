@@ -98,8 +98,8 @@ export function MatchStep({ autoStart = true }: { autoStart?: boolean }) {
         />
         <ContinueMatchDialog
           open={dialog?.kind === "continueMatch"}
-          emptyPlaces={emptyPlaces.map(label)}
-          unsurePlaces={slot.matches.filter((m) => matchStatus(m) === "unsure").map((m) => label(m.placeId))}
+          emptyPlaces={emptyPlaces.map((id) => ({ id, label: label(id) }))}
+          unsurePlaces={slot.matches.filter((m) => matchStatus(m) === "unsure").map((m) => ({ id: m.placeId, label: label(m.placeId) }))}
           onOpenChange={(o) => !o && a.closeDialog()}
           onContinue={goOn}
         />
