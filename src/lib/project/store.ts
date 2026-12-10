@@ -304,20 +304,25 @@ export function createProjectStore(
 
   return createStore<ProjectState & ProjectActions>()((set, get) => {
     /** Run a server save, counting it for the "Saving…" indicator. */
-    const track = <T,>(p: Promise<T>): Promise<T | undefined> => {
+    /* "Couldn't save" stays up until a later save succeeds: a review save that failed is sent
+       again (see persistReview), so the warning goes only once the server has everything. */
+    const track = <T,>(p: Promise<T>, onFail?: (e: unknown) => void): Promise<T | undefined> => {
       const bump = (d: number, failed?: boolean) => {
         const cur = get().sync;
         set({ sync: { ...cur, saving: Math.max(0, cur.saving + d), failed: failed ?? cur.failed } });
       };
-      bump(1, false);
+      bump(1);
       return p.then(
         (v) => {
-          bump(-1);
+          bump(-1, unsavedBase ? undefined : false);
           return v;
         },
         (e) => {
+          const already = get().sync.failed;
           bump(-1, true);
-          if (!isAbort(e) && !steppedBack(e)) set({ toast: "We couldn't save your last change. Check your connection and try again." });
+          onFail?.(e);
+          // Once is enough: the retries that follow fail quietly until one gets through.
+          if (!isAbort(e) && !steppedBack(e) && !already) set({ toast: "We couldn't save your last change. Check your connection and try again." });
           return undefined;
         }
       );
@@ -349,26 +354,74 @@ export function createProjectStore(
        while a save is on its way are sent together as the next save, not queued one by one. */
     let saveInFlight = false;
     let unsentBase: ReviewData | null = null;
+    /* After a failed save, what the server still has. Later saves send everything changed since
+       then (not only their own change), so the failed change is never dropped. */
+    let unsavedBase: ReviewData | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryDelay = 4000;
+    /** Send what the server is missing again, without waiting for another edit. */
+    const retrySave = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      const r = get().review;
+      if (!unsavedBase || r.status !== "ready") return;
+      const { status: _s, ...cur } = r;
+      void _s;
+      persistReview(cur, cur);
+    };
+    const scheduleRetry = () => {
+      if (retryTimer) return;
+      retryTimer = setTimeout(retrySave, retryDelay);
+      retryDelay = Math.min(30_000, retryDelay * 2);
+      if (typeof window !== "undefined") window.addEventListener("online", retrySave);
+    };
+    const stopRetry = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      retryDelay = 4000;
+      if (typeof window !== "undefined") window.removeEventListener("online", retrySave);
+    };
+    const savedAll = () => {
+      unsavedBase = null;
+      stopRetry();
+      if (get().sync.failed) set({ sync: { ...get().sync, failed: false } });
+    };
     const persistReview = (prev: ReviewData, next: ReviewData) => {
       if (!sync) return;
       if (saveInFlight) {
         unsentBase ??= prev;
         return;
       }
+      const from = unsavedBase ?? prev;
       const change: ReviewChange = {};
-      const before = new Map(prev.documents.map((d) => [d.id, d]));
+      const before = new Map(from.documents.map((d) => [d.id, d]));
       const docs = next.documents.filter((d) => {
         const p = before.get(d.id);
         return !p || !same(p.values, d.values) || !same(p.styles, d.styles);
       });
       if (docs.length) change.documents = docs.map((d) => ({ id: d.id, values: d.values, styles: d.styles }));
-      if (!same(prev.globalStyles, next.globalStyles)) change.globalStyles = next.globalStyles;
-      if (!same(prev.labels, next.labels)) change.labels = next.labels;
-      if (!same(prev.dismissed, next.dismissed)) change.dismissed = next.dismissed;
-      if (!Object.keys(change).length) return;
+      if (!same(from.globalStyles, next.globalStyles)) change.globalStyles = next.globalStyles;
+      if (!same(from.labels, next.labels)) change.labels = next.labels;
+      if (!same(from.dismissed, next.dismissed)) change.dismissed = next.dismissed;
+      if (!Object.keys(change).length) {
+        // e.g. undo back to what the server has: nothing is left to send
+        if (unsavedBase) savedAll();
+        return;
+      }
       saveInFlight = true;
-      void track(sync.saveReview(change)).then((payload) => {
+      let conflict = false;
+      void track(sync.saveReview(change), (e) => {
+        conflict = (e as { status?: number } | null)?.status === 409;
+      }).then((payload) => {
         saveInFlight = false;
+        if (payload === undefined) {
+          // Failed: keep what the server still has and try again shortly (or when back online).
+          // A 409 means the documents were made again: the page reloads them instead.
+          if (!conflict) {
+            unsavedBase = from;
+            scheduleRetry();
+          }
+        } else savedAll();
         if (payload) mergeRender(payload);
         const base = unsentBase;
         unsentBase = null;
@@ -409,6 +462,8 @@ export function createProjectStore(
     /** The snapshot's prepare job, for `resume` to follow. */
     let pendingJob: ProjectSnapshot["prepareJob"] = null;
     const hydrate = (snap: ProjectSnapshot) => {
+      unsavedBase = null;
+      stopRetry();
       kept.sheet = null;
       kept.template = null;
       const review: ReviewSlot = snap.review
@@ -1138,6 +1193,7 @@ export function createProjectStore(
       },
       saveDraft: async () => {
         flushPending();
+        retrySave();
         const t0 = Date.now();
         while (get().sync.saving > 0 && Date.now() - t0 < 30_000) await new Promise((r) => setTimeout(r, 150));
         return get().sync.saving === 0 && !get().sync.failed;

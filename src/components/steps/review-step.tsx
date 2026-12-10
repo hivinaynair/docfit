@@ -177,14 +177,15 @@ function SaveDraftButton() {
 function SaveStatus() {
   const { saving, failed } = useProject((s) => s.sync);
   // Saving happens on its own; say so only while it's under way or when it failed.
-  const state = failed ? ([CloudAlert, "Couldn't save", "text-issue"] as const) : saving > 0 ? ([LoaderCircle, "Saving…", "text-text-2"] as const) : null;
+  // After a failure the change is sent again: "Saving…" while that try is on its way.
+  const state = saving > 0 ? ([LoaderCircle, "Saving…", "text-text-2"] as const) : failed ? ([CloudAlert, "Couldn't save", "text-issue"] as const) : null;
   return (
     <span role="status" aria-live="polite" className={`flex items-center gap-1.5 text-[13px] leading-5 font-medium whitespace-nowrap ${state ? "mr-2" : ""} ${state?.[2] ?? ""}`}>
       {state && (
         <>
           {(() => {
             const Icon = state[0];
-            return <Icon size={16} strokeWidth={1.8} aria-hidden className={!failed ? "animate-spin" : undefined} />;
+            return <Icon size={16} strokeWidth={1.8} aria-hidden className={saving > 0 ? "animate-spin" : undefined} />;
           })()}
           {state[1]}
         </>
