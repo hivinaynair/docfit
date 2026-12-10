@@ -538,24 +538,31 @@ def _picture(pix) -> tuple[str, bytes]:
     return ("png", png) if len(png) <= MAX_PICTURE else ("jpeg", pix.tobytes("jpeg", jpg_quality=85))
 
 
+def _section(rect) -> str:
+    orient = ' w:orient="landscape"' if rect.width > rect.height else ""
+    return (
+        f'<w:sectPr><w:pgSz w:w="{tw(rect.width)}" w:h="{tw(rect.height)}"{orient}/>'
+        '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>'
+    )
+
+
 def to_docx(data: bytes) -> bytes:
     doc = pymupdf.open(stream=data, filetype="pdf")
-    body, media = "", []
+    body, media, last = "", [], None
     try:
         for n, page in enumerate(doc, start=1):
             info = _read(page)
             pix = _background(page)
             media.append(_picture(pix))
-            if n > 1:
-                body += f'<w:p><w:pPr>{TINY}</w:pPr><w:r><w:br w:type="page"/></w:r></w:p>'
+            if last is not None:  # each page is a section of its own size: pages of one PDF need not match
+                body += f"<w:p><w:pPr>{TINY}{_section(last)}</w:pPr></w:p>"
             body += _page_xml(page, info, pix, f"rId{n + 1}", n)
-        first = doc[0].rect
+            last = page.rect
     finally:
         doc.close()
     document = (
         f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {W_NS}><w:body>{body}'
-        f'<w:sectPr><w:pgSz w:w="{tw(first.width)}" w:h="{tw(first.height)}"/>'
-        '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>'
+        f"{_section(last)}</w:body></w:document>"
     )
     styles = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
