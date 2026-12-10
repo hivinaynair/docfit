@@ -432,7 +432,9 @@ function inlineCandidates(para: Para): Internal[] {
   // date masks first (__/__/____, ..../..../........): one place, not one per segment
   for (const m of T.matchAll(/_{2,}(?:[ \t]*[\/\-.][ \t]*_{2,})+|_{3,}/g)) add("leader", m.index!, m.index! + m[0].length, true);
   // spaced underscores "_ _ _ _" and dash lines "----------" are blanks too
-  for (const m of T.matchAll(/_(?: _){2,}|[-–—]{4,}/g)) add("leader", m.index!, m.index! + m[0].length, true);
+  // (a line of nothing but dashes is a divider drawn across the page, not a blank)
+  const divider = !/[^-–—\s]/.test(T);
+  for (const m of T.matchAll(/_(?: _){2,}|[-–—]{4,}/g)) if (m[0][0] === "_" || !divider) add("leader", m.index!, m.index! + m[0].length, true);
   for (const m of T.matchAll(/\.{2,}(?:[ \t]*[\/\-][ \t]*\.{2,})+/g)) add("leader", m.index!, m.index! + m[0].length, true);
   for (const m of T.matchAll(/[.…](?:[.… ]*[.…])?/g)) {
     let s = m.index!;
