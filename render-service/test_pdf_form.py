@@ -144,4 +144,34 @@ doc.close()
 xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(make(stroked_table)))).read("word/document.xml").decode()
 passed &= check("text at the top of a tall row stays at the top", xml.count('<w:vAlign w:val="top"/>') == 8)
 
+# a page turned with /Rotate: a landscape form on a portrait sheet, drawn turned so it reads upright
+def turned_form(page):
+    page.set_rotation(90)
+    m = page.derotation_matrix
+    for i, lab in enumerate(["Name:", "Class:", "Town:"]):
+        page.insert_text(pymupdf.Point(60, 100 + 36 * i) * m, lab, fontsize=11, rotate=90)
+        page.draw_line(pymupdf.Point(170, 102 + 36 * i) * m, pymupdf.Point(420, 102 + 36 * i) * m, width=0.7)
+
+
+data = make(turned_form)
+doc = pymupdf.open(stream=data, filetype="pdf")
+passed &= check("a turned page is read the way it is seen", sorted(b["label"]["text"] for b in pdf_form._read(doc[0])["blanks"]) == ["Class:", "Name:", "Town:"])
+doc.close()
+xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(data))).read("word/document.xml").decode()
+passed &= check("and written as the landscape page it is", '<w:pgSz w:w="16840" w:h="11900"/>' in xml)
+flat = pymupdf.open(stream=pdf_form.upright(data), filetype="pdf")
+passed &= check("unturned, it looks the same", flat[0].rotation == 0 and flat[0].rect == pymupdf.Rect(0, 0, 842, 595) and flat[0].get_text("words")[0][4] == "Name:")
+passed &= check("a turned page does not pass as its unturned rebuild", not pdf_form.same_layout(data, flat.tobytes()) and pdf_form.same_layout(flat.tobytes(), flat.tobytes()))
+flat.close()
+
+
+def sideways(page):  # text set flat, then the page turned: it is read with the turn dropped
+    form(page)
+    page.set_rotation(270)
+
+
+flat = pymupdf.open(stream=pdf_form.upright(make(sideways)), filetype="pdf")
+passed &= check("text put on its side by the turn alone is set upright", flat[0].rotation == 0 and flat[0].rect.width == 595 and pdf_form.is_form(flat))
+flat.close()
+
 sys.exit(0 if passed else 1)

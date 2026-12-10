@@ -280,7 +280,43 @@ def _blank_lines(page, rules: list[dict], segments: list[dict], taken: set[int])
     return out
 
 
+def _turn(page) -> None:
+    """A page turned with /Rotate, made unturned so its text, its drawings and its picture share the
+    coordinates it is read in. Most often the content is drawn turned the other way so the page reads
+    upright (a landscape form on a portrait sheet): the turn is kept, built into the content. When the
+    text reads left to right only without the turn, the turn is what put it on its side: it is dropped."""
+    if not page.rotation:
+        return
+    flat = turned = 0
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            n = sum(len(s["text"].strip()) for s in line["spans"])
+            dx, dy = line.get("dir", (1, 0))
+            if abs(dx - 1) <= 0.01 and abs(dy) <= 0.01:
+                flat += n
+            else:
+                turned += n
+    if flat > turned:
+        page.set_rotation(0)
+    else:
+        page.remove_rotation()
+
+
+def upright(data: bytes) -> bytes:
+    """The PDF with no page turned by /Rotate (see `_turn`); the same bytes when none is."""
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    try:
+        if doc.needs_pass or not any(page.rotation for page in doc):
+            return data
+        for page in doc:
+            _turn(page)
+        return doc.tobytes()
+    finally:
+        doc.close()
+
+
 def _read(page) -> dict:
+    _turn(page)
     segments = _segments(page)
     rules = _rules(page)
     grids = _grids(rules, segments)
@@ -595,6 +631,9 @@ def same_layout(original: bytes, rendered: bytes) -> bool:
             return False
         total = off = 0
         for pa, pb in zip(a, b):
+            # each page its own size, the right way up
+            if pa.rotation != pb.rotation or abs(pa.rect.width - pb.rect.width) > 2 or abs(pa.rect.height - pb.rect.height) > 2:
+                return False
             want, got = pa.get_text("words"), pb.get_text("words")
             total += max(len(want), len(got))
             off += _unmatched(want, got) + _unmatched(got, want)
