@@ -46,9 +46,39 @@ def _font(name: str) -> str:
     return base or "Arial"
 
 
+def _hidden(page) -> list[tuple[str, "pymupdf.Rect"]]:
+    """Text on the page that is not seen: (text, box). Invisible text (the words of an OCR layer over a
+    scan), and text painted over by a box drawn after it (old wording whited out, a new heading typed on
+    top). It is not written back, and it stays as it is in the picture."""
+    out = [
+        (span["text"], pymupdf.Rect(span["bbox"]))
+        for block in page.get_text("dict")["blocks"]
+        for line in block.get("lines", [])
+        for span in line["spans"]
+        if span.get("alpha", 255) == 0 and span["text"].strip()
+    ]
+    boxes = [
+        (g["seqno"], g["rect"])
+        for g in page.get_drawings()
+        if g.get("fill") is not None and (g.get("fill_opacity") or 0) >= 0.99 and len(g["items"]) == 1 and g["items"][0][0] in ("re", "qu")
+    ]
+    if boxes:
+        for t in page.get_texttrace():
+            x0, y0, x1, y1 = t["bbox"]
+            if any(seq > t["seqno"] and r.x0 - 1 <= x0 and x1 <= r.x1 + 1 and r.y0 - 1 <= y0 and y1 <= r.y1 + 1 for seq, r in boxes):
+                out.append(("".join(chr(c[0]) for c in t["chars"]), pymupdf.Rect(t["bbox"])))
+    return out
+
+
+def _seen(text: str, bbox, hidden: list) -> bool:
+    x, y = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    return not any(text.strip() in t and box.x0 - 1 <= x <= box.x1 + 1 and box.y0 - 1 <= y <= box.y1 + 1 for t, box in hidden)
+
+
 def _segments(page) -> list[dict]:
-    """Pieces of text that sit together on a line: {x0, y0, x1, y1, size, runs}."""
+    """Pieces of text that sit together on a line, and are seen: {x0, y0, x1, y1, size, runs}."""
     out = []
+    hidden = _hidden(page)
     lines: list[list] = []  # [baseline, x0, x1, spans, merged]
     for block in page.get_text("dict")["blocks"]:
         if block["type"] != 0:
@@ -76,6 +106,8 @@ def _segments(page) -> list[dict]:
             if merged and not span["text"].strip() and any(b[0] < span["bbox"][2] - 1 and b[2] > span["bbox"][0] + 1 for b in inked):
                 continue  # the space left for a sign drawn over it
             text = span["text"]
+            if hidden and text.strip() and not _seen(text, span["bbox"], hidden):
+                continue
             if not text.strip():
                 if seg and text:
                     seg["runs"][-1]["text"] += " "
@@ -641,7 +673,8 @@ def same_layout(original: bytes, rendered: bytes) -> bool:
             # each page its own size, the right way up
             if pa.rotation != pb.rotation or abs(pa.rect.width - pb.rect.width) > 2 or abs(pa.rect.height - pb.rect.height) > 2:
                 return False
-            want, got = pa.get_text("words"), pb.get_text("words")
+            hidden = _hidden(pa)  # not seen in the original, so not written back
+            want, got = [w for w in pa.get_text("words") if not hidden or _seen(w[4], w[:4], hidden)], pb.get_text("words")
             total += max(len(want), len(got))
             off += _unmatched(want, got) + _unmatched(got, want)
         return total > 0 and off <= MAX_MOVED * total

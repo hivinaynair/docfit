@@ -189,4 +189,19 @@ short_labels(doc.new_page(width=595, height=842))
 passed &= check("a page of another size is not the same layout", not pdf_form.same_layout(data, doc.tobytes()))
 doc.close()
 
+# text that is not seen: an invisible OCR layer, old wording whited out with a new heading over it
+def unseen(page):
+    form(page)
+    page.insert_text((60, 600), "INVISIBLE OCR WORDS", fontsize=11, render_mode=3)
+    page.insert_text((60, 640), "OLD SCHOOL NAME", fontsize=14)
+    page.draw_rect(pymupdf.Rect(55, 625, 300, 645), fill=(1, 1, 1), color=None)
+    page.insert_text((60, 640), "New School", fontsize=14)
+
+
+data = make(unseen)
+xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(data))).read("word/document.xml").decode()
+passed &= check("text not seen is not written back", "INVISIBLE" not in xml and "OLD SCHOOL" not in xml and "New School" in xml)
+passed &= check("and is not looked for in the result", pdf_form.same_layout(data, make(lambda p: (form(p), p.insert_text((60, 640), "New School", fontsize=14)))))
+passed &= check("but text the original does not show is", not pdf_form.same_layout(make(form), make(unseen)))
+
 sys.exit(0 if passed else 1)
