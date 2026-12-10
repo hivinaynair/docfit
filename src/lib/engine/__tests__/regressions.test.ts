@@ -785,3 +785,13 @@ test("a picture with a few {{placeholders}} is a template, not a scan", () => {
   assert.equal(contentProblem(analyzeXml(doc(pic, p(r("{{Name}}")), p(r("{{Course}}"))))), null);
   assert.equal(contentProblem(analyzeXml(doc(pic, p(r("Certificate"))))), "scan");
 });
+
+test("a cell holding a nested table is not one value; the inner table's cells are", async () => {
+  const tc = (inner: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+  const inner = `<w:tbl><w:tr>${tc(p(r("Inner A")))}${tc(p(r("x")))}</w:tr></w:tbl>`;
+  const bytes = await makeDocx(`<w:tbl><w:tr>${tc(p(r("Address")))}${tc(p(r("Line one")) + inner + p(r("tail")))}</w:tr></w:tbl>` + p());
+  const an = await analyse(bytes);
+  assert.deepEqual(an.candidates.map((c) => [c.rule, c.path]), [["table_value", "body/tbl[0]/tr[0]/tc[1]/tbl[0]/tr[0]/tc[1]"]]);
+  const xml = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
+  assert.equal(texts(xml), "AddressLine oneInner AAshatail");
+});

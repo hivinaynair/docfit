@@ -400,6 +400,10 @@ function fillCell(cell: Cell, c: Internal, meta: AnalysisCandidate, value: strin
   for (const ch of Array.from(p.childNodes)) if (!isW(ch, "pPr")) p.removeChild(ch);
   if (value !== "") p.appendChild(makeRun(doc, value, rPr, mods));
   if (style?.align) setJc(p, style.align);
+  // a cell must end with a paragraph (a nested table left in it would otherwise end it)
+  let last = tc.lastChild;
+  while (last && last.nodeType !== 1) last = last.previousSibling;
+  if (isW(last, "tbl")) tc.appendChild(wEl(doc, "p"));
 }
 
 /* ---------------------------------------------------------------- labels */

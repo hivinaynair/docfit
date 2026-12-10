@@ -651,8 +651,8 @@ function tableCandidates(table: Table) {
         }
         return;
       }
-      // non-empty value cell right of a label cell
-      if (left && leftText && labelLike(leftText) && !isEmpty(left) && t.length <= 80 && !/[:：]\s*$/.test(t)) {
+      // non-empty value cell right of a label cell; a cell holding a table is layout, not one value
+      if (left && leftText && labelLike(leftText) && !isEmpty(left) && t.length <= 80 && !/[:：]\s*$/.test(t) && !cell.blocks.some((b) => b.type === "tbl")) {
         if (headerLike && cell.row === 0) return; // header row cells are labels themselves
         table.cands.push({ rule: "table_value", scope: "cell", cell, start: 0, end: 0, text: collapse(t), blank: false, underlined: false, hint: collapse(leftText) });
       }
