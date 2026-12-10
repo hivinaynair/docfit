@@ -112,7 +112,7 @@ doc.close()
 def short_labels(page):
     page.insert_text((60, 60), "Admission Form", fontsize=14)
     page.draw_line((40, 70), (555, 70), width=0.8)  # header rule
-    for i, lab in enumerate(["Name:", "Class:", "Town:"]):
+    for i, lab in enumerate(["Student name:", "Class applying for:", "Home town:"]):
         page.insert_text((60, 120 + 36 * i), lab, fontsize=11)
         page.draw_line((170, 122 + 36 * i), (420, 122 + 36 * i), width=0.7)
     page.draw_line((40, 260), (555, 260), width=0.8)  # divider
@@ -121,8 +121,11 @@ def short_labels(page):
 
 doc = pymupdf.open(stream=make(short_labels), filetype="pdf")
 info = pdf_form._read(doc[0])
-passed &= check("answer lines wider than their labels are blanks; rules across the page are not", sorted((b["label"] or b["above"])["text"] for b in info["blanks"]) == ["Class:", "Name:", "Town:"])
+passed &= check("answer lines wider than their labels are blanks; rules across the page are not", sorted((b["label"] or b["above"])["text"] for b in info["blanks"]) == ["Class applying for:", "Home town:", "Student name:"])
 passed &= check("so a simple form is a form", pdf_form.is_form(doc))
+doc.close()
+doc = pymupdf.open(stream=make(lambda p: [(p.insert_text((60, 100 + 36 * i), t, fontsize=11), p.draw_line((170, 102 + 36 * i), (420, 102 + 36 * i))) for i, t in enumerate(["Name:", "Class:", "Roll:"])]), filetype="pdf")
+passed &= check("but one with too few words to tell it from a scan is left to pdf2docx", not pdf_form.is_form(doc))
 doc.close()
 
 # a table as LibreOffice and Word print it: one stroke per row line, the columns only in upright lines
@@ -265,5 +268,19 @@ passed &= check("a box holding only a currency sign is a blank", len(info["grids
 doc.close()
 xml = zipfile.ZipFile(io.BytesIO(pdf_form.to_docx(make(signed_grid)))).read("word/document.xml").decode()
 passed &= check("and the sign is written where it was printed", xml.count(">Rs</w:t>") == 3)
+
+# a two-column table with a heading row: the heading is not a label with its value
+def headed_two_columns(page):
+    signed_grid(page)
+    page.add_redact_annot(pymupdf.Rect(60, 101, 430, 121))
+    page.apply_redactions(graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
+    page.insert_text((64, 115), "Item", fontsize=10, fontname="hebo")
+    page.insert_text((314, 115), "Amount", fontsize=10, fontname="hebo")
+
+
+doc = pymupdf.open(stream=make(headed_two_columns), filetype="pdf")
+grids = pdf_form._read(doc[0])["grids"]
+passed &= check("a heading row over a two-column table is left out of it", len(grids) == 1 and [[" ".join(s["text"] for s in c) for c in row] for row in grids[0]["cells"]] == [["Basic", ""], ["HRA", ""], ["Total", ""]])
+doc.close()
 
 sys.exit(0 if passed else 1)

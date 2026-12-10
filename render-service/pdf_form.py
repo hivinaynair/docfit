@@ -29,6 +29,9 @@ MAX_PICTURE = 1_500_000  # bytes; a page that is mostly photograph goes in as JP
 # Fewer drawn blanks than this and the page is a letter with a line or two, not a form: pdf2docx keeps
 # its paragraphs flowing, which matters more there.
 MIN_BLANKS = 3
+# Fewer letters than this over a page picture and the app takes the rebuilt file for a scan (see
+# contentProblem in the engine): such a short form is left to pdf2docx.
+MIN_TEXT = 40
 CURRENCY = {"₹", "$", "€", "£", "Rs", "Rs.", "INR"}
 # characters XML 1.0 does not allow: one of them makes the whole .docx unreadable
 NOT_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
@@ -251,6 +254,11 @@ def _grids(rules: list[dict], segments: list[dict]) -> list[dict]:
             for ci in range(1, len(row)):
                 if row[ci] and row[ci - 1] and all(s["text"] in CURRENCY for s in row[ci]):
                     signs[ri, ci], row[ci] = row[ci], []
+        # a two-column table is read as "label | value": a heading row over it ("Item | Amount") would be
+        # taken for a label with its value, so it is left out of the table and written as it is
+        bold = lambda cell: cell and all(r["bold"] for s in cell for r in s["runs"])
+        if len(xs) == 3 and len(cells) > 2 and bold(cells[0][0]) and bold(cells[0][1]) and not any(row[1] for row in cells[1:]):
+            ys, cells = ys[1:], cells[1:]
         blanks = sum(1 for row in cells for ci in range(1, len(row)) if not row[ci] and row[ci - 1])
         fits = all(s["x1"] <= xs[ci + 1] + 2 for row in cells for ci, cell in enumerate(row) for s in cell)
         if blanks and fits:  # text running across columns would wrap inside one: leave such a table as it is
@@ -381,11 +389,12 @@ def _read(page) -> dict:
 
 def is_form(doc) -> bool:
     """True when the pages hold drawn blanks: lines with nothing on them, or empty boxes beside labels."""
-    total = 0
+    total = letters = 0
     for page in doc:
         info = _read(page)
         total += len(info["blanks"]) + sum(g["blanks"] for g in info["grids"])
-    return total >= MIN_BLANKS
+        letters += sum(len("".join(s["text"].split())) for s in info["segments"])
+    return total >= MIN_BLANKS and letters >= MIN_TEXT
 
 
 # ---------------------------------------------------------------- writing the .docx
