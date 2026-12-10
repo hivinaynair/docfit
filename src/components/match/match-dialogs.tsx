@@ -260,8 +260,9 @@ export function ContinueMatchDialog({
   onContinue,
 }: {
   open: boolean;
-  emptyPlaces: string[];
-  unsurePlaces: string[];
+  /** By place: two places can share a label. */
+  emptyPlaces: { id: string; label: string }[];
+  unsurePlaces: { id: string; label: string }[];
   onOpenChange: (open: boolean) => void;
   onContinue: () => void;
 }) {
@@ -282,8 +283,8 @@ export function ContinueMatchDialog({
                   </span>
                   <ul className="m-0 flex flex-wrap gap-2 p-0">
                     {emptyPlaces.map((p) => (
-                      <li key={p} className="df-tag list-none">
-                        {p}
+                      <li key={p.id} className="df-tag list-none">
+                        {p.label}
                       </li>
                     ))}
                   </ul>
@@ -297,8 +298,8 @@ export function ContinueMatchDialog({
                   </span>
                   <ul className="m-0 flex flex-wrap gap-2 p-0">
                     {unsurePlaces.map((p) => (
-                      <li key={p} className="df-tag list-none">
-                        {p}
+                      <li key={p.id} className="df-tag list-none">
+                        {p.label}
                       </li>
                     ))}
                   </ul>
