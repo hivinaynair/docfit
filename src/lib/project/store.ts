@@ -349,8 +349,19 @@ export function createProjectStore(
         return s && s.pageCount !== d.pageCount ? { ...d, pageCount: s.pageCount } : d;
       });
       set({ review: { ...r, documents, issues: payload.issues, pdfUrls: payload.pdfUrls } });
+      settleActiveIssue();
+    };
+
+    /** The place last typed in: an issue found there after its save is the one to show. */
+    let lastEdit: { documentId: string; placeId: string } | null = null;
+    /* Issues came or went without the user choosing one (a save's re-check, undo): keep one active
+       while any are open, so the bar never says "– of N" with no card. The page stays where it is. */
+    const settleActiveIssue = () => {
       const ui = get().reviewUi;
-      if (ui.activeIssueId && !openIssues().some((i) => i.id === ui.activeIssueId)) set({ reviewUi: { ...ui, activeIssueId: null } });
+      const list = openIssues();
+      if (ui.activeIssueId && list.some((i) => i.id === ui.activeIssueId)) return;
+      const next = list.find((i) => i.documentId === lastEdit?.documentId && i.placeId === lastEdit?.placeId) ?? list[0];
+      if ((next?.id ?? null) !== ui.activeIssueId) set({ reviewUi: { ...ui, activeIssueId: next?.id ?? null } });
     };
 
     const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -1098,6 +1109,7 @@ export function createProjectStore(
         flushPending();
       },
       editValue: (documentId, placeId, value) => {
+        lastEdit = { documentId, placeId };
         const index = openIssues().findIndex((i) => i.documentId === documentId && i.placeId === placeId);
         commitReview((d) => {
           const documents = d.documents.map((doc) =>
@@ -1238,6 +1250,7 @@ export function createProjectStore(
           review: { status: "ready", ...prev },
           history: { past: history.past.slice(0, -1), future: [cur, ...history.future] },
         });
+        settleActiveIssue();
         persistReview(cur, prev);
       },
       redo: () => {
@@ -1249,6 +1262,7 @@ export function createProjectStore(
         const [first, ...rest] = history.future;
         const next = { ...first, pdfUrls: cur.pdfUrls };
         set({ review: { status: "ready", ...next }, history: { past: [...history.past, cur], future: rest } });
+        settleActiveIssue();
         persistReview(cur, next);
       },
 
