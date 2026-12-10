@@ -16,6 +16,7 @@ import { readSpreadsheet, setHeaderRow } from "../sheet/read";
 import { buildAnalysis, type EngineAnalysis } from "../template/analysis";
 import { measureCandidates } from "../template/capacity";
 import { analyzeXml } from "../template/detect";
+import { contentProblem } from "../template/read";
 import { analyzePackage, fingerprint, openDocx } from "../template/docx";
 import type { CandidateLabel } from "../template/label";
 import { pageGeometry } from "../template/layout";
@@ -776,4 +777,11 @@ test("document.xml with a UTF-8 byte order mark, or in UTF-16, is read and fille
     assert.match(out, /^<\?xml version="1.0" encoding="UTF-8"/);
     assert.match(texts(out), /^Name: Asha/);
   }
+});
+
+test("a picture with a few {{placeholders}} is a template, not a scan", () => {
+  const doc = (...ps: string[]) => `<w:document ${NS}><w:body>${ps.join("")}</w:body></w:document>`;
+  const pic = "<w:p><w:r><w:drawing/></w:r></w:p>";
+  assert.equal(contentProblem(analyzeXml(doc(pic, p(r("{{Name}}")), p(r("{{Course}}"))))), null);
+  assert.equal(contentProblem(analyzeXml(doc(pic, p(r("Certificate"))))), "scan");
 });
