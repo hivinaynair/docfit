@@ -824,3 +824,17 @@ test("moved text (w:moveTo) is visible, moved-away text (w:moveFrom) is not", ()
   const a = analyzeXml(`<w:document ${NS}><w:body>${p(r("Mother: "), mv("moveTo", "Sita Devi"))}${p(r("Father: "), mv("moveFrom", "Ramesh"))}</w:body></w:document>`);
   assert.deepEqual(a.candidates.map((c) => [c.hint, c.text, c.blank]), [["Mother", "Sita Devi", false], ["Father", "", true]]);
 });
+
+test("labels in any script: CJK and Arabic label cells and \"Label：\" lines have places", async () => {
+  const tc = (inner: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+  const row = (label: string) => `<w:tr>${tc(p(r(label)))}${tc("<w:p/>")}</w:tr>`;
+  const tbl = `<w:tbl>${row("姓名:")}${row("电话")}${row("الاسم")}</w:tbl>`;
+  const an = await analyse(await makeDocx(tbl + p(r("Имя: Иван")) + p(r("城市："))));
+  assert.deepEqual(an.candidates.map((c) => [c.rule, c.hint]), [
+    ["table_empty", "姓名:"],
+    ["table_empty", "电话"],
+    ["table_empty", "الاسم"],
+    ["label_colon", "Имя"],
+    ["label_colon", "城市"],
+  ]);
+});

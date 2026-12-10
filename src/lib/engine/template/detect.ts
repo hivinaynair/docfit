@@ -151,9 +151,10 @@ export function labelLike(s: string, maxWords = 8): boolean {
   const t = collapse(s).replace(/^(\(?[0-9ivx]{1,4}[.)]|\(?[a-h][.)])\s*/i, "");
   // bilingual labels ("वडिलांचे / पालकाचे नाव / Father’s Name") are long: count words without the "/" separators
   const words = t.split(" ").filter((w) => w !== "/" && w !== "|");
-  const bilingual = /[\u0900-\u0DFF]/.test(t) && /[A-Za-z]/.test(t);
+  const bilingual = /(?![A-Za-z\u00C0-\u024F])\p{L}/u.test(t) && /[A-Za-z]/.test(t);
   if (!t || t.length > (bilingual ? 90 : 60)) return false;
-  if (!/[A-Za-z\u0900-\u0DFF]/.test(t)) return false;
+  // any script: 姓名, الاسم, Имя, Όνομα are labels too
+  if (!/\p{L}/u.test(t)) return false;
   return words.length <= (bilingual ? maxWords + 6 : maxWords);
 }
 
@@ -438,7 +439,7 @@ function inlineCandidates(para: Para): Internal[] {
     let txt = m[0];
     // "No. ........" — the abbreviation dot belongs to the label, not to the leader
     const ab = /^\.( +)(?=[.…])/.exec(txt);
-    if (ab && /[A-Za-z]/.test(T[s - 1] ?? "")) {
+    if (ab && /\p{L}/u.test(T[s - 1] ?? "")) {
       s += ab[0].length;
       txt = txt.slice(ab[0].length);
     }
@@ -489,18 +490,18 @@ interface Sep {
 function findSeps(T: string): Sep[] {
   const seps: Sep[] = [];
   // ":-" and " - " separate; a longer dash run is a blank line, not part of the separator
-  const re = /\s*:\s*[-–—]{1,2}(?![-–—])|\s*:|\s[-–—]{1,2}(?=\s|$)/g;
+  const re = /\s*[:：]\s*[-–—]{1,2}(?![-–—])|\s*[:：]|\s[-–—]{1,2}(?=\s|$)/g;
   for (const m of T.matchAll(re)) {
     const s = m.index!;
     const e = s + m[0].length;
     const before = T[s - 1] ?? "";
     const after = T[e] ?? "";
-    if (m[0].trim().startsWith(":")) {
-      if (/\d/.test(T[s + m[0].indexOf(":") - 1] ?? "") && /\d/.test(after)) continue; // 10:30
+    if (/^[:：]/.test(m[0].trim())) {
+      if (/\d/.test(T[s + m[0].search(/[:：]/) - 1] ?? "") && /\d/.test(after)) continue; // 10:30
       if (T.slice(e, e + 2) === "//") continue; // http://
     } else {
       // dash separator: require something label-like before it on the same line
-      if (!/[A-Za-z)]/.test(before)) continue;
+      if (!/[\p{L})]/u.test(before)) continue;
     }
     seps.push({ s, e });
   }
@@ -690,7 +691,7 @@ export function analyzeXml(xml: string, opts: { part?: string; idOffset?: number
     for (const c of p.cands) {
       if (!c.hint) {
         const seg = p.text.slice(prevEnd, c.start).split(/[\t\n]| {2,}/).pop() ?? "";
-        const h = collapse(seg.replace(/\s*(:-|:|–|-)\s*$/, ""));
+        const h = collapse(seg.replace(/\s*(:-|:|：|–|-)\s*$/, ""));
         if (h && labelLike(h)) c.hint = h;
         else if (!h && p.cell) c.hint = cellLabel(p.cell);
       }
