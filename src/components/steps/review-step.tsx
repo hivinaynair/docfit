@@ -451,6 +451,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
   };
 
   const sameType = issue ? open.filter((i) => i.type === issue.type).length : 0;
+  const samePlace = issue ? open.filter((i) => i.type === issue.type && i.placeId === issue.placeId).length : 0;
   const duplicatePages =
     issue?.type === "duplicate"
       ? review.documents
@@ -610,6 +611,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                       place={places.find((p) => p.id === issue.placeId)}
                       value={issueDoc?.values[issue.placeId] ?? ""}
                       sameType={sameType}
+                      samePlace={samePlace}
                       duplicatePages={duplicatePages}
                       fixes={ui.fixes[issue.id]}
                       fixing={ui.fixing}
@@ -619,6 +621,7 @@ function ReviewWorkspace({ review }: { review: { status: "ready" } & ReviewData 
                       onFixAll={(fix) => a.fixAllOfType(issue.type, fix)}
                       onEdit={() => a.startEdit(issue.documentId, issue.placeId)}
                       onDismiss={() => a.dismissIssue(issue.id)}
+                      onDismissAll={() => a.dismissIssuesLike(issue.id)}
                       onClose={a.closeIssueCard}
                     />
                   )}

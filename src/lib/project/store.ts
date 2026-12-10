@@ -218,6 +218,8 @@ export interface ProjectActions {
   fixIssue(issueId: string, fix?: FixSuggestion): Promise<void>;
   fixAllOfType(type: IssueType, fix?: FixSuggestion): Promise<void>;
   dismissIssue(issueId: string): void;
+  /** Skip this issue and every open one of its type on the same place (one per document). */
+  dismissIssuesLike(issueId: string): void;
   startEdit(documentId: string, placeId: string): void;
   stopEdit(): void;
   editValue(documentId: string, placeId: string, value: string): void;
@@ -998,6 +1000,17 @@ export function createProjectStore(
         const index = openIssues().findIndex((i) => i.id === issueId);
         commitReview((d) => ({ ...d, dismissed: [...d.dismissed, issueId] }));
         afterIssuesChanged(index);
+      },
+      dismissIssuesLike: (issueId) => {
+        const list = openIssues();
+        const index = list.findIndex((i) => i.id === issueId);
+        if (index < 0) return;
+        const { type, placeId } = list[index];
+        const ids = list.filter((i) => i.type === type && i.placeId === placeId).map((i) => i.id);
+        commitReview((d) => ({ ...d, dismissed: [...d.dismissed, ...ids] }));
+        // carry on with the first issue that was after this one and is still open
+        const next = list.slice(index + 1).find((i) => !ids.includes(i.id));
+        afterIssuesChanged(next ? openIssues().findIndex((i) => i.id === next.id) : 0);
       },
       startEdit: (documentId, placeId) =>
         set({ reviewUi: { ...get().reviewUi, editing: { documentId, placeId } } }),

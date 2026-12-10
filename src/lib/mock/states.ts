@@ -107,6 +107,24 @@ function issueIndexOf(type: string): number {
   return prepared().issues.findIndex((i) => i.type === type);
 }
 
+/** The missing detail of the usual review state, also missing from `more` other documents. */
+function missingInMany(more: number): ProjectState {
+  const s = reviewState({ issueIndex: issueIndexOf("missing") });
+  const r = s.review;
+  if (r.status !== "ready") return s;
+  const first = r.issues.find((i) => i.type === "missing");
+  if (!first) return s;
+  const ids = new Set(r.documents.filter((d) => d.id !== first.documentId).slice(0, more).map((d) => d.id));
+  return {
+    ...s,
+    review: {
+      ...r,
+      documents: r.documents.map((d) => (ids.has(d.id) ? { ...d, values: { ...d.values, [first.placeId]: "" } } : d)),
+      issues: [...r.issues, ...[...ids].map((id) => ({ id: `missing-${id}-${first.placeId}`, type: "missing" as const, documentId: id, placeId: first.placeId }))],
+    },
+  };
+}
+
 const sheetProblem = (problem: SpreadsheetProblem, file: FileMeta): StateFixture["state"] => () =>
   base({ spreadsheet: { status: "problem", problem, file } });
 const templateProblem = (problem: TemplateProblem, file: FileMeta): StateFixture["state"] => () =>
@@ -296,6 +314,7 @@ export const STATE_FIXTURES: StateFixture[] = [
   },
   { id: "review-extra-page", group: "Review", title: "Issue: runs onto an extra page", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("extraPage") }) },
   { id: "review-missing", group: "Review", title: "Issue: missing value", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("missing") }) },
+  { id: "review-missing-many", group: "Review", title: "Issue: missing in many documents", step: "review", state: () => missingInMany(11) },
   { id: "review-duplicate", group: "Review", title: "Issue: duplicate roll number", step: "review", state: () => reviewState({ issueIndex: issueIndexOf("duplicate") }) },
   {
     id: "review-edit",

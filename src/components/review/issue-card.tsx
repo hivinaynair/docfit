@@ -20,12 +20,15 @@ const FIX_ICONS: Record<FixKind, LucideIcon> = { wrap: WrapText, shrink: AArrowD
 /**
  * Popover beside a highlighted problem. It says what each suggested fix will do
  * before it is applied; an issue nothing can fix for you gets "Edit by hand".
+ * A missing detail has nothing to suggest and nothing to edit yet (the value is typed on the page
+ * itself, or asked of the AI for every page): it is skipped, here or in every document it is missing from.
  */
 export function IssueCard({
   issue,
   place,
   value,
   sameType,
+  samePlace = 1,
   duplicatePages,
   fixes,
   fixing,
@@ -36,6 +39,7 @@ export function IssueCard({
   onFixAll,
   onEdit,
   onDismiss,
+  onDismissAll,
   onClose,
 }: {
   issue: Issue;
@@ -43,6 +47,8 @@ export function IssueCard({
   value: string;
   /** Open issues of this type, this one included. */
   sameType: number;
+  /** Open issues of this type on this same place, this one included: one per document. */
+  samePlace?: number;
   duplicatePages?: number[];
   /** Suggested fixes for this issue; "loading" (or not asked for yet) while they are on the way. */
   fixes?: FixSuggestion[] | "loading";
@@ -55,6 +61,8 @@ export function IssueCard({
   onFixAll: (fix: FixSuggestion) => void;
   onEdit: () => void;
   onDismiss: () => void;
+  /** Skip this issue wherever the same place has it. */
+  onDismissAll?: () => void;
   onClose: () => void;
 }) {
   const detailId = useId();
@@ -64,7 +72,8 @@ export function IssueCard({
 
   const title = ISSUE_TITLES[issue.type];
   const body = issueBody(issue, { place, value, others: 0, duplicatePages });
-  const others = sameType - 1;
+  const missing = issue.type === "missing";
+  const others = missing ? samePlace - 1 : sameType - 1;
   // Only issues a fix exists for wait for suggestions: the rest show "Edit by hand" straight away.
   const loading = fixes === "loading" || (fixes === undefined && aiCanFix(issue.type));
   const list = Array.isArray(fixes) ? fixes : [];
@@ -156,6 +165,12 @@ export function IssueCard({
             )}
           </div>
         </div>
+      ) : missing ? (
+        others > 0 && (
+          <div className="rounded-lg bg-cloud p-3 text-[14px] leading-5 text-text-2" data-same-issue>
+            {`The same issue appears in ${others} other ${others === 1 ? "document" : "documents"}.`}
+          </div>
+        )
       ) : (
         others > 0 && (
           <span className="text-[14px] leading-5 text-text-muted">
@@ -205,26 +220,39 @@ export function IssueCard({
               </Button>
             )}
           </>
+        ) : missing ? (
+          <>
+            <Button variant="secondary" className={ACTION_MAIN} style={RING} onClick={onDismiss}>
+              Skip this one
+            </Button>
+            {others > 0 && onDismissAll && (
+              <Button variant="secondary" className={ACTION_WRAP} onClick={onDismissAll}>
+                {`Skip in all ${samePlace} documents`}
+              </Button>
+            )}
+          </>
         ) : (
           <Button variant="secondary" className={ACTION_MAIN} style={RING} onClick={onEdit}>
             Edit by hand
           </Button>
         )}
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" className={`${ACTION} min-w-0 flex-1`} disabled={fixing} onClick={onDismiss}>
-            Skip this issue
-          </Button>
-          {suggested && (
-            <Button
-              variant="ghost"
-              className="h-11 shrink-0 text-[14px] font-medium text-text-2"
-              disabled={fixing}
-              onClick={onEdit}
-            >
-              Edit by hand
+        {!missing && (
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" className={`${ACTION} min-w-0 flex-1`} disabled={fixing} onClick={onDismiss}>
+              Skip this issue
             </Button>
-          )}
-        </div>
+            {suggested && (
+              <Button
+                variant="ghost"
+                className="h-11 shrink-0 text-[14px] font-medium text-text-2"
+                disabled={fixing}
+                onClick={onEdit}
+              >
+                Edit by hand
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
