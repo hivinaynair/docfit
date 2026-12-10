@@ -106,4 +106,22 @@ doc = pymupdf.open(stream=make(letter), filetype="pdf")
 passed &= check("a letter with one drawn line is not a form", not pdf_form.is_form(doc))
 doc.close()
 
+# short labels with long answer lines: the lines are wider than the text, but still blanks; rules
+# across the page (a header rule, a section divider) are not
+def short_labels(page):
+    page.insert_text((60, 60), "Admission Form", fontsize=14)
+    page.draw_line((40, 70), (555, 70), width=0.8)  # header rule
+    for i, lab in enumerate(["Name:", "Class:", "Town:"]):
+        page.insert_text((60, 120 + 36 * i), lab, fontsize=11)
+        page.draw_line((170, 122 + 36 * i), (420, 122 + 36 * i), width=0.7)
+    page.draw_line((40, 260), (555, 260), width=0.8)  # divider
+    page.insert_text((60, 300), "Remarks", fontsize=11)
+
+
+doc = pymupdf.open(stream=make(short_labels), filetype="pdf")
+info = pdf_form._read(doc[0])
+passed &= check("answer lines wider than their labels are blanks; rules across the page are not", sorted((b["label"] or b["above"])["text"] for b in info["blanks"]) == ["Class:", "Name:", "Town:"])
+passed &= check("so a simple form is a form", pdf_form.is_form(doc))
+doc.close()
+
 sys.exit(0 if passed else 1)

@@ -186,7 +186,10 @@ def _blank_lines(page, rules: list[dict], segments: list[dict], taken: set[int])
     for r in rules:
         x0, x1, y = r["x0"], r["x1"], r["y"]
         width = x1 - x0
-        if r["cuts"] or width < 24 or width > 0.7 * (right_edge - left_edge):
+        # a rule across most of the page, or across the whole width the text takes, divides the page;
+        # measured against the page, as short labels make the text's own width narrower than any answer line
+        across = x0 <= left_edge + 2 and x1 >= right_edge - 2 and right_edge - left_edge > 0.5 * page.rect.width
+        if r["cuts"] or width < 24 or width > 0.7 * page.rect.width or across:
             continue
         over = [s for s in free if s["y1"] <= y + 1 and y - s["y1"] < 30 and s["x0"] < x1 and s["x1"] > x0]
         below = any(s["y0"] >= y - 1 and s["y0"] - y < 18 and s["x0"] < x1 and s["x1"] > x0 for s in free)
