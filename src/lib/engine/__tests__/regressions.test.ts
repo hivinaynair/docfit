@@ -795,3 +795,18 @@ test("a cell holding a nested table is not one value; the inner table's cells ar
   const xml = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
   assert.equal(texts(xml), "AddressLine oneInner AAshatail");
 });
+
+test("dash lines and spaced underscores are blanks; \":-\" and \" - \" still separate", async () => {
+  const a = analyzeXml(`<w:document ${NS}><w:body>${p(r("Name: ----------"))}${p(r("Phone _ _ _ _ _ _"))}${p(r("Class :- 10"))}${p(r("Std - 8"))}</w:body></w:document>`);
+  assert.deepEqual(a.candidates.map((c) => [c.rule, c.hint, c.text]), [
+    ["leader", "Name", "----------"],
+    ["leader", "Phone", "_ _ _ _ _ _"],
+    ["label_colon", "Class", "10"],
+    ["label_colon", "Std", "8"],
+  ]);
+  const bytes = await makeDocx(p(r("Name: ----------------------")));
+  const an = await analyse(bytes);
+  const xml = await part(await fill(bytes, an, { [an.places[0].id]: "Asha" }));
+  assert.match(texts(xml), /^Name: Asha-+$/);
+  assert.match(xml, /<w:u w:val="dash"\/><\/w:rPr><w:t xml:space="preserve">Asha/);
+});

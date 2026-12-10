@@ -343,8 +343,10 @@ function inlineRuns(c: Internal, meta: AnalysisCandidate, value: string, style: 
   if (value === "") return [];
 
   if (c.rule === "leader") {
-    const lead = c.text.replace(/\s/g, "")[0] === "_" ? "_" : ".";
-    const runs: Element[] = [makeRun(doc, value, rPr, { ...mods, underline: underlineOr(mods, lead === "_" ? "single" : "dotted") })];
+    const first = c.text.replace(/\s/g, "")[0];
+    const lead = first === "_" || /[-–—]/.test(first) ? first : ".";
+    const line = lead === "_" ? "single" : lead === "." ? "dotted" : "dash";
+    const runs: Element[] = [makeRun(doc, value, rPr, { ...mods, underline: underlineOr(mods, line) })];
     const leaderW = textWidthTw(c.text, base, props.font);
     const valueW = textWidthTw(value, sz, valueFont);
     const charW = textWidthTw(lead, base, props.font);

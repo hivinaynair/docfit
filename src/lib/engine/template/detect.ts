@@ -429,6 +429,8 @@ function inlineCandidates(para: Para): Internal[] {
   // rule 1: underscore leaders (date masks like __/__/____ merged) and dot leaders
   // date masks first (__/__/____, ..../..../........): one place, not one per segment
   for (const m of T.matchAll(/_{2,}(?:[ \t]*[\/\-.][ \t]*_{2,})+|_{3,}/g)) add("leader", m.index!, m.index! + m[0].length, true);
+  // spaced underscores "_ _ _ _" and dash lines "----------" are blanks too
+  for (const m of T.matchAll(/_(?: _){2,}|[-–—]{4,}/g)) add("leader", m.index!, m.index! + m[0].length, true);
   for (const m of T.matchAll(/\.{2,}(?:[ \t]*[\/\-][ \t]*\.{2,})+/g)) add("leader", m.index!, m.index! + m[0].length, true);
   for (const m of T.matchAll(/[.…](?:[.… ]*[.…])?/g)) {
     let s = m.index!;
@@ -485,7 +487,8 @@ interface Sep {
 
 function findSeps(T: string): Sep[] {
   const seps: Sep[] = [];
-  const re = /\s*:\s*[-–—]+|\s*:|\s[-–—]+(?=\s|$)/g;
+  // ":-" and " - " separate; a longer dash run is a blank line, not part of the separator
+  const re = /\s*:\s*[-–—]{1,2}(?![-–—])|\s*:|\s[-–—]{1,2}(?=\s|$)/g;
   for (const m of T.matchAll(re)) {
     const s = m.index!;
     const e = s + m[0].length;
