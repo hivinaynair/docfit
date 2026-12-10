@@ -304,11 +304,19 @@ def _blank_lines(page, rules: list[dict], segments: list[dict], taken: set[int])
         nxt = min((s["x0"] for s in free if s["x0"] >= b["x1"] and s["y0"] < b["y"] and s["y1"] > b["y"] - 10), default=None)
         if nxt is not None and 4 < nxt - b["x1"] <= 40:
             b["room"] = nxt - 4 - b["x1"]
-    # a currency sign says nothing about what the amount is: the heading over it does
+    # a currency sign (or a stray mark) says nothing about what the amount is: the text before it on
+    # its line does ("Tuition fee .... Rs. ____"), when no other blank sits between; else the heading over it
     held = {id(b[k]) for b in out for k in ("label", "above") if b[k] is not None}
+    sign_like = lambda t: t in CURRENCY or not any(c.isalnum() for c in t)
     for b in out:
         sign = b["label"]
-        if sign is None or sign["text"] not in CURRENCY:
+        if sign is None or not sign_like(sign["text"]):
+            continue
+        left = [s for s in free if id(s) not in held and abs(s["y1"] - sign["y1"]) <= 0.6 * s["size"] and s["x1"] <= sign["x0"] + 2]
+        near = max(left, key=lambda s: s["x1"], default=None)
+        if near and not any(o is not b and abs(o["y"] - b["y"]) < near["size"] and o["x1"] > near["x1"] and o["x0"] < sign["x0"] for o in out):
+            b["label"] = near
+            held.add(id(near))
             continue
         over = [s for s in free if id(s) not in held and s["y1"] <= sign["y0"] + 2 and sign["y0"] - s["y1"] < 30 and s["x0"] >= sign["x0"] - 2 and s["x1"] <= b["x1"] + 2]
         if over:

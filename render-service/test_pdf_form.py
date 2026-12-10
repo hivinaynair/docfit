@@ -221,4 +221,20 @@ except ElementTree.ParseError:
 passed &= check("text with control characters still makes a readable .docx", parsed and "Ctl char:" in re.sub("<[^>]+>", "", xml) and "Tab here:" in re.sub("<[^>]+>", "", xml))
 passed &= check("and so does a font name with a quote in it", pdf_form._xml('Odd"Font\x00') == "Odd&quot;Font")
 
+# a currency sign before the line: the blank is named by the text before the sign, else the heading over it
+def fees(page):
+    for i, lab in enumerate(["Tuition fee", "Library fee", "Total"]):
+        page.insert_text((60, 100 + 30 * i), lab, fontsize=11)
+        page.insert_text((370, 100 + 30 * i), "Rs.", fontsize=11)
+        page.draw_line((392, 102 + 30 * i), (520, 102 + 30 * i), width=0.6)
+    page.insert_text((300, 300), "NET PAY", fontsize=9)
+    page.insert_text((300, 320), "Rs.", fontsize=14)
+    page.draw_line((325, 322), (450, 322), width=0.6)
+
+
+doc = pymupdf.open(stream=make(fees), filetype="pdf")
+named = [(b["label"]["text"], b["head"]["text"] if b["head"] else None) for b in pdf_form._read(doc[0])["blanks"]]
+passed &= check("a sign before the line is not the blank's name", sorted(named) == [("Library fee", None), ("Rs.", "NET PAY"), ("Total", None), ("Tuition fee", None)])
+doc.close()
+
 sys.exit(0 if passed else 1)
