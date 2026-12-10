@@ -29,8 +29,9 @@ MAX_PICTURE = 1_500_000  # bytes; a page that is mostly photograph goes in as JP
 # Fewer drawn blanks than this and the page is a letter with a line or two, not a form: pdf2docx keeps
 # its paragraphs flowing, which matters more there.
 MIN_BLANKS = 3
-# Fewer letters than this over a page picture and the app takes the rebuilt file for a scan (see
-# contentProblem in the engine): such a short form is left to pdf2docx.
+# Less text than this over a page picture and the app takes the rebuilt file for a scan (see
+# contentProblem in the engine; it counts the bars between table cells too): such a short form is left
+# to pdf2docx.
 MIN_TEXT = 40
 CURRENCY = {"₹", "$", "€", "£", "Rs", "Rs.", "INR"}
 # characters XML 1.0 does not allow: one of them makes the whole .docx unreadable
@@ -394,6 +395,8 @@ def is_form(doc) -> bool:
         info = _read(page)
         total += len(info["blanks"]) + sum(g["blanks"] for g in info["grids"])
         letters += sum(len("".join(s["text"].split())) for s in info["segments"])
+        letters += sum(4 if b["above"] else 2 + bool(b["label"]) + 2 * bool(b["head"]) for b in info["blanks"])
+        letters += sum((len(g["ys"]) - 1) * len(g["xs"]) for g in info["grids"])
     return total >= MIN_BLANKS and letters >= MIN_TEXT
 
 
